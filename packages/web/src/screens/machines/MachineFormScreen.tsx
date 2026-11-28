@@ -177,6 +177,7 @@ export function MachineFormScreen({ machineId }: { machineId?: string }) {
         <ErrorNote
           message={machineQuery.error ? `Couldn't load this machine: ${machineQuery.error.message}` : null}
         />
+        <ErrorNote message={form.isMissing ? "This machine doesn't exist. It may have been deleted." : null} />
         {isEditing && machineQuery.isLoading ? (
           <p className="text-body text-muted-strong">Loading…</p>
         ) : null}

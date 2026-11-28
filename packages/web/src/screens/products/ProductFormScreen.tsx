@@ -81,12 +81,11 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
         setUpcNote("No catalog match for that UPC. Enter the details by hand.");
         return;
       }
-      const name = catalogNameFor(found) ?? draft.name;
-      // Prefill, but never clobber something already typed.
-      editDraft({
-        name: draft.name.trim() ? draft.name : name,
-        imageUrl: found.imageUrl ?? draft.imageUrl,
-      });
+      // Prefill, but never clobber something typed, even while the lookup ran.
+      editDraft((current) => ({
+        name: current.name.trim() ? current.name : (catalogNameFor(found) ?? current.name),
+        imageUrl: found.imageUrl ?? current.imageUrl,
+      }));
     } catch (error) {
       setUpcNote(error instanceof Error ? error.message : "Lookup failed");
     } finally {
@@ -149,6 +148,7 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
         <ErrorNote
           message={existing.error ? `Couldn't load this product: ${existing.error.message}` : null}
         />
+        <ErrorNote message={form.isMissing ? "This product doesn't exist. It may have been deleted." : null} />
         {isEditing && existing.isLoading ? (
           <p className="text-body text-muted-strong">Loading…</p>
         ) : null}

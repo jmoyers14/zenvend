@@ -113,6 +113,7 @@ export function LocationFormScreen({ locationId }: { locationId?: string }) {
         <ErrorNote
           message={existing.error ? `Couldn't load this location: ${existing.error.message}` : null}
         />
+        <ErrorNote message={form.isMissing ? "This location doesn't exist. It may have been deleted." : null} />
         {isEditing && existing.isLoading ? (
           <p className="text-body text-muted-strong">Loading…</p>
         ) : null}

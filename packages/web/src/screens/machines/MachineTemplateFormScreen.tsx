@@ -98,6 +98,7 @@ export function MachineTemplateFormScreen({ templateId }: { templateId?: string 
               : null
           }
         />
+        <ErrorNote message={form.isMissing ? "This template doesn't exist. It may have been deleted." : null} />
         {isEditing && templateQuery.isLoading ? (
           <p className="text-body text-muted-strong">Loading…</p>
         ) : null}

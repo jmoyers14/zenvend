@@ -25,10 +25,15 @@ export const useForm = <Draft extends object>(initialDraft: Draft) => {
   const clearErrors = (keys: readonly (keyof Draft)[]) =>
     setErrors((current) => errorsWithout(current, keys));
 
+  // Function patches read this, for edits that land after an await.
+  const latestDraftRef = useRef(draft);
+  latestDraftRef.current = draft;
+
   // An edit clears that field's error, so a fix doesn't keep showing it.
-  const editDraft = (patch: Partial<Draft>) => {
-    set(patch);
-    clearErrors(Object.keys(patch) as (keyof Draft)[]);
+  const editDraft = (patch: Partial<Draft> | ((current: Draft) => Partial<Draft>)) => {
+    const changes = typeof patch === "function" ? patch(latestDraftRef.current) : patch;
+    set(changes);
+    clearErrors(Object.keys(changes) as (keyof Draft)[]);
   };
 
   const reset = () => {

@@ -32,18 +32,22 @@ export const useRecordForm = <Draft extends object, Saved>({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const form = useForm(emptyDraft);
-  const { load, reset, setFormError } = form;
+  const { load, reset, setErrors, setFormError } = form;
   const isEditing = Boolean(recordId);
-  // Loaded once: a refetch on window focus must not wipe edits in progress.
-  const [hasLoaded, setHasLoaded] = useState(false);
+  // Loaded once per record: a refetch on window focus must not wipe edits in
+  // progress, but moving to another record's edit page must load that one.
+  const [loadedRecordId, setLoadedRecordId] = useState<string | undefined>(undefined);
+  const hasLoaded = isEditing && loadedRecordId === recordId;
 
   useEffect(() => {
     if (!record || hasLoaded) {
       return;
     }
-    setHasLoaded(true);
+    setLoadedRecordId(recordId);
     load(draftFor(record));
-  }, [record, hasLoaded, load, draftFor]);
+    setErrors({});
+    setFormError(null);
+  }, [record, recordId, hasLoaded, load, draftFor, setErrors, setFormError]);
 
   const saveCallbacks = {
     onSuccess: () => {
@@ -67,6 +71,8 @@ export const useRecordForm = <Draft extends object, Saved>({
     hasLoaded,
     // Nothing to edit until the record arrives; a failed load must not save over it.
     canShowForm: !isEditing || hasLoaded,
+    // `get` answers null for an unknown id, which isn't an error to the query.
+    isMissing: isEditing && record === null,
     saveCallbacks,
     handleDismiss,
   };
