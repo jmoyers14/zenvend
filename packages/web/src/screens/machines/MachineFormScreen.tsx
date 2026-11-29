@@ -2,7 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { queryClient, trpc } from "../../trpc.ts";
-import { useRecordForm } from "../../forms.ts";
+import { useRecordForm } from "../../forms/index.ts";
 import {
   Alert,
   Badge,

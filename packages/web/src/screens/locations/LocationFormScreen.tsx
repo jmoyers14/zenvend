@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { FormEvent } from "react";
-import { useRecordForm } from "../../forms.ts";
+import { useRecordForm } from "../../forms/index.ts";
 import {
   Badge,
   DecimalInput,

@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { ApiCandidate, ApiProduct } from "../../apiTypes.ts";
 import { queryClient, trpc, trpcClient } from "../../trpc.ts";
-import { useFormDraft } from "../../forms.ts";
+import { useFormDraft } from "../../forms/index.ts";
 import {
   Button,
   DeleteSection,
