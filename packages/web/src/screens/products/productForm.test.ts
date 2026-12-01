@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { ApiBarcodeResolution, ApiPack, ApiProduct } from "../../apiTypes.ts";
 import {
+  catalogFillFor,
+  catalogFillLabelFor,
   barcodeCheckFor,
   barcodesAfterAdding,
   buildProductInput,
@@ -195,5 +197,36 @@ describe("draftFor", () => {
       isActive: false,
       tracksExpiration: true,
     });
+  });
+});
+
+describe("catalogFillFor", () => {
+  const match = { name: "7UP Lemon Lime", imageUrl: "https://img" };
+
+  test("fills an empty name and photo", () => {
+    expect(catalogFillFor(match, { name: "  ", imageUrl: null })).toEqual(match);
+  });
+
+  test("never replaces a name already typed or a photo already set", () => {
+    expect(catalogFillFor(match, { name: "7up - 12 oz", imageUrl: null })).toEqual({
+      imageUrl: "https://img",
+    });
+    expect(catalogFillFor(match, { name: "", imageUrl: "https://mine" })).toEqual({
+      name: "7UP Lemon Lime",
+    });
+    expect(catalogFillFor(match, { name: "7up - 12 oz", imageUrl: "https://mine" })).toEqual({});
+  });
+
+  test("skips what the catalog doesn't have", () => {
+    expect(catalogFillFor({ name: null, imageUrl: null }, { name: "", imageUrl: null })).toEqual({});
+  });
+});
+
+describe("catalogFillLabelFor", () => {
+  test("says what the click will fill", () => {
+    expect(catalogFillLabelFor({ name: "a", imageUrl: "b" })).toBe("Use name and photo");
+    expect(catalogFillLabelFor({ name: "a" })).toBe("Use name");
+    expect(catalogFillLabelFor({ imageUrl: "b" })).toBe("Use photo");
+    expect(catalogFillLabelFor({})).toBeNull();
   });
 });

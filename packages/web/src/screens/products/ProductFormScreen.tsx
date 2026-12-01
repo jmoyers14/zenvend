@@ -198,17 +198,13 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
                 productId={productId}
                 newBarcode={newBarcode}
                 error={errors.barcodes}
+                filledIn={draft}
                 onNewBarcodeChange={(text) => {
                   setNewBarcode(text);
                   form.clearErrors(["barcodes"]);
                 }}
                 onBarcodesChange={(barcodes) => editDraft({ barcodes })}
-                onUseCatalogMatch={(match) =>
-                  editDraft((current) => ({
-                    name: match.name ?? current.name,
-                    imageUrl: match.imageUrl ?? current.imageUrl,
-                  }))
-                }
+                onFillFromCatalog={(fill) => editDraft(fill)}
               />
             </FormSection>
 

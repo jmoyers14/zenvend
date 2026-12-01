@@ -131,6 +131,35 @@ export interface CatalogMatch {
   imageUrl: string | null;
 }
 
+/** The name and photo a catalog match would put into empty fields. */
+export type CatalogFill = Partial<Pick<ProductDraft, "name" | "imageUrl">>;
+
+/**
+ * Only the fields still empty: a name already typed is almost always the one
+ * the operator wants, so clearing it first is how they opt into the catalog's.
+ */
+export const catalogFillFor = (
+  match: CatalogMatch,
+  draft: Pick<ProductDraft, "name" | "imageUrl">,
+): CatalogFill => ({
+  ...(match.name && draft.name.trim() === "" ? { name: match.name } : {}),
+  ...(match.imageUrl && !draft.imageUrl ? { imageUrl: match.imageUrl } : {}),
+});
+
+/** The button text for a fill, or null when it would change nothing. */
+export const catalogFillLabelFor = (fill: CatalogFill): string | null => {
+  if (fill.name && fill.imageUrl) {
+    return "Use name and photo";
+  }
+  if (fill.name) {
+    return "Use name";
+  }
+  if (fill.imageUrl) {
+    return "Use photo";
+  }
+  return null;
+};
+
 /** What Check found for one code, worded from this product's point of view. */
 export interface BarcodeCheck {
   tone: BarcodeCheckTone;

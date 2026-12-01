@@ -7,7 +7,10 @@ import {
   type BarcodeCheckTone,
   barcodeCheckFor,
   barcodesAfterAdding,
-  type CatalogMatch,
+  type CatalogFill,
+  catalogFillFor,
+  catalogFillLabelFor,
+  type ProductDraft,
 } from "./productForm.ts";
 
 type CheckState = BarcodeCheck | "checking";
@@ -28,18 +31,21 @@ export function BarcodeListField({
   productId,
   newBarcode,
   error,
+  filledIn,
   onNewBarcodeChange,
   onBarcodesChange,
-  onUseCatalogMatch,
+  onFillFromCatalog,
 }: {
   barcodes: string[];
   /** Absent while creating: every code that resolves to a product is someone else's. */
   productId: string | undefined;
   newBarcode: string;
   error: string | undefined;
+  /** What the form already has, so a catalog match only offers what's empty. */
+  filledIn: Pick<ProductDraft, "name" | "imageUrl">;
   onNewBarcodeChange: (text: string) => void;
   onBarcodesChange: (barcodes: string[]) => void;
-  onUseCatalogMatch: (match: CatalogMatch) => void;
+  onFillFromCatalog: (fill: CatalogFill) => void;
 }) {
   const [addError, setAddError] = useState<string | null>(null);
   const [checks, setChecks] = useState<Record<string, CheckState>>({});
@@ -81,10 +87,11 @@ export function BarcodeListField({
             <BarcodeRow
               key={barcode}
               barcode={barcode}
-              state={checks[barcode]}
+              checkState={checks[barcode]}
+              filledIn={filledIn}
               onCheck={() => handleCheck(barcode)}
               onRemove={() => onBarcodesChange(barcodes.filter((code) => code !== barcode))}
-              onUseCatalogMatch={onUseCatalogMatch}
+              onFillFromCatalog={onFillFromCatalog}
             />
           ))}
         </ul>
@@ -118,29 +125,32 @@ export function BarcodeListField({
 
 function BarcodeRow({
   barcode,
-  state,
+  checkState,
+  filledIn,
   onCheck,
   onRemove,
-  onUseCatalogMatch,
+  onFillFromCatalog,
 }: {
   barcode: string;
-  state: CheckState | undefined;
+  checkState: CheckState | undefined;
+  filledIn: Pick<ProductDraft, "name" | "imageUrl">;
   onCheck: () => void;
   onRemove: () => void;
-  onUseCatalogMatch: (match: CatalogMatch) => void;
+  onFillFromCatalog: (fill: CatalogFill) => void;
 }) {
-  const isChecking = state === "checking";
-  const check = isChecking ? undefined : state;
-  const catalogMatch = check?.catalogMatch;
+  const isChecking = checkState === "checking";
+  const check = isChecking ? undefined : checkState;
+  const fill = check?.catalogMatch ? catalogFillFor(check.catalogMatch, filledIn) : {};
+  const fillLabel = catalogFillLabelFor(fill);
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
       <span className="font-mono text-mono text-ink tabular-nums">{barcode}</span>
       {check ? (
         <span className={`text-body-sm font-bold ${TONE_TEXT[check.tone]}`}>{check.message}</span>
       ) : null}
-      {catalogMatch ? (
-        <Button variant="text" size="sm" onClick={() => onUseCatalogMatch(catalogMatch)}>
-          Use name and photo
+      {fillLabel ? (
+        <Button variant="text" size="sm" onClick={() => onFillFromCatalog(fill)}>
+          {fillLabel}
         </Button>
       ) : null}
       <span className="ml-auto flex items-center gap-1">
