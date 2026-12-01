@@ -25,7 +25,7 @@ Conventions worth keeping:
 
 - **Label every arrow.** An unlabeled arrow only says "related somehow";
   `writes`, `miss`, `invalidates` is information.
-- **Name the real call.** `products.findByUpc` beats "look up product" — it
+- **Name the real call.** `products.findByBarcode` beats "look up product" — it
   makes the diagram greppable against the code it describes.
 - **No hardcoded colors.** GitHub renders these in both light and dark themes,
   and a hardcoded `fill:#fff` turns into white-on-white for half your readers.

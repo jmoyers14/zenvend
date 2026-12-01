@@ -67,7 +67,7 @@ flowchart TD
     choose -->|"already in my catalog"| attach["attach the code to<br/>the picked record"]
     choose -->|"create it"| kind{"Item, or case?<br/><i>case offered only when<br/>packs are allowed</i>"}
 
-    kind -->|"item"| newUnit["createProduct<br/>upc = scanned code"]
+    kind -->|"item"| newUnit["createProduct<br/>barcodes = [scanned code]"]
     kind -->|"case"| contents["Case contents editor"]
 
     contents -->|"adding a product —<br/>scan, search, or create"| scan
@@ -209,9 +209,9 @@ The warning from [barcode-resolution.md](barcode-resolution.md) holds and gets
 sharper, because now both codes can be scanned:
 
 - the **case** code → `pack.barcodes[]`, owned by the outer resolver
-- the **bag** code → `product.upc`, owned by the inner one
+- the **bag** code → `product.barcodes[]`, owned by the inner one
 
-A code can be owned only once; `ProductServiceImpl.validate` rejects a `upc`
-already on another product *or* used as a pack's case barcode. So scanning the
+A code can be owned only once; `ProductServiceImpl` rejects a barcode already
+on another product *or* used as a pack's case barcode (`ensureBarcodeIsFree`). So scanning the
 case box a second time while filling in its contents is caught twice over — by
 the inner resolver refusing a pack hit, and by the server refusing the code.
