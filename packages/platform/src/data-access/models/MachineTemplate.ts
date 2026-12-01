@@ -20,7 +20,7 @@ const machineTemplateSchema = new Schema(
 );
 
 // Name uniqueness is service-enforced (case-insensitively), as it is for
-// Machine.tagCode and Product.upc — a unique index plus soft deletes would
+// Machine.tagCode and product and pack barcodes — a unique index plus soft deletes would
 // burn a template name permanently after deletion.
 machineTemplateSchema.index({ orgId: 1, name: 1 });
 machineTemplateSchema.index({ orgId: 1, updatedAt: -1 });

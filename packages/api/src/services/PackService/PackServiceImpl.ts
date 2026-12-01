@@ -1,5 +1,4 @@
 import { inject, injectable } from "tsyringe";
-import { normalizeGtin } from "@zenvend/domain";
 import {
   PACK_REPOSITORY_TOKEN,
   PRODUCT_REPOSITORY_TOKEN,
@@ -10,13 +9,18 @@ import type {
   PackRepository,
   ProductRepository,
 } from "@zenvend/platform";
+import {
+  ensureBarcodesAreFree,
+  normalizeBarcode,
+  normalizeBarcodes,
+} from "../barcodeOwnership.ts";
 import { ServiceError } from "../errors.ts";
 import type { PackService } from "./PackService.ts";
 
 /**
  * Pack business rules: barcodes are validated + normalized to GTIN-14 and
  * must be unique within the org — across packs AND against product unit
- * upcs (one code can never mean both a case and a can). Contents must
+ * barcodes (one code can never mean both a case and a can). Contents must
  * reference existing products, each product at most once.
  */
 @injectable()
@@ -27,6 +31,10 @@ export class PackServiceImpl implements PackService {
     @inject(PRODUCT_REPOSITORY_TOKEN)
     private readonly products: ProductRepository,
   ) {}
+
+  private get barcodeRepositories() {
+    return { products: this.products, packs: this.packs };
+  }
 
   list(orgId: string): Promise<Pack[]> {
     return this.packs.findByOrg(orgId);
@@ -56,15 +64,20 @@ export class PackServiceImpl implements PackService {
 
   /**
    * Attach a scanned case code to an existing pack, touching nothing else.
-   * Server-side so a stale client mirror can't clobber concurrent edits.
+   * Server-side and in place, so neither a stale client copy nor a second
+   * attach at the same moment can drop a code.
    */
   async attachBarcode(orgId: string, id: string, code: string): Promise<Pack> {
-    const pack = await this.get(orgId, id);
-    if (!pack) {
+    const gtin14 = normalizeBarcode(code);
+    await ensureBarcodesAreFree(this.barcodeRepositories, orgId, [gtin14], {
+      kind: "pack",
+      id,
+    });
+    const updated = await this.packs.attachBarcode(orgId, id, gtin14);
+    if (!updated) {
       throw new ServiceError("NOT_FOUND", "Pack not found");
     }
-    const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...input } = pack;
-    return this.update(orgId, id, { ...input, barcodes: [...pack.barcodes, code] });
+    return updated;
   }
 
   private async validate(
@@ -88,34 +101,11 @@ export class PackServiceImpl implements PackService {
       );
     }
 
-    const barcodes: string[] = [];
-    for (const raw of input.barcodes) {
-      const normalized = normalizeGtin(raw);
-      if (!normalized) {
-        throw new ServiceError("BAD_REQUEST", `Invalid barcode: ${raw}`);
-      }
-      const gtin14 = normalized.gtin14;
-      if (barcodes.includes(gtin14)) {
-        continue;
-      }
-      const [packWithCode, productWithCode] = await Promise.all([
-        this.packs.findByBarcode(orgId, gtin14),
-        this.products.findByUpc(orgId, gtin14),
-      ]);
-      if (packWithCode && packWithCode.id !== excludeId) {
-        throw new ServiceError(
-          "CONFLICT",
-          `Barcode ${gtin14} is already on pack "${packWithCode.name}"`,
-        );
-      }
-      if (productWithCode) {
-        throw new ServiceError(
-          "CONFLICT",
-          `Barcode ${gtin14} is the unit code of "${productWithCode.name}"`,
-        );
-      }
-      barcodes.push(gtin14);
-    }
+    const barcodes = normalizeBarcodes(input.barcodes);
+    await ensureBarcodesAreFree(this.barcodeRepositories, orgId, barcodes, {
+      kind: "pack",
+      id: excludeId,
+    });
 
     return {
       name: input.name.trim(),

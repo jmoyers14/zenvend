@@ -1,5 +1,4 @@
 import { inject, injectable } from "tsyringe";
-import { normalizeGtin } from "@zenvend/domain";
 import {
   PACK_REPOSITORY_TOKEN,
   PLANOGRAM_REPOSITORY_TOKEN,
@@ -12,14 +11,19 @@ import type {
   ProductInput,
   ProductRepository,
 } from "@zenvend/platform";
+import {
+  ensureBarcodesAreFree,
+  normalizeBarcode,
+  normalizeBarcodes,
+} from "../barcodeOwnership.ts";
 import { ServiceError } from "../errors.ts";
 import type { ProductService } from "./ProductService.ts";
 
 /**
  * Product business rules:
  *  - normalize text fields;
- *  - the unit barcode (upc) is validated and normalized to GTIN-14, and must
- *    be unique across products AND against pack case codes — one barcode can
+ *  - unit barcodes are validated and normalized to GTIN-14, and each must be
+ *    unique across products AND against pack case codes — one barcode can
  *    never mean both a can and a case;
  *  - a product can't be removed while it sits inside an active pack, or while
  *    a machine is CURRENTLY selling it (present in any machine's latest
@@ -36,6 +40,10 @@ export class ProductServiceImpl implements ProductService {
     @inject(PACK_REPOSITORY_TOKEN)
     private readonly packs: PackRepository,
   ) {}
+
+  private get barcodeRepositories() {
+    return { products: this.products, packs: this.packs };
+  }
 
   list(orgId: string): Promise<Product[]> {
     return this.products.findByOrg(orgId);
@@ -88,58 +96,34 @@ export class ProductServiceImpl implements ProductService {
 
   /**
    * Attach a scanned unit code to an existing product, touching nothing else.
-   * Server-side so a stale client mirror can't clobber concurrent edits; the
-   * code goes through the same validate() as create/update.
+   * Server-side and in place, so neither a stale client copy nor a second
+   * attach at the same moment can drop a code.
    */
   async attachBarcode(orgId: string, id: string, code: string): Promise<Product> {
-    const product = await this.get(orgId, id);
-    if (!product) {
+    const gtin14 = normalizeBarcode(code);
+    await ensureBarcodesAreFree(this.barcodeRepositories, orgId, [gtin14], {
+      kind: "product",
+      id,
+    });
+    const updated = await this.products.attachBarcode(orgId, id, gtin14);
+    if (!updated) {
       throw new ServiceError("NOT_FOUND", "Product not found");
     }
-    // Spread rather than a hand-written field list: `ProductInput` is
-    // `Omit<Product, "id" | "createdAt" | "updatedAt">`, so a field added to
-    // `Product` later would otherwise be reset on every attach.
-    const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...input } = product;
-    return this.update(orgId, id, { ...input, upc: code });
+    return updated;
   }
 
-  /**
-   * The unit upc, when present, is validated + normalized to GTIN-14 and must
-   * be unique — across products AND against pack barcodes (one code can never
-   * mean both a can and a case).
-   */
   private async validate(
     orgId: string,
     input: ProductInput,
     excludeId: string | null,
   ): Promise<ProductInput> {
     const data = normalize(input);
-    if (data.upc !== null) {
-      const normalized = normalizeGtin(data.upc);
-      if (!normalized) {
-        throw new ServiceError("BAD_REQUEST", `Invalid barcode: ${data.upc}`);
-      }
-      data.upc = normalized.gtin14;
-      // Neither lookup depends on the other; the product conflict is still
-      // reported first, so the message precedence is unchanged.
-      const [productWithCode, packWithCode] = await Promise.all([
-        this.products.findByUpc(orgId, data.upc),
-        this.packs.findByBarcode(orgId, data.upc),
-      ]);
-      if (productWithCode && productWithCode.id !== excludeId) {
-        throw new ServiceError(
-          "CONFLICT",
-          `Barcode ${data.upc} is already on "${productWithCode.name}"`,
-        );
-      }
-      if (packWithCode) {
-        throw new ServiceError(
-          "CONFLICT",
-          `Barcode ${data.upc} is the case code of pack "${packWithCode.name}"`,
-        );
-      }
-    }
-    return data;
+    const barcodes = normalizeBarcodes(data.barcodes);
+    await ensureBarcodesAreFree(this.barcodeRepositories, orgId, barcodes, {
+      kind: "product",
+      id: excludeId,
+    });
+    return { ...data, barcodes };
   }
 }
 
@@ -150,7 +134,7 @@ function normalize(input: ProductInput): ProductInput {
   };
   return {
     name: input.name.trim(),
-    upc: clean(input.upc),
+    barcodes: input.barcodes,
     category: input.category.trim(),
     taxClass: clean(input.taxClass),
     imageUrl: clean(input.imageUrl),

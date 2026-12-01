@@ -8,7 +8,7 @@ import {
 const product = (over: Partial<Parameters<typeof buildCatalogItems>[0][0]> = {}) => ({
   id: "p1",
   name: "Coke Zero 12oz",
-  upc: null,
+  barcodes: [],
   imageUrl: null,
   active: true,
   ...over,
@@ -29,9 +29,9 @@ describe("buildCatalogItems", () => {
     expect(items.map((item) => item.kind)).toEqual(["unit", "pack"]);
   });
 
-  it("carries a product's upc and a pack's first barcode", () => {
+  it("carries a product's and a pack's first barcode", () => {
     const items = buildCatalogItems(
-      [product({ upc: "00049000042559" })],
+      [product({ barcodes: ["00049000042559", "00049000006346"] })],
       [pack({ barcodes: ["10049000042556", "20049000042553"] })],
     );
     expect(items[0]?.barcode).toBe("00049000042559");

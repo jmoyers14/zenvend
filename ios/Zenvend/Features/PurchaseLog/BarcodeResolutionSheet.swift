@@ -6,7 +6,7 @@ import SwiftUI
 struct BarcodeResolutionFlow: View {
     let model: BarcodeResolutionModel
     /// Skip the camera and open straight on the create form — the inner
-    /// editor's "this bag has no barcode at all" door.
+    /// editor's "this item has no barcode at all" door.
     var startsBlank = false
 
     @Environment(\.modelContext) private var context

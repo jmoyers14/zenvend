@@ -24,7 +24,7 @@ describe.skipIf(!ENABLED)("ProductRepositoryImpl against MongoDB", () => {
 
   const productInput = (over: Partial<ProductInput> = {}): ProductInput => ({
     name: "Doritos",
-    upc: null,
+    barcodes: [],
     category: "snack",
     taxClass: null,
     imageUrl: null,
@@ -80,6 +80,43 @@ describe.skipIf(!ENABLED)("ProductRepositoryImpl against MongoDB", () => {
 
   it("findByIdsIncludingDeleted returns nothing for an empty id list", async () => {
     expect(await repo.findByIdsIncludingDeleted(ORG, [])).toEqual([]);
+  });
+
+  it("findByBarcode matches any of a product's barcodes", async () => {
+    const created = await repo.create(
+      ORG,
+      productInput({ barcodes: ["00049000042559", "00049000006346"] }),
+    );
+    expect((await repo.findByBarcode(ORG, "00049000006346"))?.id).toBe(created.id);
+    expect(await repo.findByBarcode("org_2", "00049000006346")).toBeNull();
+  });
+
+  it("findByBarcode skips soft-deleted products", async () => {
+    const created = await repo.create(ORG, productInput({ barcodes: ["00049000042559"] }));
+    await repo.softDelete(ORG, created.id);
+    expect(await repo.findByBarcode(ORG, "00049000042559")).toBeNull();
+  });
+
+  it("attachBarcode appends once and keeps the existing codes", async () => {
+    const created = await repo.create(ORG, productInput({ barcodes: ["00049000042559"] }));
+    await repo.attachBarcode(ORG, created.id, "00049000006346");
+    const again = await repo.attachBarcode(ORG, created.id, "00049000006346");
+    expect(again?.barcodes).toEqual(["00049000042559", "00049000006346"]);
+  });
+
+  it("reads a document written without barcodes as an empty list", async () => {
+    const { insertedId } = await ProductModel.collection.insertOne({
+      orgId: ORG,
+      name: "Legacy",
+      upc: "00049000042559",
+      category: "snack",
+      defaultPriceCents: 175,
+      active: true,
+      deletedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    expect((await repo.findById(ORG, String(insertedId)))?.barcodes).toEqual([]);
   });
 
   it("defaults tracksExpiration to true", async () => {

@@ -3,9 +3,6 @@
 Every persisted collection, from the Mongoose schemas in
 `packages/platform/src/data-access/models/`. Read from `main` at 0.18.1.
 
-> **Pending:** `Product.upc` becomes `barcodes: string[]` on
-> `feat/product-barcodes`. Whichever PR merges second updates these diagrams.
-
 ## Overview: collections and references
 
 Twelve collections. A line is drawn wherever one document holds another's id.
@@ -50,7 +47,7 @@ erDiagram
         ObjectId _id PK
         string orgId "tenant"
         string name
-        string upc "unit GTIN-14, nullable"
+        string_array barcodes "unit GTIN-14s"
         string category
         string taxClass "nullable"
         string imageUrl "nullable"
@@ -85,9 +82,10 @@ cost: weighted-average cost is computed from purchase lines at read time.
 `defaultPriceCents` is only a suggestion (the MCP tools show it as one). The
 price actually charged lives on each machine's planogram slot.
 
-Barcodes are unique per org across **both** collections: a code can't be a
-product's `upc` and also a pack's case barcode. Only the services enforce this
-(see the index table below).
+Barcodes are unique per org across **both** collections: a code can't be one of
+a product's `barcodes` and also a pack's case barcode. Both collections have a
+non-unique `{orgId, barcodes}` multikey index for lookups; only the services
+enforce uniqueness (`ensureBarcodeIsFree`; see the index table below).
 
 ## Machines: locations, templates, machines, planograms
 
@@ -305,8 +303,8 @@ purchase whose lines don't add up to the receipt.
 | One `Purchase` per `(orgId, clientRequestId)` | Unique index |
 | `Machine.tagCode` unique per org | `MachineService` only; `{orgId, tagCode}` index is not unique |
 | `MachineTemplate.name` unique per org, case-insensitive | `MachineTemplateService` only; `{orgId, name}` index is not unique |
-| `Product.upc` unique per org, and never a pack barcode | `ProductService` only, and **no index on `upc`** |
-| Each `Pack.barcodes` entry unique per org, and never a product `upc` | `PackService` only; `{orgId, barcodes}` multikey index is not unique |
+| Each `Product.barcodes` entry unique per org, and never a pack barcode | `ProductService` only (`ensureBarcodeIsFree`); `{orgId, barcodes}` multikey index is not unique |
+| Each `Pack.barcodes` entry unique per org, and never a product barcode | `PackService` only; `{orgId, barcodes}` multikey index is not unique |
 | Slot codes unique within a machine or template face | `MachineService` / `MachineTemplateService` (`normalizeSlots`) |
 
 The service-enforced rules skip unique indexes on purpose: a unique index

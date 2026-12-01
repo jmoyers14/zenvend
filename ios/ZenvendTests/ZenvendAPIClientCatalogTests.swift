@@ -31,9 +31,10 @@ final class ZenvendAPIClientCatalogTests: XCTestCase {
         return String(decoding: encoded, as: UTF8.self)
     }
 
-    private func productJson(upc: String) -> String {
-        """
-        {"id":"\(productId)","name":"Coke Zero","upc":"\(upc)","category":"drinks",\
+    private func productJson(barcodes: [String]) -> String {
+        let list = barcodes.map { "\"\($0)\"" }.joined(separator: ",")
+        return """
+        {"id":"\(productId)","name":"Coke Zero","barcodes":[\(list)],"category":"drinks",\
         "taxClass":null,"imageUrl":null,"defaultPriceCents":175,"active":true,\
         "tracksExpiration":true,"createdAt":"2026-10-20T08:00:00Z",\
         "updatedAt":"2026-10-20T08:00:00Z"}
@@ -41,14 +42,16 @@ final class ZenvendAPIClientCatalogTests: XCTestCase {
     }
 
     func testAnAttachedBarcodeComesBackOnTheProduct() async throws {
-        let client = makeClient(status: 200, json: productJson(upc: "00049000042559"))
+        let client = makeClient(
+            status: 200, json: productJson(barcodes: ["00049000006346", "00049000042559"])
+        )
 
         let product = try await client.attachProductBarcode(
             productId: productId, code: "00049000042559"
         )
 
         XCTAssertEqual(product.id, productId)
-        XCTAssertEqual(product.upc, "00049000042559")
+        XCTAssertEqual(product.barcodes, ["00049000006346", "00049000042559"])
     }
 
     /// Verbatim: the record name inside this sentence is the whole point.
@@ -105,7 +108,7 @@ final class ZenvendAPIClientCatalogTests: XCTestCase {
             status: 400, json: try errorJson(message: "category is required", code: "BAD_REQUEST")
         )
         let draft = RemoteProductDraft(
-            name: "Coke Zero", upc: nil, category: "", taxClass: nil,
+            name: "Coke Zero", barcodes: [], category: "", taxClass: nil,
             imageUrl: nil, defaultPriceCents: 175
         )
 

@@ -36,7 +36,7 @@ struct CaseContentsView: View {
                     EmptyStateCard(
                         systemImage: "shippingbox",
                         title: "What's inside?",
-                        message: "Scan a bag from inside the case, or add it by name, then enter how many of it one case holds."
+                        message: "Scan an item from inside the case, or add it by name, then enter how many of it one case holds."
                     )
                 } else {
                     ForEach(resolver.contents) { content in
@@ -140,7 +140,7 @@ struct CaseContentsView: View {
 }
 
 /// "Add" on the case: a product already in the catalog, or a new one for a
-/// bag with no barcode of its own.
+/// item with no barcode of its own.
 private struct CaseContentSearch: View {
     let resolver: BarcodeResolutionModel
     let onPick: () -> Void
@@ -162,7 +162,7 @@ private struct CaseContentSearch: View {
                     resolver.beginContentResolution(through: .blankCreate)
                 }
             } footer: {
-                Text("For a bag with no barcode of its own.")
+                Text("For an item with no barcode of its own.")
             }
         }
         .navigationTitle("Add to the case")

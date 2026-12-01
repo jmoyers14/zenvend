@@ -140,7 +140,7 @@ export const testMachine = (over: Partial<Machine> = {}): Machine => ({
 export const testProduct = (over: Partial<Product> = {}): Product => ({
   id: "product_1",
   name: "Doritos Nacho",
-  upc: null,
+  barcodes: [],
   category: "chips",
   taxClass: null,
   imageUrl: null,

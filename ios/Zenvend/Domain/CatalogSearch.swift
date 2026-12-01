@@ -14,7 +14,7 @@ nonisolated struct CatalogItem: Equatable, Identifiable, Sendable {
     let kind: Kind
     let recordId: String
     let name: String
-    /// Unit upc, or a pack's first case barcode. `nil` means "no code yet".
+    /// The first unit or case barcode. `nil` means "no code yet".
     let barcode: String?
 
     var isPack: Bool {
@@ -31,7 +31,7 @@ nonisolated enum CatalogSearch {
             kind: .unit(imageUrl: product.imageUrl),
             recordId: product.id,
             name: product.name,
-            barcode: product.upc
+            barcode: product.barcodes.first
         )
     }
 

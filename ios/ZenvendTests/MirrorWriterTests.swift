@@ -176,14 +176,14 @@ final class MirrorWriterTests: XCTestCase {
         let metadataBefore = try XCTUnwrap(try fetch(StoreMetadata.self).first)
 
         try writer.upsert(RemoteProduct(
-            id: "p2", name: "Coke Zero", upc: "00049000042559", category: "drinks",
+            id: "p2", name: "Coke Zero", barcodes: ["00049000042559"], category: "drinks",
             taxClass: nil, imageUrl: nil, defaultPriceCents: 175, active: true,
             deletedAt: nil, updatedAt: nil
         ))
 
         let products = try fetch(StoredProduct.self)
         XCTAssertEqual(products.count, 2, "an upsert must never reconcile-delete the rest of the mirror")
-        XCTAssertEqual(products.first { $0.id == "p2" }?.upc, "00049000042559")
+        XCTAssertEqual(products.first { $0.id == "p2" }?.barcodes, ["00049000042559"])
 
         XCTAssertEqual(try count(StoredMachine.self), 1, "upsert must not touch unrelated entities")
         XCTAssertEqual(try count(StoredLocation.self), 1, "upsert must not touch unrelated entities")
@@ -198,14 +198,14 @@ final class MirrorWriterTests: XCTestCase {
         try writer.apply(makeRemoteOrg(), syncedAt: Date(timeIntervalSince1970: 0))
 
         try writer.upsert(RemoteProduct(
-            id: "product-1", name: "Cinnamon Roll", upc: "00012345678905", category: "snacks",
+            id: "product-1", name: "Cinnamon Roll", barcodes: ["00012345678905", "00049000042559"], category: "snacks",
             taxClass: nil, imageUrl: nil, defaultPriceCents: 500, active: true,
             deletedAt: nil, updatedAt: nil
         ))
 
         let products = try fetch(StoredProduct.self)
         XCTAssertEqual(products.count, 1, "updating an existing id must not add a row")
-        XCTAssertEqual(products.first?.upc, "00012345678905")
+        XCTAssertEqual(products.first?.barcodes, ["00012345678905", "00049000042559"])
     }
 
     func testUpsertInsertsOnePackWithoutTouchingOthers() throws {
@@ -303,7 +303,7 @@ final class MirrorWriterTests: XCTestCase {
         RemoteProduct(
             id: "product-1",
             name: name,
-            upc: nil,
+            barcodes: [],
             category: "snacks",
             taxClass: nil,
             imageUrl: nil,

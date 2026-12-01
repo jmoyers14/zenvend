@@ -1,4 +1,6 @@
-import type { ApiProduct } from "../../apiTypes.ts";
+import { normalizeGtin } from "@zenvend/domain";
+import type { ApiBarcodeResolution, ApiProduct } from "../../apiTypes.ts";
+import type { StatusTone } from "../../ui.tsx";
 import { parseDollarsToCents } from "../../utils/money.ts";
 
 /**
@@ -10,7 +12,8 @@ import { parseDollarsToCents } from "../../utils/money.ts";
 export interface ProductDraft {
   name: string;
   category: string;
-  upc: string;
+  /** Normalized GTIN-14s, in the order they were added. */
+  barcodes: string[];
   taxClass: string;
   price: string;
   imageUrl: string | null;
@@ -21,7 +24,7 @@ export interface ProductDraft {
 export const EMPTY_PRODUCT_DRAFT: ProductDraft = {
   name: "",
   category: "",
-  upc: "",
+  barcodes: [],
   taxClass: "",
   price: "",
   imageUrl: null,
@@ -36,7 +39,7 @@ export const priceInputFor = (cents: number) => (cents / 100).toFixed(2);
 export const draftFor = (product: ApiProduct): ProductDraft => ({
   name: product.name,
   category: product.category,
-  upc: product.upc ?? "",
+  barcodes: product.barcodes,
   taxClass: product.taxClass ?? "",
   price: priceInputFor(product.defaultPriceCents),
   imageUrl: product.imageUrl,
@@ -47,7 +50,7 @@ export const draftFor = (product: ApiProduct): ProductDraft => ({
 export interface ProductInput {
   name: string;
   category: string;
-  upc: string | null;
+  barcodes: string[];
   taxClass: string | null;
   imageUrl: string | null;
   defaultPriceCents: number;
@@ -55,13 +58,23 @@ export interface ProductInput {
   tracksExpiration: boolean;
 }
 
-export type ProductFieldErrors = Partial<Record<"name" | "category" | "price", string>>;
+export type ProductFieldErrors = Partial<
+  Record<"name" | "category" | "price" | "barcodes", string>
+>;
 
-/** The draft as the API takes it, or an error under each field that's wrong. */
+/**
+ * The draft as the API takes it, or an error under each field that's wrong.
+ * `newBarcode` is the Add input's text: saving would otherwise silently drop
+ * or silently add a code the operator never confirmed.
+ */
 export const buildProductInput = (
   draft: ProductDraft,
+  { newBarcode = "" }: { newBarcode?: string } = {},
 ): { input: ProductInput } | { errors: ProductFieldErrors } => {
   const errors: ProductFieldErrors = {};
+  if (newBarcode.trim() !== "") {
+    errors.barcodes = "Add or clear this barcode";
+  }
   if (draft.name.trim() === "") {
     errors.name = "Enter a name";
   }
@@ -79,7 +92,7 @@ export const buildProductInput = (
     input: {
       name: draft.name.trim(),
       category: draft.category.trim(),
-      upc: draft.upc.trim() || null,
+      barcodes: draft.barcodes,
       taxClass: draft.taxClass.trim() || null,
       imageUrl: draft.imageUrl,
       defaultPriceCents,
@@ -87,6 +100,98 @@ export const buildProductInput = (
       tracksExpiration: draft.tracksExpiration,
     },
   };
+};
+
+/**
+ * The list with a typed or scanned code added, normalized so a UPC-A and its
+ * GTIN-14 can't both get in; or why it can't be added.
+ */
+export const barcodesAfterAdding = (
+  barcodes: readonly string[],
+  raw: string,
+): { barcodes: string[] } | { error: string } => {
+  const typed = raw.trim();
+  if (typed === "") {
+    return { error: "Enter a barcode" };
+  }
+  const gtin14 = normalizeGtin(typed)?.gtin14;
+  if (!gtin14) {
+    return { error: `"${typed}" isn't a valid barcode` };
+  }
+  if (barcodes.includes(gtin14)) {
+    return { error: "This product already has that barcode" };
+  }
+  return { barcodes: [...barcodes, gtin14] };
+};
+
+export type BarcodeCheckTone = Exclude<StatusTone, "warning"> | "neutral";
+
+export interface CatalogMatch {
+  name: string | null;
+  imageUrl: string | null;
+}
+
+/** The name and photo a catalog match would put into empty fields. */
+export type CatalogFill = Partial<Pick<ProductDraft, "name" | "imageUrl">>;
+
+/**
+ * Only the fields still empty: a name already typed is almost always the one
+ * the operator wants, so clearing it first is how they opt into the catalog's.
+ */
+export const catalogFillFor = (
+  match: CatalogMatch,
+  draft: Pick<ProductDraft, "name" | "imageUrl">,
+): CatalogFill => ({
+  ...(match.name && draft.name.trim() === "" ? { name: match.name } : {}),
+  ...(match.imageUrl && !draft.imageUrl ? { imageUrl: match.imageUrl } : {}),
+});
+
+/** The button text for a fill, or null when it would change nothing. */
+export const catalogFillLabelFor = (fill: CatalogFill): string | null => {
+  if (fill.name && fill.imageUrl) {
+    return "Use name and photo";
+  }
+  if (fill.name) {
+    return "Use name";
+  }
+  if (fill.imageUrl) {
+    return "Use photo";
+  }
+  return null;
+};
+
+/** What Check found for one code, worded from this product's point of view. */
+export interface BarcodeCheck {
+  tone: BarcodeCheckTone;
+  message: string;
+  /** Present when only an outside catalog knows the code. */
+  catalogMatch?: CatalogMatch;
+}
+
+export const barcodeCheckFor = (
+  resolution: ApiBarcodeResolution,
+  productId: string | undefined,
+): BarcodeCheck => {
+  switch (resolution.status) {
+    case "product":
+      return resolution.product.id === productId
+        ? { tone: "success", message: "On this product" }
+        : { tone: "danger", message: `Already on "${resolution.product.name}"` };
+    case "pack":
+      return { tone: "danger", message: `Case code of pack "${resolution.pack.name}"` };
+    case "candidate": {
+      const name = catalogNameFor(resolution.item);
+      return {
+        tone: "neutral",
+        message: name ? `Catalog match: ${name}` : "Catalog match with no name",
+        catalogMatch: { name, imageUrl: resolution.item.imageUrl },
+      };
+    }
+    case "unknown":
+      return { tone: "neutral", message: "Not in any catalog" };
+    case "invalid":
+      return { tone: "danger", message: "Not a valid barcode" };
+  }
 };
 
 /** Categories already in use, A–Z without repeats, to suggest as you type. */

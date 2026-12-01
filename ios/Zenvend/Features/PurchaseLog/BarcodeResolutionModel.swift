@@ -75,7 +75,7 @@ final class BarcodeResolutionModel {
 
     /// Which door the operator took into the inner flow. The two differ only in
     /// where the flow starts — a camera, or a blank create form for a product
-    /// whose bag has no barcode at all.
+    /// whose item has no barcode at all.
     nonisolated enum ContentDoor: Equatable, Sendable {
         case scanner
         case blankCreate
@@ -206,8 +206,8 @@ final class BarcodeResolutionModel {
     // MARK: - Create
 
     /// Create a single product. Carries the scanned code when there is one —
-    /// the inner editor's "a product with no barcode" door has none, and a null
-    /// `upc` is exactly right there.
+    /// the inner editor's "a product with no barcode" door has none, and an
+    /// empty list is exactly right there.
     func createUnit(
         name: String,
         category: String,
@@ -243,7 +243,7 @@ final class BarcodeResolutionModel {
 
         let draft = RemoteProductDraft(
             name: productName,
-            upc: pendingScan?.gtin14,
+            barcodes: pendingScan.map { [$0.gtin14] } ?? [],
             category: productCategory,
             taxClass: nil,
             imageUrl: pendingScan?.candidate?.imageUrl,
@@ -412,7 +412,7 @@ final class BarcodeResolutionModel {
             kind: .unit(imageUrl: product.imageUrl),
             recordId: product.id,
             name: product.name,
-            barcode: product.upc
+            barcode: product.barcodes.first
         )
     }
 

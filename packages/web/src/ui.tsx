@@ -7,7 +7,7 @@ export { Alert, ErrorNote } from "./ui/Alert.tsx";
 export type { BadgeSize, BadgeTone } from "./ui/Badge.tsx";
 export { Badge } from "./ui/Badge.tsx";
 export type { ButtonSize, ButtonVariant } from "./ui/Button.tsx";
-export { Button, buttonClass, IconButton } from "./ui/Button.tsx";
+export { Button, buttonClass, IconButton, RemoveIcon } from "./ui/Button.tsx";
 export type { KpiTone } from "./ui/Card.tsx";
 export { Card, KPI_TONE_TEXT, KpiCard, KpiGrid, profitToneFor } from "./ui/Card.tsx";
 export type { ChipOption } from "./ui/ChipGroup.tsx";

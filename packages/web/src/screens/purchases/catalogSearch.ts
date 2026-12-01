@@ -17,7 +17,7 @@ import { rankByName } from "../../utils/textMatch.ts";
  */
 export type SearchableProduct = Pick<
   ApiProduct,
-  "id" | "name" | "upc" | "imageUrl" | "active"
+  "id" | "name" | "barcodes" | "imageUrl" | "active"
 >;
 export type SearchablePack = Pick<
   ApiPack,
@@ -27,7 +27,7 @@ export type SearchablePack = Pick<
 interface CatalogItemBase {
   id: string;
   name: string;
-  /** Unit upc, or a pack's first case barcode. Null means "no code yet". */
+  /** The first unit or case barcode. Null means "no code yet". */
   barcode: string | null;
 }
 
@@ -65,7 +65,7 @@ const toUnitItem = (product: SearchableProduct): UnitItem => ({
   kind: "unit",
   id: product.id,
   name: product.name,
-  barcode: product.upc,
+  barcode: product.barcodes[0] ?? null,
   imageUrl: product.imageUrl,
 });
 

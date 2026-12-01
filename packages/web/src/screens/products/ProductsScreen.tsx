@@ -36,10 +36,10 @@ export function ProductsScreen() {
   const pricingQuery = useQuery(trpc.products.pricing.queryOptions());
 
   const catalog = productsQuery.data ?? [];
-  // Name, category and UPC: what you'd type to find a product. The list stays
+  // Name, category and barcodes: what you'd type to find a product. The list stays
   // in the server's name order; filtering never reorders it.
   const matches = catalog.filter((product) =>
-    matchesSearch(`${product.name} ${product.category} ${product.upc ?? ""}`, query),
+    matchesSearch(`${product.name} ${product.category} ${product.barcodes.join(" ")}`, query),
   );
   const pricingByProduct = new Map(
     (pricingQuery.data ?? []).map((pricing) => [pricing.productId, pricing]),
@@ -75,7 +75,7 @@ export function ProductsScreen() {
           <SearchInput
             value={query}
             onChange={setQuery}
-            placeholder="Search by name, category or UPC"
+            placeholder="Search by name, category or barcode"
           />
         </div>
       ) : null}

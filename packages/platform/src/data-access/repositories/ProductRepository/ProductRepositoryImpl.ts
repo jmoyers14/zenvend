@@ -11,7 +11,7 @@ import type {
 type ProductDoc = {
   _id: Types.ObjectId;
   name: string;
-  upc?: string | null;
+  barcodes?: string[];
   category: string;
   taxClass?: string | null;
   imageUrl?: string | null;
@@ -41,10 +41,10 @@ export class ProductRepositoryImpl implements ProductRepository {
     return doc ? toProduct(doc) : null;
   }
 
-  async findByUpc(orgId: string, upc: string): Promise<Product | null> {
+  async findByBarcode(orgId: string, gtin14: string): Promise<Product | null> {
     const doc = await ProductModel.findOne({
       orgId,
-      upc,
+      barcodes: gtin14,
       deletedAt: null,
     }).lean<ProductDoc | null>();
     return doc ? toProduct(doc) : null;
@@ -111,6 +111,19 @@ export class ProductRepositoryImpl implements ProductRepository {
     return doc ? toProduct(doc) : null;
   }
 
+  async attachBarcode(
+    orgId: string,
+    id: string,
+    gtin14: string,
+  ): Promise<Product | null> {
+    const doc = await ProductModel.findOneAndUpdate(
+      { _id: id, orgId, deletedAt: null },
+      { $addToSet: { barcodes: gtin14 } },
+      { returnDocument: "after" },
+    ).lean<ProductDoc | null>();
+    return doc ? toProduct(doc) : null;
+  }
+
   async softDelete(orgId: string, id: string): Promise<void> {
     await ProductModel.updateOne(
       { _id: id, orgId, deletedAt: null },
@@ -123,7 +136,7 @@ function toProduct(doc: ProductDoc): Product {
   return {
     id: toId(doc._id),
     name: doc.name,
-    upc: doc.upc ?? null,
+    barcodes: doc.barcodes ?? [],
     category: doc.category,
     taxClass: doc.taxClass ?? null,
     imageUrl: doc.imageUrl ?? null,

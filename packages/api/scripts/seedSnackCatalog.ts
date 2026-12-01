@@ -4,7 +4,7 @@
  * candy / pastry machine fill.
  *
  * Each row becomes:
- *  - a Product, named "<name> <size> oz", carrying the UNIT upc;
+ *  - a Product, named "<name> <size> oz", carrying the UNIT barcode;
  *  - a Pack named "<product> — case (N)", carrying the CASE gtin, whose
  *    contents are N units of that product;
  *  - a pack line on one Purchase per vendor, so the case cost lands as a
@@ -13,7 +13,7 @@
  * `defaultPriceCents` is a PLACEHOLDER (~2x unit cost, rounded to $0.25,
  * floor $1.50) — real vend prices get set in the UI.
  *
- * Idempotent: a row is skipped when its unit upc (or, lacking one, its exact
+ * Idempotent: a row is skipped when its unit barcode (or, lacking one, its exact
  * product name) is already in the org; a pack is skipped when its case gtin
  * (or name) is already there; a vendor's purchase is skipped when a purchase
  * from that vendor on that date already exists.
@@ -361,11 +361,9 @@ const productIdByName = new Map(
 const packIdByName = new Map(
   existingPacks.map((pack) => [pack.name, pack.id]),
 );
-// Unit upcs are stored as GTIN-14, so compare on the padded form.
-const takenUpcs = new Set(
-  existingProducts.map((product) => product.upc).filter(Boolean),
-);
-const takenBarcodes = new Set(existingPacks.flatMap((pack) => pack.barcodes));
+// Unit barcodes are stored as GTIN-14, so compare on the padded form.
+const takenUnitCodes = new Set(existingProducts.flatMap((product) => product.barcodes));
+const takenCaseCodes = new Set(existingPacks.flatMap((pack) => pack.barcodes));
 const asGtin14 = (code: string): string => code.padStart(14, "0");
 
 const packLinesByVendor = new Map<string, PurchasePackLine[]>();
@@ -380,7 +378,7 @@ for (const row of ROWS) {
   const name = productName(row);
   const alreadyThere =
     productIdByName.has(name) ||
-    (row.unitUpc !== null && takenUpcs.has(asGtin14(row.unitUpc)));
+    (row.unitUpc !== null && takenUnitCodes.has(asGtin14(row.unitUpc)));
 
   if (alreadyThere) {
     counts.productsExisting += 1;
@@ -390,7 +388,7 @@ for (const row of ROWS) {
     const priceCents = placeholderPriceCents(row);
     const created = await products.create(orgId, {
       name,
-      upc: row.unitUpc,
+      barcodes: row.unitUpc === null ? [] : [row.unitUpc],
       category: row.category,
       taxClass: null,
       imageUrl,
@@ -412,7 +410,7 @@ for (const row of ROWS) {
   const caseName = packName(row);
   const packExists =
     packIdByName.has(caseName) ||
-    (row.caseGtin !== null && takenBarcodes.has(asGtin14(row.caseGtin)));
+    (row.caseGtin !== null && takenCaseCodes.has(asGtin14(row.caseGtin)));
 
   if (packExists) {
     counts.packsExisting += 1;

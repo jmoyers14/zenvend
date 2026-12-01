@@ -84,8 +84,8 @@ console.log("Importing into org", orgId);
 const products = container.resolve<ProductService>(PRODUCT_SERVICE_TOKEN);
 const catalog = container.resolve<ProductDataClient>(PRODUCT_DATA_CLIENT_TOKEN);
 const existing = await products.list(orgId);
-const existingUpcs = new Set([
-  ...existing.map((p) => p.upc).filter(Boolean),
+const existingBarcodes = new Set([
+  ...existing.flatMap((p) => p.barcodes),
   ...existing.flatMap((p) => p.packagings.map((pack) => pack.barcode)),
 ]);
 
@@ -106,7 +106,7 @@ for (const line of lines.slice(1)) {
     continue; // repeated header row
   }
   const upc = barcode.trim();
-  if (existingUpcs.has(upc)) {
+  if (existingBarcodes.has(upc)) {
     skippedExisting += 1;
     continue;
   }
@@ -135,9 +135,9 @@ for (const line of lines.slice(1)) {
 
   await products.create(orgId, {
     name,
-    // The CSV's barcode is the CASE code — that's a packaging, not the unit
-    // upc. The unit barcode stays null until verified from a real can/bag.
-    upc: null,
+    // The CSV's barcode is the CASE code — that's a packaging, not a unit
+    // barcode. Unit codes get added once verified from a real can/bag.
+    barcodes: [],
     packagings: [{ barcode: upc, unitsPerPack: count ? Number(count) : null }],
     category: inferCategory(name),
     taxClass: null,

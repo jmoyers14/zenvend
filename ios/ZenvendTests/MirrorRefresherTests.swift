@@ -243,7 +243,7 @@ final class MirrorRefresherTests: XCTestCase {
     private nonisolated static let product = RemoteProduct(
         id: "product-1",
         name: "Cinnamon Roll",
-        upc: nil,
+        barcodes: [],
         category: "pastry",
         taxClass: nil,
         imageUrl: nil,

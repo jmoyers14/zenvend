@@ -53,8 +53,8 @@ describe("BarcodeResolverService", () => {
     expect(catalog.calls).toHaveLength(0);
   });
 
-  it("resolves a known product, whatever spelling was scanned", async () => {
-    products.seed(ORG, productInput({ name: "Coke 12oz", upc: GTIN_14 }));
+  it("resolves a known product by any of its barcodes, whatever spelling was scanned", async () => {
+    products.seed(ORG, productInput({ name: "Coke 12oz", barcodes: ["00049000042559", GTIN_14] }));
     for (const spelling of [UPC_A, EAN_13, UPC_E]) {
       const result = await service.resolve(ORG, spelling);
       expect(result).toMatchObject({ status: "product", gtin14: GTIN_14 });
@@ -75,7 +75,7 @@ describe("BarcodeResolverService", () => {
   });
 
   it("prefers our own product over the outside catalog", async () => {
-    products.seed(ORG, productInput({ name: "Mine", upc: GTIN_14 }));
+    products.seed(ORG, productInput({ name: "Mine", barcodes: [GTIN_14] }));
     catalog.result = { name: "Theirs", brand: null, imageUrl: null };
     const result = await service.resolve(ORG, UPC_A);
     expect(result.status).toBe("product");

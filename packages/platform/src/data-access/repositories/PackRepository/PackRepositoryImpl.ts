@@ -63,6 +63,19 @@ export class PackRepositoryImpl implements PackRepository {
     return doc ? toPack(doc) : null;
   }
 
+  async attachBarcode(
+    orgId: string,
+    id: string,
+    gtin14: string,
+  ): Promise<Pack | null> {
+    const doc = await PackModel.findOneAndUpdate(
+      { _id: id, orgId, deletedAt: null },
+      { $addToSet: { barcodes: gtin14 } },
+      { returnDocument: "after" },
+    ).lean<PackDoc | null>();
+    return doc ? toPack(doc) : null;
+  }
+
   async softDelete(orgId: string, id: string): Promise<void> {
     await PackModel.updateOne(
       { _id: id, orgId, deletedAt: null },

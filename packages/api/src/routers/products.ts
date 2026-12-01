@@ -6,7 +6,7 @@ import { objectId } from "./validators.ts";
 
 const productInput = z.object({
   name: z.string().min(1),
-  upc: z.string().nullable().default(null),
+  barcodes: z.array(z.string().min(1)).default([]),
   category: z.string().min(1),
   taxClass: z.string().nullable().default(null),
   imageUrl: z.url().nullable().default(null),

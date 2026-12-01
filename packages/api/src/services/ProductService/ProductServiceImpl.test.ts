@@ -22,14 +22,14 @@ describe("ProductService", () => {
     service = new ProductServiceImpl(products, planograms, packs);
   });
 
-  it("normalizes name/category and empty upc to null", async () => {
+  it("normalizes name and category", async () => {
     const created = await service.create(
       ORG,
-      productInput({ name: "  Doritos ", category: " chips ", upc: "  " }),
+      productInput({ name: "  Doritos ", category: " chips " }),
     );
     expect(created.name).toBe("Doritos");
     expect(created.category).toBe("chips");
-    expect(created.upc).toBeNull();
+    expect(created.barcodes).toEqual([]);
   });
 
   it("blocks removing a product in a machine's CURRENT planogram", async () => {
@@ -58,28 +58,66 @@ describe("ProductService", () => {
     expect(await service.list(ORG)).toHaveLength(0);
   });
 
-  it("normalizes the unit upc to GTIN-14", async () => {
+  it("normalizes every unit barcode to GTIN-14", async () => {
     const created = await service.create(
       ORG,
-      productInput({ upc: "049000006346" }),
+      productInput({ barcodes: ["049000006346", " 0049000042559 "] }),
     );
-    expect(created.upc).toBe("00049000006346");
+    expect(created.barcodes).toEqual(["00049000006346", "00049000042559"]);
   });
 
-  it("rejects an invalid unit upc", async () => {
+  it("keeps one copy of a code listed twice in different forms", async () => {
+    const created = await service.create(
+      ORG,
+      productInput({ barcodes: ["049000006346", "0049000006346"] }),
+    );
+    expect(created.barcodes).toEqual(["00049000006346"]);
+  });
+
+  it("rejects an invalid barcode, naming it", async () => {
     await expect(
-      service.create(ORG, productInput({ upc: "12345" })),
-    ).rejects.toThrow(/barcode|upc/i);
+      service.create(ORG, productInput({ barcodes: ["049000006346", "12345"] })),
+    ).rejects.toThrow("Invalid barcode: 12345");
   });
 
-  it("rejects a upc already used by another product", async () => {
-    await service.create(ORG, productInput({ upc: "049000006346" }));
+  it("rejects a barcode already used by another product", async () => {
+    await service.create(ORG, productInput({ barcodes: ["049000006346"] }));
     await expect(
-      service.create(ORG, productInput({ name: "Copy", upc: "0049000006346" })),
-    ).rejects.toThrow(/already/i);
+      service.create(ORG, productInput({ name: "Copy", barcodes: ["0049000006346"] })),
+    ).rejects.toThrow('already on "Doritos Nacho"');
   });
 
-  it("rejects a upc that is a pack barcode", async () => {
+  it("frees a deleted product's barcodes for reuse", async () => {
+    const retired = await service.create(ORG, productInput({ barcodes: ["049000006346"] }));
+    await service.remove(ORG, retired.id);
+    const created = await service.create(ORG, productInput({ barcodes: ["049000006346"] }));
+    expect(created.barcodes).toEqual(["00049000006346"]);
+  });
+
+  it("lets an update keep the product's own barcodes", async () => {
+    const created = await service.create(ORG, productInput({ barcodes: ["049000006346"] }));
+    const updated = await service.update(
+      ORG,
+      created.id,
+      productInput({ name: "Renamed", barcodes: ["049000006346", "049000042559"] }),
+    );
+    expect(updated.barcodes).toEqual(["00049000006346", "00049000042559"]);
+  });
+
+  it("lets an update remove a barcode", async () => {
+    const created = await service.create(
+      ORG,
+      productInput({ barcodes: ["049000006346", "049000042559"] }),
+    );
+    const updated = await service.update(
+      ORG,
+      created.id,
+      productInput({ barcodes: ["049000042559"] }),
+    );
+    expect(updated.barcodes).toEqual(["00049000042559"]);
+  });
+
+  it("rejects a barcode that is a pack barcode", async () => {
     packs.seed(ORG, {
       name: "Coke case",
       barcodes: ["00049000058499"],
@@ -87,8 +125,8 @@ describe("ProductService", () => {
       active: true,
     });
     await expect(
-      service.create(ORG, productInput({ upc: "049000058499" })),
-    ).rejects.toThrow(/pack/i);
+      service.create(ORG, productInput({ barcodes: ["049000058499"] })),
+    ).rejects.toThrow('case code of pack "Coke case"');
   });
 
   it("blocks removing a product that is inside an active pack", async () => {
@@ -103,22 +141,43 @@ describe("ProductService", () => {
   });
 
   describe("attachBarcode", () => {
-    it("sets the normalized upc and keeps every other field", async () => {
-      const created = products.seed(ORG, productInput({ name: "Coke Zero", upc: null }));
+    it("appends the normalized code, keeping the existing ones and every other field", async () => {
+      const created = products.seed(
+        ORG,
+        productInput({ name: "Coke Zero", barcodes: ["00049000006346"] }),
+      );
       const updated = await service.attachBarcode(ORG, created.id, "049000042559");
-      expect(updated.upc).toBe("00049000042559");
+      expect(updated.barcodes).toEqual(["00049000006346", "00049000042559"]);
       expect(updated.name).toBe("Coke Zero");
     });
 
+    it("is a no-op for a code the product already has", async () => {
+      const created = products.seed(ORG, productInput({ barcodes: ["00049000042559"] }));
+      const updated = await service.attachBarcode(ORG, created.id, "0049000042559");
+      expect(updated.barcodes).toEqual(["00049000042559"]);
+    });
+
     it("rejects a code already on another product, naming it", async () => {
-      products.seed(ORG, productInput({ name: "Sprite", upc: "00049000042559" }));
-      const target = products.seed(ORG, productInput({ name: "Coke Zero", upc: null }));
+      products.seed(ORG, productInput({ name: "Sprite", barcodes: ["00049000042559"] }));
+      const target = products.seed(ORG, productInput({ name: "Coke Zero" }));
       await expect(service.attachBarcode(ORG, target.id, "049000042559"))
         .rejects.toThrow('already on "Sprite"');
     });
 
+    it("rejects a pack's case code, naming the pack", async () => {
+      packs.seed(ORG, {
+        name: "Coke case",
+        barcodes: ["00049000058499"],
+        contents: [{ productId: "p", units: 35 }],
+        active: true,
+      });
+      const target = products.seed(ORG, productInput({ name: "Coke Zero" }));
+      await expect(service.attachBarcode(ORG, target.id, "049000058499"))
+        .rejects.toThrow('case code of pack "Coke case"');
+    });
+
     it("rejects an invalid code", async () => {
-      const created = products.seed(ORG, productInput({ upc: null }));
+      const created = products.seed(ORG, productInput());
       await expect(service.attachBarcode(ORG, created.id, "12345"))
         .rejects.toThrow("Invalid barcode");
     });

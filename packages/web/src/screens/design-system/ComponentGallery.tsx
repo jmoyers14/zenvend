@@ -144,7 +144,7 @@ const FieldsDemo = () => {
         </Field>
       </FieldRow>
       <FieldRow>
-        <Field label="UPC" isOptional hint="Scan it or type it in.">
+        <Field label="Barcode" isOptional hint="Scan it or type it in.">
           <TextInput placeholder="e.g. 078000113464" />
         </Field>
         <Field label="Tax class" error="Tax class can't be longer than 40 characters.">
@@ -578,7 +578,7 @@ const ListControlsDemo = () => {
   return (
     <Surface>
       <div className="w-full sm:max-w-sm">
-        <SearchInput value={query} onChange={setQuery} placeholder="Search by name, category or UPC" />
+        <SearchInput value={query} onChange={setQuery} placeholder="Search by name, category or barcode" />
       </div>
       <p className="flex items-center gap-1 text-body-sm text-muted-strong">
         Filtering on “{query || "—"}” · {pages} page(s) loaded

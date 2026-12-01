@@ -1,4 +1,3 @@
-import { normalizeGtin } from "@zenvend/domain";
 import { useState } from "react";
 import type { ApiCandidate, ApiPack, ApiProduct } from "../../apiTypes.ts";
 import { queryClient, trpc, trpcClient } from "../../trpc.ts";
@@ -16,6 +15,7 @@ import {
   TextInput,
 } from "../../ui.tsx";
 import { parseDollarsToCents } from "../../utils/money.ts";
+import { barcodesAfterAdding } from "../products/productForm.ts";
 import {
   buildCatalogItems,
   type CatalogItem,
@@ -79,8 +79,8 @@ interface ContentRow {
   /** Used only when productId is NEW_PRODUCT. */
   name: string;
   category: string;
-  /** The single bag's own code — never the case code we just scanned. */
-  bagCode: string;
+  /** The single item's own code — never the case code we just scanned. */
+  unitBarcode: string;
 }
 
 const EMPTY_CONTENT: ContentRow = {
@@ -88,7 +88,7 @@ const EMPTY_CONTENT: ContentRow = {
   units: "",
   name: "",
   category: "",
-  bagCode: "",
+  unitBarcode: "",
 };
 
 const candidateName = (candidate: ApiCandidate | null): string => {
@@ -111,9 +111,9 @@ const candidateName = (candidate: ApiCandidate | null): string => {
  * expensive mistake — CSV-imported products arrive with no barcode, so the
  * thing you just scanned is often already here under a name you'd recognise.
  *
- * Where the code lands is the whole decision: a single item's code becomes
- * that product's unit `upc`; a case's code belongs to the pack, and the
- * product inside keeps its own (optional, different) bag code.
+ * Where the code lands is the whole decision: a single item's code joins
+ * that product's unit barcodes; a case's code belongs to the pack, and the
+ * product inside keeps its own (optional, different) unit barcode.
  */
 export function BarcodeNotFoundPanel({
   gtin14,
@@ -170,36 +170,32 @@ export function BarcodeNotFoundPanel({
       contents.map((row, i) => (i === index ? { ...row, ...patch } : row)),
     );
 
-  /** Attach the scanned code to a record that already exists. */
+  /**
+   * Add the scanned code to a record that already exists. The server appends
+   * it in place, so neither record's other codes nor fields can be lost to a
+   * stale copy here, and it refuses a code another record already carries.
+   */
   const attach = async (item: CatalogItem) => {
     setError(null);
     setSaving(true);
     try {
       if (isUnitItem(item)) {
-        const product = products.find((candidate) => candidate.id === item.id);
-        if (!product) {
-          throw new Error("That product is no longer available");
-        }
-        const updated = await trpcClient.products.update.mutate({
-          ...product,
-          upc: gtin14,
+        const updated = await trpcClient.products.attachBarcode.mutate({
+          id: item.id,
+          code: gtin14,
         });
         await queryClient.invalidateQueries({
-          queryKey: trpc.products.list.queryKey(),
+          queryKey: trpc.products.pathKey(),
         });
         onReady({ kind: "unit", id: updated.id, label: updated.name });
         return;
       }
 
-      const pack = packs.find((candidate) => candidate.id === item.id);
-      if (!pack) {
-        throw new Error("That case is no longer available");
-      }
-      const updated = await trpcClient.packs.update.mutate({
-        ...pack,
-        barcodes: [...pack.barcodes, gtin14],
+      const updated = await trpcClient.packs.attachBarcode.mutate({
+        id: item.id,
+        code: gtin14,
       });
-      await queryClient.invalidateQueries({ queryKey: trpc.packs.list.queryKey() });
+      await queryClient.invalidateQueries({ queryKey: trpc.packs.pathKey() });
       onReady({
         kind: "pack",
         id: updated.id,
@@ -231,7 +227,7 @@ export function BarcodeNotFoundPanel({
     try {
       const created = await trpcClient.products.create.mutate({
         name: name.trim(),
-        upc: gtin14,
+        barcodes: [gtin14],
         category: category.trim(),
         taxClass: null,
         imageUrl: candidate?.imageUrl ?? null,
@@ -239,7 +235,7 @@ export function BarcodeNotFoundPanel({
         active: true,
       });
       await queryClient.invalidateQueries({
-        queryKey: trpc.products.list.queryKey(),
+        queryKey: trpc.products.pathKey(),
       });
       onReady({ kind: "unit", id: created.id, label: created.name });
     } catch (e) {
@@ -270,7 +266,7 @@ export function BarcodeNotFoundPanel({
       return;
     }
 
-    const prepared: { row: ContentRow; units: number; upc: string | null }[] = [];
+    const prepared: { row: ContentRow; units: number; barcodes: string[] }[] = [];
     for (const [index, row] of rows.entries()) {
       const units = Number.parseInt(row.units, 10);
       if (Number.isNaN(units) || units < 1) {
@@ -286,33 +282,30 @@ export function BarcodeNotFoundPanel({
         setError(`Product ${index + 1}: pick a product`);
         return;
       }
-      // A bag code is a DIFFERENT code from the case code we just scanned.
-      let upc: string | null = null;
-      if (row.productId === NEW_PRODUCT && row.bagCode.trim()) {
-        const normalized = normalizeGtin(row.bagCode);
-        if (!normalized) {
-          setError(
-            `Product ${index + 1}: "${row.bagCode.trim()}" isn't a valid barcode`,
-          );
-          return;
-        }
-        upc = normalized.gtin14;
+      // A unit barcode is a DIFFERENT code from the case code we just scanned.
+      const unitBarcodes =
+        row.productId === NEW_PRODUCT && row.unitBarcode.trim()
+          ? barcodesAfterAdding([], row.unitBarcode)
+          : { barcodes: [] };
+      if ("error" in unitBarcodes) {
+        setError(`Product ${index + 1}: ${unitBarcodes.error}`);
+        return;
       }
-      prepared.push({ row, units, upc });
+      prepared.push({ row, units, barcodes: unitBarcodes.barcodes });
     }
 
     setSaving(true);
     try {
       const packContents: { productId: string; units: number }[] = [];
       let createdAny = false;
-      for (const { row, units, upc } of prepared) {
+      for (const { row, units, barcodes } of prepared) {
         if (row.productId !== NEW_PRODUCT) {
           packContents.push({ productId: row.productId, units });
           continue;
         }
         const created = await trpcClient.products.create.mutate({
           name: row.name.trim(),
-          upc,
+          barcodes,
           category: row.category.trim(),
           taxClass: null,
           // The scanned image is of the CASE, so it only describes the contents
@@ -326,7 +319,7 @@ export function BarcodeNotFoundPanel({
       }
       if (createdAny) {
         await queryClient.invalidateQueries({
-          queryKey: trpc.products.list.queryKey(),
+          queryKey: trpc.products.pathKey(),
         });
       }
 
@@ -336,7 +329,7 @@ export function BarcodeNotFoundPanel({
         contents: packContents,
         active: true,
       });
-      await queryClient.invalidateQueries({ queryKey: trpc.packs.list.queryKey() });
+      await queryClient.invalidateQueries({ queryKey: trpc.packs.pathKey() });
       onReady({
         kind: "pack",
         id: pack.id,
@@ -519,11 +512,11 @@ export function BarcodeNotFoundPanel({
                           onChange={(e) => setContent(index, { category: e.target.value })}
                         />
                         <TextInput
-                          aria-label="Bag barcode"
+                          aria-label="Item barcode"
                           className="font-mono"
-                          placeholder="bag barcode (optional)"
-                          value={row.bagCode}
-                          onChange={(e) => setContent(index, { bagCode: e.target.value })}
+                          placeholder="item barcode (optional)"
+                          value={row.unitBarcode}
+                          onChange={(e) => setContent(index, { unitBarcode: e.target.value })}
                           autoComplete="off"
                         />
                       </div>

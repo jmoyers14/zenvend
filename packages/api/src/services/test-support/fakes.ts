@@ -268,10 +268,11 @@ export class FakeProductRepository implements ProductRepository {
       null
     );
   }
-  async findByUpc(orgId: string, upc: string): Promise<Product | null> {
+  async findByBarcode(orgId: string, gtin14: string): Promise<Product | null> {
     return (
-      this.rows.find((r) => r.orgId === orgId && r.upc === upc && !r.deleted) ??
-      null
+      this.rows.find(
+        (r) => r.orgId === orgId && r.barcodes.includes(gtin14) && !r.deleted,
+      ) ?? null
     );
   }
   async findExistingIds(orgId: string, ids: string[]): Promise<Set<string>> {
@@ -311,6 +312,23 @@ export class FakeProductRepository implements ProductRepository {
       return null;
     }
     Object.assign(row, data, { updatedAt: now() });
+    return row;
+  }
+  async attachBarcode(
+    orgId: string,
+    id: string,
+    gtin14: string,
+  ): Promise<Product | null> {
+    const row = this.rows.find(
+      (r) => r.orgId === orgId && r.id === id && !r.deleted,
+    );
+    if (!row) {
+      return null;
+    }
+    if (!row.barcodes.includes(gtin14)) {
+      row.barcodes = [...row.barcodes, gtin14];
+    }
+    row.updatedAt = now();
     return row;
   }
   async softDelete(orgId: string, id: string): Promise<void> {
@@ -546,7 +564,7 @@ export const machineTemplateInput = (
 
 export const productInput = (over: Partial<ProductInput> = {}): ProductInput => ({
   name: "Doritos Nacho",
-  upc: null,
+  barcodes: [],
   category: "chips",
   imageUrl: null,
   taxClass: null,
@@ -607,6 +625,23 @@ export class FakePackRepository implements PackRepository {
       return null;
     }
     Object.assign(row, data, { updatedAt: now() });
+    return row;
+  }
+  async attachBarcode(
+    orgId: string,
+    id: string,
+    gtin14: string,
+  ): Promise<Pack | null> {
+    const row = this.rows.find(
+      (r) => r.orgId === orgId && r.id === id && !r.deleted,
+    );
+    if (!row) {
+      return null;
+    }
+    if (!row.barcodes.includes(gtin14)) {
+      row.barcodes = [...row.barcodes, gtin14];
+    }
+    row.updatedAt = now();
     return row;
   }
   async softDelete(orgId: string, id: string): Promise<void> {

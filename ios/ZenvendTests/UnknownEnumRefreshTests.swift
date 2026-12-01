@@ -97,7 +97,7 @@ final class UnknownEnumRefreshTests: XCTestCase {
         \(machine(id: "machine-new", kind: "frozen", provider: "square"))]
         """,
         "/products": """
-        [{"id":"product-1","name":"Doritos","upc":null,"category":"snacks","taxClass":null,"imageUrl":null,\
+        [{"id":"product-1","name":"Doritos","barcodes":[],"category":"snacks","taxClass":null,"imageUrl":null,\
         "defaultPriceCents":150,"active":true,"tracksExpiration":false,\(stamp)}]
         """,
         "/packs": "[]",

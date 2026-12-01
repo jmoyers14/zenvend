@@ -19,7 +19,7 @@ export const findProduct = defineTool({
     query: z
       .string()
       .optional()
-      .describe("Part of a name, category, or UPC. Omit to list everything."),
+      .describe("Part of a name, category, or barcode. Omit to list everything."),
     includeInactive: z
       .boolean()
       .optional()
@@ -45,7 +45,7 @@ export const findProduct = defineTool({
         return (
           product.name.toLowerCase().includes(wanted) ||
           product.category.toLowerCase().includes(wanted) ||
-          product.upc?.toLowerCase().includes(wanted) === true
+          product.barcodes.some((barcode) => barcode.includes(wanted))
         );
       });
 
@@ -54,7 +54,7 @@ export const findProduct = defineTool({
       id: product.id,
       name: product.name,
       category: product.category,
-      upc: product.upc,
+      barcodes: product.barcodes,
       suggestedPriceCents: product.defaultPriceCents,
       tracksExpiration: product.tracksExpiration,
       active: product.active,
@@ -69,9 +69,10 @@ export const findProduct = defineTool({
     }
 
     const lines = rows.map((row) => {
-      const upc = row.upc === null ? "no UPC" : `UPC ${row.upc}`;
+      const barcodes =
+        row.barcodes.length === 0 ? "no barcode" : `barcodes ${row.barcodes.join(", ")}`;
       const retired = row.active ? "" : ", DISCONTINUED";
-      return `- ${row.name} (${row.category}) — ${upc}, suggested ${formatMoney(row.suggestedPriceCents)}${retired}`;
+      return `- ${row.name} (${row.category}) — ${barcodes}, suggested ${formatMoney(row.suggestedPriceCents)}${retired}`;
     });
 
     const truncated =
