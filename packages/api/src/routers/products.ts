@@ -105,7 +105,7 @@ export const productsRouter = router({
         tags: ["products"],
         protect: true,
         operationId: "attachProductBarcode",
-        summary: "Add a scanned unit barcode to an existing product's list",
+        summary: "Attach a scanned unit barcode to an existing product",
         errorResponses: {
           400: "Invalid input data",
           401: "Authorization not provided",

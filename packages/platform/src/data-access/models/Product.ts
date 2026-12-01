@@ -9,7 +9,7 @@ const productSchema = new Schema(
   {
     orgId: { type: String, required: true, index: true },
     name: { type: String, required: true, trim: true },
-    // UNIT barcodes (on the can or bag), normalized to GTIN-14. One product
+    // UNIT barcodes (on the single item), normalized to GTIN-14. One product
     // can ship under several; a code belongs to one product or pack per org.
     barcodes: { type: [String], default: [] },
     category: { type: String, required: true, trim: true },

@@ -5,7 +5,7 @@
 export interface Product {
   id: string;
   name: string;
-  /** UNIT barcodes (on the can or bag), normalized to GTIN-14. */
+  /** UNIT barcodes (on the single item), normalized to GTIN-14. */
   barcodes: string[];
   category: string;
   /** Feeds California's vending tax rules (CDTFA pub. 118) in reporting. */

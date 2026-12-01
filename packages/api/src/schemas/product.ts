@@ -9,7 +9,7 @@ export const productDto = z
     /** Unit barcodes, normalized to GTIN-14. */
     barcodes: z
       .array(z.string())
-      .describe("Unit barcodes (on the can or bag), normalized to GTIN-14."),
+      .describe("Unit barcodes (on the single item), normalized to GTIN-14."),
     category: z.string(),
     taxClass: z.string().nullable(),
     imageUrl: z.string().nullable(),

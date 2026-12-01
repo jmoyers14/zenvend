@@ -25,7 +25,7 @@ flowchart TD
 
     kind -->|"case"| inside{"What's inside the case?"}
     inside -->|"an existing unit product"| mkPack
-    inside -->|"a new unit product"| newInner["products.create<br/>barcodes = [its own bag code],<br/><i>or [] — optional</i>"]
+    inside -->|"a new unit product"| newInner["products.create<br/>barcodes = [its own unit barcode],<br/><i>or [] — optional</i>"]
     newInner --> mkPack
 
     mkPack["packs.create<br/>barcodes = [scanned code]<br/>contents = [{ productId, units }]"]
@@ -69,13 +69,13 @@ does nothing.
 
 This is the easy one to get wrong. In the case branch the scanned code is the
 **case** code and belongs to the pack. The inner unit product's barcode is a
-*different* code — the one printed on the single bag — and it is optional,
-because you usually have the case in your hands and not the bag.
+*different* code — the one printed on the single item — and it is optional,
+because you usually have the case in your hands and not the item.
 
 - Scanned case code → `pack.barcodes[]`, always.
-- Inner product's own bag code → `product.barcodes[]`, only if you happen to
+- Inner product's own unit barcode → `product.barcodes[]`, only if you happen to
   have it.
-- Leave it out and nothing breaks: the next time you scan an actual bag, that
+- Leave it out and nothing breaks: the next time you scan an actual item, that
   code resolves as `unknown` and the *add to existing* branch attaches it to
   this same product.
 
@@ -86,7 +86,7 @@ digits can never mean both a can and a case.
 ## Why "add to existing" matters
 
 Products imported from a CSV arrive with no barcodes, as do inner unit
-products created without their bag code. Without this branch, the first scan of
+products created without their unit barcode. Without this branch, the first scan of
 such an item forces a duplicate product — one holding the barcode, one holding
 the history. The branch is what lets a scan *enrich* the catalog instead of
 forking it.

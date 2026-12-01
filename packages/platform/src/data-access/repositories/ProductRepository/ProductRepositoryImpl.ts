@@ -111,7 +111,7 @@ export class ProductRepositoryImpl implements ProductRepository {
     return doc ? toProduct(doc) : null;
   }
 
-  async addBarcode(
+  async attachBarcode(
     orgId: string,
     id: string,
     gtin14: string,

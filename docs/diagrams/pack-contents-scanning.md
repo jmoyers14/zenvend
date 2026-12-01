@@ -6,7 +6,7 @@ contents, and every path ends with a real `productId`.
 
 > **Status.** Proposed, not built. Today the case-contents editor
 > (`BarcodeNotFoundSheet.swift:305`) offers a flat `Picker` over every active
-> product plus hand-typed name / category / bag barcode, and the inline
+> product plus hand-typed name / category / item barcode, and the inline
 > products aren't created until `createPack` runs. This design replaces that
 > row with scan-or-search and creates each product as it is resolved.
 
@@ -112,7 +112,7 @@ Three rules keep a suggestion from ever becoming an obstacle:
   `pendingScan?.gtin14` before writing, so a slow answer to a code you have
   since rescanned is dropped.
 
-The inner resolver follows the same rule for bag codes, which means an inner scan
+The inner resolver follows the same rule for unit barcodes, which means an inner scan
 fires its own lookup against its own pending slot — one more GET, and the reason
 each resolver needs a candidate slot of its own rather than sharing one.
 
@@ -209,7 +209,7 @@ The warning from [barcode-resolution.md](barcode-resolution.md) holds and gets
 sharper, because now both codes can be scanned:
 
 - the **case** code → `pack.barcodes[]`, owned by the outer resolver
-- the **bag** code → `product.barcodes[]`, owned by the inner one
+- the **unit** barcode → `product.barcodes[]`, owned by the inner one
 
 A code can be owned only once; `ProductServiceImpl` rejects a barcode already
 on another product *or* used as a pack's case barcode (`ensureBarcodeIsFree`). So scanning the

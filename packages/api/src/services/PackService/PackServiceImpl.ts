@@ -63,7 +63,7 @@ export class PackServiceImpl implements PackService {
   }
 
   /**
-   * Add a scanned case code to an existing pack, touching nothing else.
+   * Attach a scanned case code to an existing pack, touching nothing else.
    * Server-side and in place, so neither a stale client copy nor a second
    * attach at the same moment can drop a code.
    */
@@ -73,7 +73,7 @@ export class PackServiceImpl implements PackService {
       kind: "pack",
       id,
     });
-    const updated = await this.packs.addBarcode(orgId, id, gtin14);
+    const updated = await this.packs.attachBarcode(orgId, id, gtin14);
     if (!updated) {
       throw new ServiceError("NOT_FOUND", "Pack not found");
     }

@@ -135,7 +135,7 @@ final class StoredProduct {
 
     var id: String = ""
     var name: String = ""
-    /// UNIT barcodes on the can or bag, normalized to GTIN-14; one product can
+    /// UNIT barcodes on the single item, normalized to GTIN-14; one product can
     /// ship under several. Unit cost is deliberately NOT here — it is derived
     /// from purchases, so a late receipt corrects history.
     var barcodes: [String] = []

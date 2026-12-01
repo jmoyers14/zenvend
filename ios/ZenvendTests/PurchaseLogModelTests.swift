@@ -46,8 +46,8 @@ final class PurchaseLogModelTests: XCTestCase {
     private let cokeUpc = "049000042559"
     /// A native GTIN-14 with indicator 1 — `likelyCase` is true for it.
     private let caseCode = "10049000042556"
-    /// A second valid code, for a bag that carries its own.
-    private let bagCode = "012345678905"
+    /// A second valid code, for an item that carries its own.
+    private let unitBarcode = "012345678905"
 
     private func makeScreen(
         products: [StoredProduct] = [],
@@ -851,7 +851,7 @@ final class PurchaseLogModelTests: XCTestCase {
         try makeScreen(products: [makeCoke()], packs: [makeVarietyCase()])
 
         // A code the mirror doesn't know, so the outer sheet parks it.
-        model.handleScan(bagCode, context: context)
+        model.handleScan(unitBarcode, context: context)
         await model.resolver.candidateFetch?.value
         model.resolver.beginContentResolution(through: .scanner)
         let inner = try XCTUnwrap(model.resolver.contentResolver)
@@ -890,7 +890,7 @@ final class PurchaseLogModelTests: XCTestCase {
 
         model.resolver.beginContentResolution(through: .scanner)
         let inner = try XCTUnwrap(model.resolver.contentResolver)
-        inner.resolve(bagCode, context: context)
+        inner.resolve(unitBarcode, context: context)
         await inner.candidateFetch?.value
 
         XCTAssertEqual(inner.pendingScan?.gtin14, "00012345678905")
@@ -918,7 +918,7 @@ final class PurchaseLogModelTests: XCTestCase {
         )
 
         let draft = try XCTUnwrap(calls.productDrafts.first)
-        XCTAssertEqual(draft.barcodes, [], "a bag with no barcode of its own gets none")
+        XCTAssertEqual(draft.barcodes, [], "an item with no barcode of its own gets none")
         XCTAssertEqual(model.resolver.contents.map(\.productId), ["p-loose"])
     }
 

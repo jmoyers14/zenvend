@@ -14,7 +14,7 @@ export interface PackRepository {
   countByProduct(orgId: string, productId: string): Promise<number>;
   create(orgId: string, data: PackInput): Promise<Pack>;
   update(orgId: string, id: string, data: PackInput): Promise<Pack | null>;
-  /** Adds one code in place, so concurrent attaches can't drop each other's. */
-  addBarcode(orgId: string, id: string, gtin14: string): Promise<Pack | null>;
+  /** Attaches one code in place, so concurrent attaches can't drop each other's. */
+  attachBarcode(orgId: string, id: string, gtin14: string): Promise<Pack | null>;
   softDelete(orgId: string, id: string): Promise<void>;
 }

@@ -54,8 +54,8 @@ export const ensureBarcodesAreFree = async (
       return { gtin14, product, pack };
     }),
   );
-  for (const { gtin14, product, pack } of holders) {
-    const message = conflictMessage(gtin14, carrier, product, pack);
+  for (const { gtin14, ...holder } of holders) {
+    const message = conflictMessage(gtin14, carrier, holder);
     if (message) {
       throw new ServiceError("CONFLICT", message);
     }
@@ -66,8 +66,7 @@ export const ensureBarcodesAreFree = async (
 const conflictMessage = (
   gtin14: string,
   carrier: BarcodeCarrier,
-  product: NamedRecord | null,
-  pack: NamedRecord | null,
+  { product, pack }: { product: NamedRecord | null; pack: NamedRecord | null },
 ): string | null => {
   if (carrier.kind === "product") {
     if (product && product.id !== carrier.id) {

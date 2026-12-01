@@ -79,8 +79,8 @@ interface ContentRow {
   /** Used only when productId is NEW_PRODUCT. */
   name: string;
   category: string;
-  /** The single bag's own code — never the case code we just scanned. */
-  bagCode: string;
+  /** The single item's own code — never the case code we just scanned. */
+  unitBarcode: string;
 }
 
 const EMPTY_CONTENT: ContentRow = {
@@ -88,7 +88,7 @@ const EMPTY_CONTENT: ContentRow = {
   units: "",
   name: "",
   category: "",
-  bagCode: "",
+  unitBarcode: "",
 };
 
 const candidateName = (candidate: ApiCandidate | null): string => {
@@ -113,7 +113,7 @@ const candidateName = (candidate: ApiCandidate | null): string => {
  *
  * Where the code lands is the whole decision: a single item's code joins
  * that product's unit barcodes; a case's code belongs to the pack, and the
- * product inside keeps its own (optional, different) bag code.
+ * product inside keeps its own (optional, different) unit barcode.
  */
 export function BarcodeNotFoundPanel({
   gtin14,
@@ -282,16 +282,16 @@ export function BarcodeNotFoundPanel({
         setError(`Product ${index + 1}: pick a product`);
         return;
       }
-      // A bag code is a DIFFERENT code from the case code we just scanned.
-      const bagCode =
-        row.productId === NEW_PRODUCT && row.bagCode.trim()
-          ? barcodesAfterAdding([], row.bagCode)
+      // A unit barcode is a DIFFERENT code from the case code we just scanned.
+      const unitBarcodes =
+        row.productId === NEW_PRODUCT && row.unitBarcode.trim()
+          ? barcodesAfterAdding([], row.unitBarcode)
           : { barcodes: [] };
-      if ("error" in bagCode) {
-        setError(`Product ${index + 1}: ${bagCode.error}`);
+      if ("error" in unitBarcodes) {
+        setError(`Product ${index + 1}: ${unitBarcodes.error}`);
         return;
       }
-      prepared.push({ row, units, barcodes: bagCode.barcodes });
+      prepared.push({ row, units, barcodes: unitBarcodes.barcodes });
     }
 
     setSaving(true);
@@ -512,11 +512,11 @@ export function BarcodeNotFoundPanel({
                           onChange={(e) => setContent(index, { category: e.target.value })}
                         />
                         <TextInput
-                          aria-label="Bag barcode"
+                          aria-label="Item barcode"
                           className="font-mono"
-                          placeholder="bag barcode (optional)"
-                          value={row.bagCode}
-                          onChange={(e) => setContent(index, { bagCode: e.target.value })}
+                          placeholder="item barcode (optional)"
+                          value={row.unitBarcode}
+                          onChange={(e) => setContent(index, { unitBarcode: e.target.value })}
                           autoComplete="off"
                         />
                       </div>

@@ -63,7 +63,7 @@ export class PackRepositoryImpl implements PackRepository {
     return doc ? toPack(doc) : null;
   }
 
-  async addBarcode(
+  async attachBarcode(
     orgId: string,
     id: string,
     gtin14: string,

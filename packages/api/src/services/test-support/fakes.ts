@@ -314,7 +314,7 @@ export class FakeProductRepository implements ProductRepository {
     Object.assign(row, data, { updatedAt: now() });
     return row;
   }
-  async addBarcode(
+  async attachBarcode(
     orgId: string,
     id: string,
     gtin14: string,
@@ -627,7 +627,7 @@ export class FakePackRepository implements PackRepository {
     Object.assign(row, data, { updatedAt: now() });
     return row;
   }
-  async addBarcode(
+  async attachBarcode(
     orgId: string,
     id: string,
     gtin14: string,

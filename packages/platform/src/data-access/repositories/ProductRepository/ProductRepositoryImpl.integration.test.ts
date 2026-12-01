@@ -97,10 +97,10 @@ describe.skipIf(!ENABLED)("ProductRepositoryImpl against MongoDB", () => {
     expect(await repo.findByBarcode(ORG, "00049000042559")).toBeNull();
   });
 
-  it("addBarcode appends once and keeps the existing codes", async () => {
+  it("attachBarcode appends once and keeps the existing codes", async () => {
     const created = await repo.create(ORG, productInput({ barcodes: ["00049000042559"] }));
-    await repo.addBarcode(ORG, created.id, "00049000006346");
-    const again = await repo.addBarcode(ORG, created.id, "00049000006346");
+    await repo.attachBarcode(ORG, created.id, "00049000006346");
+    const again = await repo.attachBarcode(ORG, created.id, "00049000006346");
     expect(again?.barcodes).toEqual(["00049000042559", "00049000006346"]);
   });
 

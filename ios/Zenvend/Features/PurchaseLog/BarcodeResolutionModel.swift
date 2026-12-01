@@ -75,7 +75,7 @@ final class BarcodeResolutionModel {
 
     /// Which door the operator took into the inner flow. The two differ only in
     /// where the flow starts — a camera, or a blank create form for a product
-    /// whose bag has no barcode at all.
+    /// whose item has no barcode at all.
     nonisolated enum ContentDoor: Equatable, Sendable {
         case scanner
         case blankCreate

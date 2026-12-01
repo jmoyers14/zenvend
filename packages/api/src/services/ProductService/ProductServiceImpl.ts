@@ -95,7 +95,7 @@ export class ProductServiceImpl implements ProductService {
   }
 
   /**
-   * Add a scanned unit code to an existing product, touching nothing else.
+   * Attach a scanned unit code to an existing product, touching nothing else.
    * Server-side and in place, so neither a stale client copy nor a second
    * attach at the same moment can drop a code.
    */
@@ -105,7 +105,7 @@ export class ProductServiceImpl implements ProductService {
       kind: "product",
       id,
     });
-    const updated = await this.products.addBarcode(orgId, id, gtin14);
+    const updated = await this.products.attachBarcode(orgId, id, gtin14);
     if (!updated) {
       throw new ServiceError("NOT_FOUND", "Product not found");
     }

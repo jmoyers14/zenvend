@@ -266,7 +266,7 @@ paths:
   /packs/{id}/barcode:
     put:
       operationId: attachPackBarcode
-      summary: Add a scanned case barcode to an existing pack's list
+      summary: Attach a scanned case barcode to an existing pack
       tags:
         - packs
       security:
@@ -459,7 +459,7 @@ paths:
   /products/{id}/barcode:
     put:
       operationId: attachProductBarcode
-      summary: Add a scanned unit barcode to an existing product's list
+      summary: Attach a scanned unit barcode to an existing product
       tags:
         - products
       security:
@@ -1437,7 +1437,7 @@ components:
           type: array
           items:
             type: string
-          description: Unit barcodes (on the can or bag), normalized to GTIN-14.
+          description: Unit barcodes (on the single item), normalized to GTIN-14.
         category:
           type: string
         taxClass:

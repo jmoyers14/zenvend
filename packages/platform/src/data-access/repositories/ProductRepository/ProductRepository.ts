@@ -25,7 +25,7 @@ export interface ProductRepository {
   findByIdsIncludingDeleted(orgId: string, ids: string[]): Promise<Product[]>;
   create(orgId: string, data: ProductInput): Promise<Product>;
   update(orgId: string, id: string, data: ProductInput): Promise<Product | null>;
-  /** Adds one code in place, so concurrent attaches can't drop each other's. */
-  addBarcode(orgId: string, id: string, gtin14: string): Promise<Product | null>;
+  /** Attaches one code in place, so concurrent attaches can't drop each other's. */
+  attachBarcode(orgId: string, id: string, gtin14: string): Promise<Product | null>;
   softDelete(orgId: string, id: string): Promise<void>;
 }
