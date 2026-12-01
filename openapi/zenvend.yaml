@@ -266,7 +266,7 @@ paths:
   /packs/{id}/barcode:
     put:
       operationId: attachPackBarcode
-      summary: Attach a scanned unit barcode to an existing pack
+      summary: Add a scanned case barcode to an existing pack's list
       tags:
         - packs
       security:
@@ -397,11 +397,12 @@ paths:
                 name:
                   type: string
                   minLength: 1
-                upc:
-                  default: null
-                  type:
-                    - string
-                    - "null"
+                barcodes:
+                  default: []
+                  type: array
+                  items:
+                    type: string
+                    minLength: 1
                 category:
                   type: string
                   minLength: 1
@@ -458,7 +459,7 @@ paths:
   /products/{id}/barcode:
     put:
       operationId: attachProductBarcode
-      summary: Attach a scanned unit barcode to an existing product
+      summary: Add a scanned unit barcode to an existing product's list
       tags:
         - products
       security:
@@ -1432,11 +1433,11 @@ components:
           type: string
         name:
           type: string
-        upc:
-          description: The UNIT barcode, null until verified.
-          type:
-            - string
-            - "null"
+        barcodes:
+          type: array
+          items:
+            type: string
+          description: Unit barcodes (on the can or bag), normalized to GTIN-14.
         category:
           type: string
         taxClass:
@@ -1464,7 +1465,7 @@ components:
       required:
         - id
         - name
-        - upc
+        - barcodes
         - category
         - taxClass
         - imageUrl

@@ -8,11 +8,11 @@ final class CatalogSearchTests: XCTestCase {
     private func product(
         id: String = "p1",
         name: String = "Coke Zero 12oz",
-        upc: String? = nil,
+        barcodes: [String] = [],
         imageUrl: String? = nil,
         active: Bool = true
     ) -> StoredProduct {
-        StoredProduct(id: id, name: name, upc: upc, category: "drinks", imageUrl: imageUrl, defaultPriceCents: 175, active: active)
+        StoredProduct(id: id, name: name, barcodes: barcodes, category: "drinks", imageUrl: imageUrl, defaultPriceCents: 175, active: active)
     }
 
     private func pack(
@@ -32,9 +32,9 @@ final class CatalogSearchTests: XCTestCase {
         XCTAssertEqual(items.map(\.isPack), [false, true])
     }
 
-    func testCarriesAProductsUpcAndAPacksFirstBarcode() {
+    func testCarriesAProductsAndAPacksFirstBarcode() {
         let items = CatalogSearch.items(
-            products: [product(upc: "00049000042559")],
+            products: [product(barcodes: ["00049000042559", "00049000006346"])],
             packs: [pack(barcodes: ["10049000042556", "20049000042553"])]
         )
         XCTAssertEqual(items[0].barcode, "00049000042559")
@@ -42,7 +42,7 @@ final class CatalogSearchTests: XCTestCase {
     }
 
     func testReportsNilBarcodeForAProductThatHasNoCodeYet() {
-        let items = CatalogSearch.items(products: [product(upc: nil)], packs: [])
+        let items = CatalogSearch.items(products: [product(barcodes: [])], packs: [])
         XCTAssertNil(items[0].barcode)
     }
 

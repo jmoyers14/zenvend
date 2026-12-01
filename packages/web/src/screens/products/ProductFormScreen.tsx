@@ -29,12 +29,13 @@ import {
   formatSignedCents,
   parseDollarsToCents,
 } from "../../utils/money.ts";
-import { queryClient, trpc, trpcClient } from "../../trpc.ts";
+import { queryClient, trpc } from "../../trpc.ts";
+import { BarcodeListField } from "./BarcodeListField.tsx";
 import { CatalogSearch } from "./CatalogSearch.tsx";
 import { buildPricingDisplay } from "./pricing.ts";
 import {
+  barcodesAfterAdding,
   buildProductInput,
-  catalogNameFor,
   categorySuggestionsFor,
   draftFor,
   EMPTY_PRODUCT_DRAFT,
@@ -45,8 +46,8 @@ const FORM_ID = "product-form";
 
 /** Create + edit form: `productId` present means edit. */
 export function ProductFormScreen({ productId }: { productId?: string }) {
-  const [upcNote, setUpcNote] = useState<string | null>(null);
-  const [isLookingUp, setIsLookingUp] = useState(false);
+  // Kept out of the draft: half-typed text isn't a change to the product.
+  const [newBarcode, setNewBarcode] = useState("");
   const categoryListId = useId();
 
   const existing = useQuery({
@@ -72,31 +73,10 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
   const create = useMutation(trpc.products.create.mutationOptions(form.saveCallbacks));
   const update = useMutation(trpc.products.update.mutationOptions(form.saveCallbacks));
 
-  const lookUpUpc = async () => {
-    setUpcNote(null);
-    setIsLookingUp(true);
-    try {
-      const found = await trpcClient.candidates.byCode.query({ code: draft.upc.trim() });
-      if (!found) {
-        setUpcNote("No catalog match for that UPC. Enter the details by hand.");
-        return;
-      }
-      // Prefill, but never clobber something typed, even while the lookup ran.
-      editDraft((current) => ({
-        name: current.name.trim() ? current.name : (catalogNameFor(found) ?? current.name),
-        imageUrl: found.imageUrl ?? current.imageUrl,
-      }));
-    } catch (error) {
-      setUpcNote(error instanceof Error ? error.message : "Lookup failed");
-    } finally {
-      setIsLookingUp(false);
-    }
-  };
-
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     form.setFormError(null);
-    const result = buildProductInput(draft);
+    const result = buildProductInput(draft, { newBarcode });
     if ("errors" in result) {
       form.setErrors(result.errors);
       return;
@@ -153,11 +133,18 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
           <p className="text-body text-muted-strong">Loading…</p>
         ) : null}
 
-        {/* Creating only: on an existing product a pick would overwrite its name, UPC and photo. */}
+        {/* Creating only: on an existing product a pick would overwrite its name and photo. */}
         {isEditing ? null : (
           <CatalogSearch
             onPick={(pick) =>
-              editDraft({ name: pick.name, upc: pick.upc, imageUrl: pick.imageUrl ?? draft.imageUrl })
+              editDraft((current) => {
+                const added = barcodesAfterAdding(current.barcodes, pick.upc);
+                return {
+                  name: pick.name,
+                  barcodes: "barcodes" in added ? added.barcodes : current.barcodes,
+                  imageUrl: pick.imageUrl ?? current.imageUrl,
+                };
+              })
             }
           />
         )}
@@ -172,7 +159,9 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
                 <ProductPhoto
                   imageUrl={draft.imageUrl}
                   name={draft.name}
-                  emptyHint={isEditing ? "Look up adds one" : "Fill from catalog or Look up adds one"}
+                  emptyHint={
+                    isEditing ? "Check a barcode to find one" : "Fill from catalog or Check a barcode"
+                  }
                   onRemove={() => editDraft({ imageUrl: null })}
                 />
                 <div className="grid gap-5">
@@ -204,34 +193,23 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
                 </div>
               </div>
               <SectionDivider />
-              <Field
-                label="UPC"
-                isOptional
-                // A lookup miss is information, not a validation error.
-                hint={upcNote ?? "Scan it or type it in, then Look up to pull the name and photo."}
-              >
-                <div className="flex gap-2">
-                  <TextInput
-                    inputMode="numeric"
-                    autoComplete="off"
-                    className="font-mono tabular-nums"
-                    placeholder="e.g. 078000113464"
-                    value={draft.upc}
-                    onChange={(event) => {
-                      setUpcNote(null);
-                      editDraft({ upc: event.target.value });
-                    }}
-                  />
-                  <Button
-                    variant="secondary"
-                    size="lg"
-                    onClick={lookUpUpc}
-                    disabled={isLookingUp || draft.upc.trim() === ""}
-                  >
-                    {isLookingUp ? "Looking up…" : "Look up"}
-                  </Button>
-                </div>
-              </Field>
+              <BarcodeListField
+                barcodes={draft.barcodes}
+                productId={productId}
+                newBarcode={newBarcode}
+                error={errors.barcodes}
+                onNewBarcodeChange={(text) => {
+                  setNewBarcode(text);
+                  form.clearErrors(["barcodes"]);
+                }}
+                onBarcodesChange={(barcodes) => editDraft({ barcodes })}
+                onUseCatalogMatch={(match) =>
+                  editDraft((current) => ({
+                    name: match.name ?? current.name,
+                    imageUrl: match.imageUrl ?? current.imageUrl,
+                  }))
+                }
+              />
             </FormSection>
 
             <FormSection
@@ -287,7 +265,10 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
         summary={!isEditing && !form.isDirty ? "Nothing entered yet" : undefined}
         saveLabel={isEditing ? "Save changes" : "Create product"}
         dismissal={isEditing ? "discard" : "cancel"}
-        onDismiss={form.handleDismiss}
+        onDismiss={() => {
+          setNewBarcode("");
+          form.handleDismiss();
+        }}
         formId={FORM_ID}
         isSaving={create.isPending || update.isPending}
       />
@@ -325,7 +306,7 @@ function DeleteProductSection({
   );
 }
 
-/** The product photo from the catalog or a UPC lookup; there's no upload yet. */
+/** The product photo from the catalog or a barcode Check; there's no upload yet. */
 function ProductPhoto({
   imageUrl,
   name,

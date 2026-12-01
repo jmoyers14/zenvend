@@ -325,22 +325,28 @@ describe("machine resolution", () => {
 });
 
 describe("find_product", () => {
-  it("matches on name, category, and barcode", async () => {
+  it("matches on name, category, and any of a product's barcodes", async () => {
     const services = buildTestAgentServices({
       products: [
-        testProduct({ id: "product_1", name: "Doritos Nacho", upc: "0028400001", category: "chips" }),
+        testProduct({
+          id: "product_1",
+          name: "Doritos Nacho",
+          barcodes: ["00028400090858", "00028400001"],
+          category: "chips",
+        }),
         testProduct({ id: "product_2", name: "Coke Zero", category: "drinks" }),
       ],
     });
 
     const byName = await findProduct.execute({ query: "doritos" }, scopeFor(services));
     const byCategory = await findProduct.execute({ query: "drinks" }, scopeFor(services));
-    const byUpc = await findProduct.execute({ query: "0028400001" }, scopeFor(services));
+    const byBarcode = await findProduct.execute({ query: "0028400001" }, scopeFor(services));
 
     expect(byName.text).toContain("Doritos Nacho");
     expect(byName.text).not.toContain("Coke Zero");
     expect(byCategory.text).toContain("Coke Zero");
-    expect(byUpc.text).toContain("Doritos Nacho");
+    expect(byBarcode.text).toContain("Doritos Nacho");
+    expect(byBarcode.text).toContain("barcodes 00028400090858, 00028400001");
   });
 
   it("calls the catalog price a suggestion, since slots carry the real one", () => {

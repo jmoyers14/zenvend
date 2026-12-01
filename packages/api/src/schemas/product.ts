@@ -6,8 +6,10 @@ export const productDto = z
   .object({
     id: z.string(),
     name: z.string(),
-    /** The UNIT barcode, null until verified. */
-    upc: z.string().nullable().describe("The UNIT barcode, null until verified."),
+    /** Unit barcodes, normalized to GTIN-14. */
+    barcodes: z
+      .array(z.string())
+      .describe("Unit barcodes (on the can or bag), normalized to GTIN-14."),
     category: z.string(),
     taxClass: z.string().nullable(),
     imageUrl: z.string().nullable(),

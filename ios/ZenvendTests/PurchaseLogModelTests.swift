@@ -13,9 +13,9 @@ private final class CallLog: @unchecked Sendable {
 
 /// Nonisolated so the stub's `@Sendable` hooks can build them.
 private enum Remote {
-    static func product(id: String, name: String, upc: String?) -> RemoteProduct {
+    static func product(id: String, name: String, barcodes: [String]) -> RemoteProduct {
         RemoteProduct(
-            id: id, name: name, upc: upc, category: "drinks", taxClass: nil,
+            id: id, name: name, barcodes: barcodes, category: "drinks", taxClass: nil,
             imageUrl: nil, defaultPriceCents: 175, active: true,
             deletedAt: nil, updatedAt: nil
         )
@@ -70,7 +70,7 @@ final class PurchaseLogModelTests: XCTestCase {
 
     private func makeCoke() -> StoredProduct {
         StoredProduct(
-            id: "p-coke", name: "Coke Zero", upc: "00049000042559",
+            id: "p-coke", name: "Coke Zero", barcodes: ["00049000042559"],
             category: "drinks", defaultPriceCents: 175
         )
     }
@@ -537,7 +537,8 @@ final class PurchaseLogModelTests: XCTestCase {
         let calls = CallLog()
         api.onAttachProductBarcode = { productId, code in
             calls.attachedProducts.append((productId, code))
-            return Remote.product(id: productId, name: "Coke Zero", upc: code)
+            // The server appends, so the response carries the old code too.
+            return Remote.product(id: productId, name: "Coke Zero", barcodes: ["00049000042559", code])
         }
 
         model.handleScan(caseCode, context: context)
@@ -553,7 +554,14 @@ final class PurchaseLogModelTests: XCTestCase {
 
         let stored = try fetchStoredProducts()
         XCTAssertEqual(stored.count, 1, "an attach upserts, it never reconciles the mirror")
-        XCTAssertEqual(stored.first?.upc, "10049000042556", "the new code is in the mirror immediately")
+        XCTAssertEqual(
+            stored.first?.barcodes, ["00049000042559", "10049000042556"],
+            "the new code is in the mirror immediately, beside the old one"
+        )
+        XCTAssertEqual(
+            ScanResolution.resolve("049000042559", products: stored, packs: []), .product(id: "p-coke"),
+            "the product's first code still resolves"
+        )
     }
 
     func testAttachFailureKeepsTheSheetOpen() async throws {
@@ -618,7 +626,7 @@ final class PurchaseLogModelTests: XCTestCase {
         }
         api.onCreateProduct = { draft in
             calls.productDrafts.append(draft)
-            return Remote.product(id: "p-new", name: draft.name, upc: draft.upc)
+            return Remote.product(id: "p-new", name: draft.name, barcodes: draft.barcodes)
         }
 
         model.handleScan(caseCode, context: context)
@@ -629,7 +637,7 @@ final class PurchaseLogModelTests: XCTestCase {
 
         let draft = try XCTUnwrap(calls.productDrafts.first)
         XCTAssertEqual(draft.name, "Coke Zero")
-        XCTAssertEqual(draft.upc, "10049000042556", "the scanned code becomes the unit's upc")
+        XCTAssertEqual(draft.barcodes, ["10049000042556"], "the scanned code becomes the unit's barcode")
         XCTAssertEqual(draft.category, "drinks")
         XCTAssertEqual(draft.imageUrl, "https://x/i.png")
         XCTAssertEqual(draft.defaultPriceCents, 175)
@@ -658,7 +666,7 @@ final class PurchaseLogModelTests: XCTestCase {
         let calls = CallLog()
         api.onCreateProduct = { draft in
             calls.productDrafts.append(draft)
-            return Remote.product(id: "p-new", name: draft.name, upc: draft.upc)
+            return Remote.product(id: "p-new", name: draft.name, barcodes: draft.barcodes)
         }
 
         model.handleScan(caseCode, context: context)
@@ -683,7 +691,7 @@ final class PurchaseLogModelTests: XCTestCase {
         let calls = CallLog()
         api.onCreateProduct = { draft in
             calls.productDrafts.append(draft)
-            return Remote.product(id: "p-new", name: draft.name, upc: draft.upc)
+            return Remote.product(id: "p-new", name: draft.name, barcodes: draft.barcodes)
         }
 
         model.handleScan(caseCode, context: context)
@@ -723,7 +731,7 @@ final class PurchaseLogModelTests: XCTestCase {
         let calls = CallLog()
         api.onCreateProduct = { draft in
             calls.productDrafts.append(draft)
-            return Remote.product(id: "p-new", name: draft.name, upc: draft.upc)
+            return Remote.product(id: "p-new", name: draft.name, barcodes: draft.barcodes)
         }
         api.onCreatePack = { draft in
             calls.packDrafts.append(draft)
@@ -764,7 +772,7 @@ final class PurchaseLogModelTests: XCTestCase {
     func testAProductCreatedForTheCaseStaysWhenThePackFails() async throws {
         try makeScreen()
         api.onCreateProduct = { draft in
-            Remote.product(id: "p-new", name: draft.name, upc: draft.upc)
+            Remote.product(id: "p-new", name: draft.name, barcodes: draft.barcodes)
         }
         api.onCreatePack = { _ in throw StubError.unreachable }
 
@@ -892,12 +900,12 @@ final class PurchaseLogModelTests: XCTestCase {
         )
     }
 
-    func testTheNoBarcodeDoorCreatesAProductWithNoUpc() async throws {
+    func testTheNoBarcodeDoorCreatesAProductWithNoBarcodes() async throws {
         try makeScreen()
         let calls = CallLog()
         api.onCreateProduct = { draft in
             calls.productDrafts.append(draft)
-            return Remote.product(id: "p-loose", name: draft.name, upc: draft.upc)
+            return Remote.product(id: "p-loose", name: draft.name, barcodes: draft.barcodes)
         }
 
         model.handleScan(caseCode, context: context)
@@ -910,7 +918,7 @@ final class PurchaseLogModelTests: XCTestCase {
         )
 
         let draft = try XCTUnwrap(calls.productDrafts.first)
-        XCTAssertNil(draft.upc, "a bag with no barcode of its own gets none")
+        XCTAssertEqual(draft.barcodes, [], "a bag with no barcode of its own gets none")
         XCTAssertEqual(model.resolver.contents.map(\.productId), ["p-loose"])
     }
 
@@ -919,7 +927,7 @@ final class PurchaseLogModelTests: XCTestCase {
     func testAProductCreatedInsideACaseIsSearchableOnTheScreen() async throws {
         try makeScreen()
         api.onCreateProduct = { draft in
-            Remote.product(id: "p-new", name: draft.name, upc: draft.upc)
+            Remote.product(id: "p-new", name: draft.name, barcodes: draft.barcodes)
         }
 
         model.handleScan(caseCode, context: context)
@@ -961,7 +969,7 @@ final class PurchaseLogModelTests: XCTestCase {
     /// it would leave the operator with a receipt they cannot enter.
     func testScanningARetiredProductStillResolvesIt() throws {
         let retired = StoredProduct(
-            id: "p-coke", name: "Coke Zero", upc: "00049000042559",
+            id: "p-coke", name: "Coke Zero", barcodes: ["00049000042559"],
             category: "drinks", defaultPriceCents: 175, active: false
         )
         try makeScreen(products: [retired])

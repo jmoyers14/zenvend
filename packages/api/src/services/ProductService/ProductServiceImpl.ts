@@ -18,8 +18,8 @@ import type { ProductService } from "./ProductService.ts";
 /**
  * Product business rules:
  *  - normalize text fields;
- *  - the unit barcode (upc) is validated and normalized to GTIN-14, and must
- *    be unique across products AND against pack case codes — one barcode can
+ *  - unit barcodes are validated and normalized to GTIN-14, and each must be
+ *    unique across products AND against pack case codes — one barcode can
  *    never mean both a can and a case;
  *  - a product can't be removed while it sits inside an active pack, or while
  *    a machine is CURRENTLY selling it (present in any machine's latest
@@ -87,60 +87,69 @@ export class ProductServiceImpl implements ProductService {
   }
 
   /**
-   * Attach a scanned unit code to an existing product, touching nothing else.
-   * Server-side so a stale client mirror can't clobber concurrent edits; the
-   * code goes through the same validate() as create/update.
+   * Add a scanned unit code to an existing product, touching nothing else.
+   * Server-side and in place, so neither a stale client copy nor a second
+   * attach at the same moment can drop a code.
    */
   async attachBarcode(orgId: string, id: string, code: string): Promise<Product> {
-    const product = await this.get(orgId, id);
-    if (!product) {
+    const gtin14 = normalizeBarcode(code);
+    await this.ensureBarcodeIsFree(orgId, gtin14, id);
+    const updated = await this.products.addBarcode(orgId, id, gtin14);
+    if (!updated) {
       throw new ServiceError("NOT_FOUND", "Product not found");
     }
-    // Spread rather than a hand-written field list: `ProductInput` is
-    // `Omit<Product, "id" | "createdAt" | "updatedAt">`, so a field added to
-    // `Product` later would otherwise be reset on every attach.
-    const { id: _id, createdAt: _createdAt, updatedAt: _updatedAt, ...input } = product;
-    return this.update(orgId, id, { ...input, upc: code });
+    return updated;
   }
 
-  /**
-   * The unit upc, when present, is validated + normalized to GTIN-14 and must
-   * be unique — across products AND against pack barcodes (one code can never
-   * mean both a can and a case).
-   */
   private async validate(
     orgId: string,
     input: ProductInput,
     excludeId: string | null,
   ): Promise<ProductInput> {
     const data = normalize(input);
-    if (data.upc !== null) {
-      const normalized = normalizeGtin(data.upc);
-      if (!normalized) {
-        throw new ServiceError("BAD_REQUEST", `Invalid barcode: ${data.upc}`);
+    const barcodes: string[] = [];
+    for (const raw of data.barcodes) {
+      const gtin14 = normalizeBarcode(raw);
+      if (barcodes.includes(gtin14)) {
+        continue;
       }
-      data.upc = normalized.gtin14;
-      // Neither lookup depends on the other; the product conflict is still
-      // reported first, so the message precedence is unchanged.
-      const [productWithCode, packWithCode] = await Promise.all([
-        this.products.findByUpc(orgId, data.upc),
-        this.packs.findByBarcode(orgId, data.upc),
-      ]);
-      if (productWithCode && productWithCode.id !== excludeId) {
-        throw new ServiceError(
-          "CONFLICT",
-          `Barcode ${data.upc} is already on "${productWithCode.name}"`,
-        );
-      }
-      if (packWithCode) {
-        throw new ServiceError(
-          "CONFLICT",
-          `Barcode ${data.upc} is the case code of pack "${packWithCode.name}"`,
-        );
-      }
+      await this.ensureBarcodeIsFree(orgId, gtin14, excludeId);
+      barcodes.push(gtin14);
     }
-    return data;
+    return { ...data, barcodes };
   }
+
+  /** No other product, and no pack at all, may carry the code. */
+  private async ensureBarcodeIsFree(
+    orgId: string,
+    gtin14: string,
+    productId: string | null,
+  ): Promise<void> {
+    const [productWithCode, packWithCode] = await Promise.all([
+      this.products.findByBarcode(orgId, gtin14),
+      this.packs.findByBarcode(orgId, gtin14),
+    ]);
+    if (productWithCode && productWithCode.id !== productId) {
+      throw new ServiceError(
+        "CONFLICT",
+        `Barcode ${gtin14} is already on "${productWithCode.name}"`,
+      );
+    }
+    if (packWithCode) {
+      throw new ServiceError(
+        "CONFLICT",
+        `Barcode ${gtin14} is the case code of pack "${packWithCode.name}"`,
+      );
+    }
+  }
+}
+
+function normalizeBarcode(raw: string): string {
+  const normalized = normalizeGtin(raw);
+  if (!normalized) {
+    throw new ServiceError("BAD_REQUEST", `Invalid barcode: ${raw.trim()}`);
+  }
+  return normalized.gtin14;
 }
 
 function normalize(input: ProductInput): ProductInput {
@@ -150,7 +159,7 @@ function normalize(input: ProductInput): ProductInput {
   };
   return {
     name: input.name.trim(),
-    upc: clean(input.upc),
+    barcodes: input.barcodes,
     category: input.category.trim(),
     taxClass: clean(input.taxClass),
     imageUrl: clean(input.imageUrl),

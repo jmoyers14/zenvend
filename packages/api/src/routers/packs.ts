@@ -99,7 +99,7 @@ export const packsRouter = router({
         tags: ["packs"],
         protect: true,
         operationId: "attachPackBarcode",
-        summary: "Attach a scanned unit barcode to an existing pack",
+        summary: "Add a scanned case barcode to an existing pack's list",
         errorResponses: {
           400: "Invalid input data",
           401: "Authorization not provided",

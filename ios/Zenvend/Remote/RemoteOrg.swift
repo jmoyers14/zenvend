@@ -48,7 +48,8 @@ nonisolated struct RemoteMachine: Decodable, Sendable {
 nonisolated struct RemoteProduct: Decodable, Sendable {
     let id: String
     let name: String
-    let upc: String?
+    /// Unit barcodes, normalized to GTIN-14.
+    let barcodes: [String]
     let category: String
     let taxClass: String?
     let imageUrl: String?
@@ -168,7 +169,7 @@ nonisolated struct RemoteCandidate: Decodable, Equatable, Sendable {
 /// true, which is always what a scanner-created record wants.
 nonisolated struct RemoteProductDraft: Sendable {
     let name: String
-    let upc: String?
+    let barcodes: [String]
     let category: String
     let taxClass: String?
     let imageUrl: String?

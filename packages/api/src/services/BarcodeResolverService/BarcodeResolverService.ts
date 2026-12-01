@@ -5,7 +5,7 @@ import type { Pack, Product, ProductData } from "@zenvend/platform";
  * "what we already know" first, so a code the operator has confirmed once is
  * never re-litigated against an outside service:
  *
- *   own product upc → own pack barcode → external catalog → unknown
+ *   own product barcodes → own pack barcodes → external catalog → unknown
  *
  * `candidate` means an outside catalog recognised the code but we have no
  * product for it yet — the caller offers to create one, prefilled.

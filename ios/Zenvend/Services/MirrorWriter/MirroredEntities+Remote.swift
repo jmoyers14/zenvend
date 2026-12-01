@@ -67,7 +67,7 @@ extension StoredProduct {
 
     func update(from remote: RemoteProduct) {
         name = remote.name
-        upc = remote.upc
+        barcodes = remote.barcodes
         category = remote.category
         taxClass = remote.taxClass
         imageUrl = remote.imageUrl

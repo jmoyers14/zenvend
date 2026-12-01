@@ -101,7 +101,7 @@ extension RemoteProduct {
         self.init(
             id: generated.id,
             name: generated.name,
-            upc: generated.upc,
+            barcodes: generated.barcodes,
             category: generated.category,
             taxClass: generated.taxClass,
             imageUrl: generated.imageUrl,
@@ -164,7 +164,7 @@ extension Operations.createProduct.Input.Body.jsonPayload {
     init(_ draft: RemoteProductDraft) {
         self.init(
             name: draft.name,
-            upc: draft.upc,
+            barcodes: draft.barcodes,
             category: draft.category,
             taxClass: draft.taxClass,
             imageUrl: draft.imageUrl,

@@ -45,7 +45,7 @@ export const lookupBarcode = defineTool({
             id: product.id,
             name: product.name,
             category: product.category,
-            upc: product.upc,
+            barcodes: product.barcodes,
             suggestedPriceCents: product.defaultPriceCents,
             tracksExpiration: product.tracksExpiration,
             active: product.active,

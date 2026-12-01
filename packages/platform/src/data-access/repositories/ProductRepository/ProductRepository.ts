@@ -9,7 +9,7 @@ export * from "./types.ts";
 export interface ProductRepository {
   findByOrg(orgId: string): Promise<Product[]>;
   findById(orgId: string, id: string): Promise<Product | null>;
-  findByUpc(orgId: string, upc: string): Promise<Product | null>;
+  findByBarcode(orgId: string, gtin14: string): Promise<Product | null>;
   /** Which of `ids` exist (and aren't deleted) — for validating references. */
   findExistingIds(orgId: string, ids: string[]): Promise<Set<string>>;
   findExistingIdsIncludingDeleted(
@@ -25,5 +25,7 @@ export interface ProductRepository {
   findByIdsIncludingDeleted(orgId: string, ids: string[]): Promise<Product[]>;
   create(orgId: string, data: ProductInput): Promise<Product>;
   update(orgId: string, id: string, data: ProductInput): Promise<Product | null>;
+  /** Adds one code in place, so concurrent attaches can't drop each other's. */
+  addBarcode(orgId: string, id: string, gtin14: string): Promise<Product | null>;
   softDelete(orgId: string, id: string): Promise<void>;
 }

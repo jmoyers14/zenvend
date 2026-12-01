@@ -37,7 +37,7 @@ export class BarcodeResolverServiceImpl implements BarcodeResolverService {
     }
     const { gtin14, likelyCase } = normalized;
 
-    const product = await this.products.findByUpc(orgId, gtin14);
+    const product = await this.products.findByBarcode(orgId, gtin14);
     if (product) {
       return { status: "product", gtin14, product };
     }

@@ -13,7 +13,7 @@ nonisolated enum ScanResolution: Equatable, Sendable {
 
     static func resolve(_ raw: String, products: [StoredProduct], packs: [StoredPack]) -> ScanResolution {
         guard let normalized = Gtin.normalize(raw) else { return .invalid }
-        if let product = products.first(where: { $0.upc == normalized.gtin14 }) {
+        if let product = products.first(where: { $0.barcodes.contains(normalized.gtin14) }) {
             return .product(id: product.id)
         }
         if let pack = packs.first(where: { $0.barcodes.contains(normalized.gtin14) }) {

@@ -5,8 +5,8 @@
 export interface Product {
   id: string;
   name: string;
-  /** The UNIT barcode (on the can/bag itself) — null until verified. */
-  upc: string | null;
+  /** UNIT barcodes (on the can or bag), normalized to GTIN-14. */
+  barcodes: string[];
   category: string;
   /** Feeds California's vending tax rules (CDTFA pub. 118) in reporting. */
   taxClass: string | null;

@@ -4,7 +4,7 @@
  * candy / pastry machine fill.
  *
  * Each row becomes:
- *  - a Product, named "<name> <size> oz", carrying the UNIT upc;
+ *  - a Product, named "<name> <size> oz", carrying the UNIT barcode;
  *  - a Pack named "<product> — case (N)", carrying the CASE gtin, whose
  *    contents are N units of that product;
  *  - a pack line on one Purchase per vendor, so the case cost lands as a
@@ -13,7 +13,7 @@
  * `defaultPriceCents` is a PLACEHOLDER (~2x unit cost, rounded to $0.25,
  * floor $1.50) — real vend prices get set in the UI.
  *
- * Idempotent: a row is skipped when its unit upc (or, lacking one, its exact
+ * Idempotent: a row is skipped when its unit barcode (or, lacking one, its exact
  * product name) is already in the org; a pack is skipped when its case gtin
  * (or name) is already there; a vendor's purchase is skipped when a purchase
  * from that vendor on that date already exists.
@@ -361,10 +361,8 @@ const productIdByName = new Map(
 const packIdByName = new Map(
   existingPacks.map((pack) => [pack.name, pack.id]),
 );
-// Unit upcs are stored as GTIN-14, so compare on the padded form.
-const takenUpcs = new Set(
-  existingProducts.map((product) => product.upc).filter(Boolean),
-);
+// Unit barcodes are stored as GTIN-14, so compare on the padded form.
+const takenUpcs = new Set(existingProducts.flatMap((product) => product.barcodes));
 const takenBarcodes = new Set(existingPacks.flatMap((pack) => pack.barcodes));
 const asGtin14 = (code: string): string => code.padStart(14, "0");
 
@@ -390,7 +388,7 @@ for (const row of ROWS) {
     const priceCents = placeholderPriceCents(row);
     const created = await products.create(orgId, {
       name,
-      upc: row.unitUpc,
+      barcodes: row.unitUpc === null ? [] : [row.unitUpc],
       category: row.category,
       taxClass: null,
       imageUrl,

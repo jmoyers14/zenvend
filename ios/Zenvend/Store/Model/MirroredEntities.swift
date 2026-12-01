@@ -135,10 +135,10 @@ final class StoredProduct {
 
     var id: String = ""
     var name: String = ""
-    /// The UNIT barcode on the can or bag, normalized to GTIN-14. Null until
-    /// verified. Unit cost is deliberately NOT here — it is derived from
-    /// purchases, so a late receipt corrects history.
-    var upc: String?
+    /// UNIT barcodes on the can or bag, normalized to GTIN-14; one product can
+    /// ship under several. Unit cost is deliberately NOT here — it is derived
+    /// from purchases, so a late receipt corrects history.
+    var barcodes: [String] = []
     var category: String = ""
     /// Feeds California's vending tax rules (CDTFA pub. 118) in reports.
     var taxClass: String?
@@ -151,7 +151,7 @@ final class StoredProduct {
     init(
         id: String,
         name: String,
-        upc: String? = nil,
+        barcodes: [String] = [],
         category: String,
         taxClass: String? = nil,
         imageUrl: String? = nil,
@@ -162,7 +162,7 @@ final class StoredProduct {
     ) {
         self.id = id
         self.name = name
-        self.upc = upc
+        self.barcodes = barcodes
         self.category = category
         self.taxClass = taxClass
         self.imageUrl = imageUrl

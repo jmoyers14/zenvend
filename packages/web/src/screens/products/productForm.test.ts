@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { ApiProduct } from "../../apiTypes.ts";
+import type { ApiBarcodeResolution, ApiPack, ApiProduct } from "../../apiTypes.ts";
 import {
+  barcodeCheckFor,
+  barcodesAfterAdding,
   buildProductInput,
   catalogNameFor,
   categorySuggestionsFor,
@@ -20,14 +22,14 @@ const draftOf = (patch: Partial<ProductDraft>): ProductDraft => ({
 describe("buildProductInput", () => {
   test("a complete draft becomes the API input, trimmed", () => {
     const result = buildProductInput(
-      draftOf({ name: "  7up - 12 oz ", upc: " 078000113464 ", taxClass: "" }),
+      draftOf({ name: "  7up - 12 oz ", barcodes: ["00078000113464"], taxClass: "" }),
     );
 
     expect(result).toEqual({
       input: {
         name: "7up - 12 oz",
         category: "Soda",
-        upc: "078000113464",
+        barcodes: ["00078000113464"],
         taxClass: null,
         imageUrl: null,
         defaultPriceCents: 200,
@@ -53,6 +55,90 @@ describe("buildProductInput", () => {
     expect(buildProductInput(draftOf({ name: "" }))).toEqual({
       errors: { name: "Enter a name" },
     });
+  });
+
+  test("a code still sitting in the Add input blocks the save", () => {
+    expect(buildProductInput(draftOf({}), { newBarcode: " 078000113464 " })).toEqual({
+      errors: { barcodes: "Add or clear this barcode" },
+    });
+  });
+
+  test("a blank Add input doesn't", () => {
+    expect(buildProductInput(draftOf({}), { newBarcode: "  " })).toHaveProperty("input");
+  });
+});
+
+describe("barcodesAfterAdding", () => {
+  test("appends the code as GTIN-14, keeping the existing ones in order", () => {
+    expect(barcodesAfterAdding(["00049000042559"], " 078000113464 ")).toEqual({
+      barcodes: ["00049000042559", "00078000113464"],
+    });
+  });
+
+  test("refuses the same code in another spelling", () => {
+    expect(barcodesAfterAdding(["00078000113464"], "0078000113464")).toEqual({
+      error: "This product already has that barcode",
+    });
+  });
+
+  test("refuses an invalid code, quoting it", () => {
+    expect(barcodesAfterAdding([], "12345")).toEqual({ error: '"12345" isn\'t a valid barcode' });
+  });
+
+  test("refuses a blank one", () => {
+    expect(barcodesAfterAdding([], "  ")).toEqual({ error: "Enter a barcode" });
+  });
+});
+
+describe("barcodeCheckFor", () => {
+  const product = (id: string, name: string) => ({ id, name }) as ApiProduct;
+  const resolved = (resolution: unknown) => resolution as ApiBarcodeResolution;
+
+  test("the product being edited: on this product", () => {
+    const check = barcodeCheckFor(
+      resolved({ status: "product", gtin14: "x", product: product("p1", "7up") }),
+      "p1",
+    );
+    expect(check).toEqual({ tone: "success", message: "On this product", catalogMatch: null });
+  });
+
+  test("another product, or any product while creating: names it", () => {
+    const resolution = resolved({ status: "product", gtin14: "x", product: product("p2", "Sprite") });
+    expect(barcodeCheckFor(resolution, "p1").message).toBe('Already on "Sprite"');
+    expect(barcodeCheckFor(resolution, undefined).tone).toBe("danger");
+  });
+
+  test("a pack's case code names the pack", () => {
+    const pack = { id: "k1", name: "7up 24pk" } as ApiPack;
+    expect(barcodeCheckFor(resolved({ status: "pack", gtin14: "x", pack }), "p1")).toEqual({
+      tone: "danger",
+      message: 'Case code of pack "7up 24pk"',
+      catalogMatch: null,
+    });
+  });
+
+  test("a catalog match carries its name and photo to fill the form", () => {
+    const check = barcodeCheckFor(
+      resolved({
+        status: "candidate",
+        gtin14: "x",
+        likelyCase: false,
+        item: { name: "Lemon Lime", brand: "7UP", imageUrl: "https://img" },
+      }),
+      "p1",
+    );
+    expect(check).toEqual({
+      tone: "neutral",
+      message: "Catalog match: 7UP Lemon Lime",
+      catalogMatch: { name: "7UP Lemon Lime", imageUrl: "https://img" },
+    });
+  });
+
+  test("unknown and invalid codes", () => {
+    expect(barcodeCheckFor(resolved({ status: "unknown", gtin14: "x", likelyCase: false }), "p1").message).toBe(
+      "Not in any catalog",
+    );
+    expect(barcodeCheckFor(resolved({ status: "invalid", raw: "1" }), "p1").tone).toBe("danger");
   });
 });
 
@@ -92,7 +178,7 @@ describe("draftFor", () => {
     const product = {
       name: "7up - 12 oz",
       category: "Soda",
-      upc: null,
+      barcodes: ["00078000113464"],
       taxClass: null,
       defaultPriceCents: 200,
       imageUrl: null,
@@ -103,7 +189,7 @@ describe("draftFor", () => {
     expect(draftFor(product)).toEqual({
       name: "7up - 12 oz",
       category: "Soda",
-      upc: "",
+      barcodes: ["00078000113464"],
       taxClass: "",
       price: "2.00",
       imageUrl: null,

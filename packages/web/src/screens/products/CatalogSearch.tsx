@@ -23,7 +23,7 @@ const displayName = (result: Result): string => catalogNameFor(result) ?? result
 /**
  * Search-as-you-type over the product catalog (Open Food Facts, proxied
  * through our API), in a tinted strip above the form. Picking a result hands
- * back name + UPC + image in one go — no bag in hand needed. Community data:
+ * back name + barcode + image in one go — no bag in hand needed. Community data:
  * expect the occasional miss or imageless hit; manual entry always remains.
  */
 export function CatalogSearch({ onPick }: { onPick: (pick: CatalogPick) => void }) {
@@ -79,7 +79,7 @@ export function CatalogSearch({ onPick }: { onPick: (pick: CatalogPick) => void 
         <TextInput
           id={inputId}
           type="search"
-          placeholder="Search, e.g. fritos. Fills name, UPC and photo"
+          placeholder="Search, e.g. fritos. Fills name, barcode and photo"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onFocus={() => results.length > 0 && setIsOpen(true)}

@@ -6,7 +6,7 @@ import { objectId } from "./validators.ts";
 
 const productInput = z.object({
   name: z.string().min(1),
-  upc: z.string().nullable().default(null),
+  barcodes: z.array(z.string().min(1)).default([]),
   category: z.string().min(1),
   taxClass: z.string().nullable().default(null),
   imageUrl: z.url().nullable().default(null),
@@ -105,7 +105,7 @@ export const productsRouter = router({
         tags: ["products"],
         protect: true,
         operationId: "attachProductBarcode",
-        summary: "Attach a scanned unit barcode to an existing product",
+        summary: "Add a scanned unit barcode to an existing product's list",
         errorResponses: {
           400: "Invalid input data",
           401: "Authorization not provided",

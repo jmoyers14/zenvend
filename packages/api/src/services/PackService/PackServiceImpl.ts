@@ -16,7 +16,7 @@ import type { PackService } from "./PackService.ts";
 /**
  * Pack business rules: barcodes are validated + normalized to GTIN-14 and
  * must be unique within the org — across packs AND against product unit
- * upcs (one code can never mean both a case and a can). Contents must
+ * barcodes (one code can never mean both a case and a can). Contents must
  * reference existing products, each product at most once.
  */
 @injectable()
@@ -100,7 +100,7 @@ export class PackServiceImpl implements PackService {
       }
       const [packWithCode, productWithCode] = await Promise.all([
         this.packs.findByBarcode(orgId, gtin14),
-        this.products.findByUpc(orgId, gtin14),
+        this.products.findByBarcode(orgId, gtin14),
       ]);
       if (packWithCode && packWithCode.id !== excludeId) {
         throw new ServiceError(

@@ -119,7 +119,7 @@
     {
       "id": "6ac15fccadd3eb010d071ba2",
       "name": "Big Texas Cinnamon Roll 4 oz",
-      "upc": "00085264043703",
+      "barcodes": ["00085264043703"],
       "category": "snacks",
       "taxClass": null,
       "imageUrl": null,
@@ -132,7 +132,7 @@
     {
       "id": "6ac15fcbadd3eb010d071b9c",
       "name": "Corn Nuts Original 1.7 oz",
-      "upc": "00071159001330",
+      "barcodes": ["00071159001330"],
       "category": "snacks",
       "taxClass": null,
       "imageUrl": null,
@@ -145,7 +145,7 @@
     {
       "id": "6ac15fc8add3eb010d071b86",
       "name": "Doritos Cool Ranch Tortilla Chips 1.75 oz",
-      "upc": "00028400070546",
+      "barcodes": ["00028400070546"],
       "category": "chips",
       "taxClass": null,
       "imageUrl": "https://images.openfoodfacts.org/images/products/002/840/007/0546/front_en.36.400.jpg",
@@ -158,7 +158,7 @@
     {
       "id": "6ac15fc8add3eb010d071b84",
       "name": "Doritos Nacho Cheese Tortilla Chips 1.75 oz",
-      "upc": "00028400070560",
+      "barcodes": ["00028400070560"],
       "category": "chips",
       "taxClass": null,
       "imageUrl": "https://images.openfoodfacts.org/images/products/002/840/007/0560/front_en.87.400.jpg",
@@ -171,7 +171,7 @@
     {
       "id": "6ac15fccadd3eb010d071ba0",
       "name": "Famous Amos Chocolate Chip Cookies 2 oz",
-      "upc": null,
+      "barcodes": [],
       "category": "snacks",
       "taxClass": null,
       "imageUrl": "https://images.openfoodfacts.org/images/products/007/667/715/7200/front_en.3.400.jpg",
@@ -184,7 +184,7 @@
     {
       "id": "6ac15fc9add3eb010d071b8a",
       "name": "Fritos Original Corn Chips 2 oz",
-      "upc": "00028400047937",
+      "barcodes": ["00028400047937"],
       "category": "chips",
       "taxClass": null,
       "imageUrl": "https://images.openfoodfacts.org/images/products/002/840/004/7937/front_en.16.400.jpg",
@@ -197,7 +197,7 @@
     {
       "id": "6ac15fcaadd3eb010d071b98",
       "name": "Kit Kat Milk Chocolate Wafer Bar 1.5 oz",
-      "upc": "00034000002467",
+      "barcodes": ["00034000002467"],
       "category": "candy",
       "taxClass": null,
       "imageUrl": null,
@@ -210,7 +210,7 @@
     {
       "id": "6ac15fc8add3eb010d071b82",
       "name": "Lay's Classic Potato Chips 1.5 oz",
-      "upc": "00028400091565",
+      "barcodes": ["00028400091565"],
       "category": "chips",
       "taxClass": null,
       "imageUrl": "https://images.openfoodfacts.org/images/products/002/840/009/1565/front_en.46.400.jpg",
@@ -223,7 +223,7 @@
     {
       "id": "6ac15fc9add3eb010d071b88",
       "name": "Lay's Sour Cream & Onion Potato Chips 1.5 oz",
-      "upc": "00028400001748",
+      "barcodes": ["00028400001748"],
       "category": "chips",
       "taxClass": null,
       "imageUrl": "https://images.openfoodfacts.org/images/products/002/840/000/1748/front_en.29.400.jpg",
@@ -236,7 +236,7 @@
     {
       "id": "6ac15fcaadd3eb010d071b90",
       "name": "Munchies Cheese Fix Snack Mix 1.75 oz",
-      "upc": "00028400025287",
+      "barcodes": ["00028400025287"],
       "category": "snacks",
       "taxClass": null,
       "imageUrl": "https://images.openfoodfacts.org/images/products/002/840/002/5287/front_en.24.400.jpg",
@@ -249,7 +249,7 @@
     {
       "id": "6ac15fcbadd3eb010d071b9e",
       "name": "Pop-Tarts Frosted Strawberry (2 ct) 3.3 oz",
-      "upc": "00038000317316",
+      "barcodes": ["00038000317316"],
       "category": "snacks",
       "taxClass": null,
       "imageUrl": null,
@@ -262,7 +262,7 @@
     {
       "id": "6ac15fcaadd3eb010d071b92",
       "name": "Reese's Peanut Butter Cups 1.5 oz",
-      "upc": "00034000004409",
+      "barcodes": ["00034000004409"],
       "category": "candy",
       "taxClass": null,
       "imageUrl": null,
@@ -275,7 +275,7 @@
     {
       "id": "6ac15fc8add3eb010d071b80",
       "name": "Ruffles Cheddar & Sour Cream Potato Chips 1.5 oz",
-      "upc": "00028400753647",
+      "barcodes": ["00028400753647"],
       "category": "chips",
       "taxClass": null,
       "imageUrl": "https://images.openfoodfacts.org/images/products/002/840/075/3647/front_en.3.400.jpg",
@@ -288,7 +288,7 @@
     {
       "id": "6ac15fcaadd3eb010d071b94",
       "name": "Skittles Original 2.17 oz",
-      "upc": "00040000001607",
+      "barcodes": ["00040000001607"],
       "category": "candy",
       "taxClass": null,
       "imageUrl": null,
@@ -301,7 +301,7 @@
     {
       "id": "6ac15fcbadd3eb010d071b9a",
       "name": "Snickers Bar 1.86 oz",
-      "upc": "00040000424314",
+      "barcodes": ["00040000424314"],
       "category": "candy",
       "taxClass": null,
       "imageUrl": null,
@@ -314,7 +314,7 @@
     {
       "id": "6ac15fc9add3eb010d071b8e",
       "name": "SunChips Garden Salsa 1.5 oz",
-      "upc": "00028400753623",
+      "barcodes": ["00028400753623"],
       "category": "chips",
       "taxClass": null,
       "imageUrl": "https://images.openfoodfacts.org/images/products/002/840/075/3623/front_en.6.400.jpg",
@@ -327,7 +327,7 @@
     {
       "id": "6ac15fc9add3eb010d071b8c",
       "name": "SunChips Harvest Cheddar 1.5 oz",
-      "upc": "00028400073264",
+      "barcodes": ["00028400073264"],
       "category": "chips",
       "taxClass": null,
       "imageUrl": "https://images.openfoodfacts.org/images/products/002/840/007/3264/front_en.73.400.jpg",
@@ -340,7 +340,7 @@
     {
       "id": "6ac15fcaadd3eb010d071b96",
       "name": "Twix Caramel Cookie Bar 1.79 oz",
-      "upc": "00040000004356",
+      "barcodes": ["00040000004356"],
       "category": "candy",
       "taxClass": null,
       "imageUrl": null,

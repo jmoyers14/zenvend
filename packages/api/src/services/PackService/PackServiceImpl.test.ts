@@ -91,8 +91,11 @@ describe("PackService", () => {
     expect(updated.name).toBe("Renamed");
   });
 
-  it("rejects a barcode that is already a product's unit upc", async () => {
-    products.seed(ORG, productInput({ name: "Solo can", upc: "00049000006346" }));
+  it("rejects a barcode that is already one of a product's unit codes", async () => {
+    products.seed(
+      ORG,
+      productInput({ name: "Solo can", barcodes: ["00049000042559", "00049000006346"] }),
+    );
     await expect(
       service.create(ORG, input({ barcodes: ["049000006346"] })),
     ).rejects.toThrow(/unit/i);
@@ -109,8 +112,8 @@ describe("PackService", () => {
     });
 
     it("rejects a code that is a product's unit code", async () => {
-      products.seed(ORG, productInput({ name: "Coke Zero", upc: "00049000042559" }));
-      const productId = products.seed(ORG, productInput({ upc: null })).id;
+      products.seed(ORG, productInput({ name: "Coke Zero", barcodes: ["00049000042559"] }));
+      const productId = products.seed(ORG, productInput()).id;
       const pack = await service.create(ORG, input({ contents: [{ productId, units: 30 }] }));
       await expect(service.attachBarcode(ORG, pack.id, "049000042559"))
         .rejects.toThrow('unit code of "Coke Zero"');
