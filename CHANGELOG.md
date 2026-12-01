@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0](https://github.com/jmoyers14/zenvend/compare/v0.18.1...v1.0.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* the product DTO and create/update input replace `upc` with `barcodes`. Builds older than this one can't read the catalog; raise IOS_MINIMUM_BUILD when it ships.
+
+### Features
+
+* products hold a list of barcodes ([#96](https://github.com/jmoyers14/zenvend/issues/96)) ([3a409c1](https://github.com/jmoyers14/zenvend/commit/3a409c149eb9d74ad7bbb2d9cc5a4e8ab0531e8f))
+
 ## [0.18.1](https://github.com/jmoyers14/zenvend/compare/v0.18.0...v0.18.1) (2026-11-29)
 
 
