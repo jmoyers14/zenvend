@@ -111,6 +111,16 @@ describe("PackService", () => {
       expect(updated.barcodes.length).toBe(countBefore + 1);
     });
 
+    it("is a no-op for a code the pack already has", async () => {
+      const productId = products.seed(ORG, productInput({})).id;
+      const pack = await service.create(
+        ORG,
+        input({ barcodes: ["10049000042556"], contents: [{ productId, units: 30 }] }),
+      );
+      const updated = await service.attachBarcode(ORG, pack.id, "10049000042556");
+      expect(updated.barcodes).toEqual(["10049000042556"]);
+    });
+
     it("rejects a code that is a product's unit code", async () => {
       products.seed(ORG, productInput({ name: "Coke Zero", barcodes: ["00049000042559"] }));
       const productId = products.seed(ORG, productInput()).id;

@@ -1,5 +1,6 @@
 import { normalizeGtin } from "@zenvend/domain";
 import type { ApiBarcodeResolution, ApiProduct } from "../../apiTypes.ts";
+import type { StatusTone } from "../../ui.tsx";
 import { parseDollarsToCents } from "../../utils/money.ts";
 
 /**
@@ -38,7 +39,7 @@ export const priceInputFor = (cents: number) => (cents / 100).toFixed(2);
 export const draftFor = (product: ApiProduct): ProductDraft => ({
   name: product.name,
   category: product.category,
-  barcodes: [...product.barcodes],
+  barcodes: product.barcodes,
   taxClass: product.taxClass ?? "",
   price: priceInputFor(product.defaultPriceCents),
   imageUrl: product.imageUrl,
@@ -123,14 +124,19 @@ export const barcodesAfterAdding = (
   return { barcodes: [...barcodes, gtin14] };
 };
 
-export type BarcodeCheckTone = "success" | "danger" | "neutral";
+export type BarcodeCheckTone = Exclude<StatusTone, "warning"> | "neutral";
+
+export interface CatalogMatch {
+  name: string | null;
+  imageUrl: string | null;
+}
 
 /** What Check found for one code, worded from this product's point of view. */
 export interface BarcodeCheck {
   tone: BarcodeCheckTone;
   message: string;
   /** Present when only an outside catalog knows the code. */
-  catalogMatch: { name: string | null; imageUrl: string | null } | null;
+  catalogMatch?: CatalogMatch;
 }
 
 export const barcodeCheckFor = (
@@ -140,18 +146,10 @@ export const barcodeCheckFor = (
   switch (resolution.status) {
     case "product":
       return resolution.product.id === productId
-        ? { tone: "success", message: "On this product", catalogMatch: null }
-        : {
-            tone: "danger",
-            message: `Already on "${resolution.product.name}"`,
-            catalogMatch: null,
-          };
+        ? { tone: "success", message: "On this product" }
+        : { tone: "danger", message: `Already on "${resolution.product.name}"` };
     case "pack":
-      return {
-        tone: "danger",
-        message: `Case code of pack "${resolution.pack.name}"`,
-        catalogMatch: null,
-      };
+      return { tone: "danger", message: `Case code of pack "${resolution.pack.name}"` };
     case "candidate": {
       const name = catalogNameFor(resolution.item);
       return {
@@ -161,9 +159,9 @@ export const barcodeCheckFor = (
       };
     }
     case "unknown":
-      return { tone: "neutral", message: "Not in any catalog", catalogMatch: null };
+      return { tone: "neutral", message: "Not in any catalog" };
     case "invalid":
-      return { tone: "danger", message: "Not a valid barcode", catalogMatch: null };
+      return { tone: "danger", message: "Not a valid barcode" };
   }
 };
 

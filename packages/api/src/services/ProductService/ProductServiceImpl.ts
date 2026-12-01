@@ -1,5 +1,4 @@
 import { inject, injectable } from "tsyringe";
-import { normalizeGtin } from "@zenvend/domain";
 import {
   PACK_REPOSITORY_TOKEN,
   PLANOGRAM_REPOSITORY_TOKEN,
@@ -12,6 +11,11 @@ import type {
   ProductInput,
   ProductRepository,
 } from "@zenvend/platform";
+import {
+  ensureBarcodesAreFree,
+  normalizeBarcode,
+  normalizeBarcodes,
+} from "../barcodeOwnership.ts";
 import { ServiceError } from "../errors.ts";
 import type { ProductService } from "./ProductService.ts";
 
@@ -36,6 +40,10 @@ export class ProductServiceImpl implements ProductService {
     @inject(PACK_REPOSITORY_TOKEN)
     private readonly packs: PackRepository,
   ) {}
+
+  private get barcodeRepositories() {
+    return { products: this.products, packs: this.packs };
+  }
 
   list(orgId: string): Promise<Product[]> {
     return this.products.findByOrg(orgId);
@@ -93,7 +101,10 @@ export class ProductServiceImpl implements ProductService {
    */
   async attachBarcode(orgId: string, id: string, code: string): Promise<Product> {
     const gtin14 = normalizeBarcode(code);
-    await this.ensureBarcodeIsFree(orgId, gtin14, id);
+    await ensureBarcodesAreFree(this.barcodeRepositories, orgId, [gtin14], {
+      kind: "product",
+      id,
+    });
     const updated = await this.products.addBarcode(orgId, id, gtin14);
     if (!updated) {
       throw new ServiceError("NOT_FOUND", "Product not found");
@@ -107,49 +118,13 @@ export class ProductServiceImpl implements ProductService {
     excludeId: string | null,
   ): Promise<ProductInput> {
     const data = normalize(input);
-    const barcodes: string[] = [];
-    for (const raw of data.barcodes) {
-      const gtin14 = normalizeBarcode(raw);
-      if (barcodes.includes(gtin14)) {
-        continue;
-      }
-      await this.ensureBarcodeIsFree(orgId, gtin14, excludeId);
-      barcodes.push(gtin14);
-    }
+    const barcodes = normalizeBarcodes(data.barcodes);
+    await ensureBarcodesAreFree(this.barcodeRepositories, orgId, barcodes, {
+      kind: "product",
+      id: excludeId,
+    });
     return { ...data, barcodes };
   }
-
-  /** No other product, and no pack at all, may carry the code. */
-  private async ensureBarcodeIsFree(
-    orgId: string,
-    gtin14: string,
-    productId: string | null,
-  ): Promise<void> {
-    const [productWithCode, packWithCode] = await Promise.all([
-      this.products.findByBarcode(orgId, gtin14),
-      this.packs.findByBarcode(orgId, gtin14),
-    ]);
-    if (productWithCode && productWithCode.id !== productId) {
-      throw new ServiceError(
-        "CONFLICT",
-        `Barcode ${gtin14} is already on "${productWithCode.name}"`,
-      );
-    }
-    if (packWithCode) {
-      throw new ServiceError(
-        "CONFLICT",
-        `Barcode ${gtin14} is the case code of pack "${packWithCode.name}"`,
-      );
-    }
-  }
-}
-
-function normalizeBarcode(raw: string): string {
-  const normalized = normalizeGtin(raw);
-  if (!normalized) {
-    throw new ServiceError("BAD_REQUEST", `Invalid barcode: ${raw.trim()}`);
-  }
-  return normalized.gtin14;
 }
 
 function normalize(input: ProductInput): ProductInput {

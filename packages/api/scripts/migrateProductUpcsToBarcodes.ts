@@ -10,8 +10,8 @@
  *      wrote in between first.
  *
  * Run: MONGODB_URI=... bun scripts/migrateProductUpcsToBarcodes.ts [--drop-upc]
- * Idempotent: `$addToSet` can't add a code twice, and the unset only matches
- * documents that still carry `upc`.
+ * Idempotent: `$addToSet` can't add a code twice, and only documents that
+ * still carry `upc` are visited.
  */
 import mongoose from "mongoose";
 import { normalizeGtin } from "@zenvend/domain";
@@ -29,7 +29,7 @@ const products = db.collection("products");
 const packs = db.collection("packs");
 
 const withUpc = await products
-  .find({ upc: { $exists: true } }, { projection: { orgId: 1, name: 1, upc: 1 } })
+  .find({ upc: { $exists: true } }, { projection: { orgId: 1, name: 1, upc: 1, barcodes: 1 } })
   .toArray();
 
 let copied = 0;
@@ -60,15 +60,13 @@ for (const doc of withUpc) {
     onPacks.push(`${doc.name} (${doc._id}): ${gtin14} is also on pack "${pack.name}"`);
   }
 
-  const added = await products.updateOne({ _id: doc._id }, { $addToSet: { barcodes: gtin14 } });
-  copied += added.modifiedCount;
-  if (shouldDropUpc) {
-    const result = await products.updateOne(
-      { _id: doc._id, barcodes: gtin14 },
-      { $unset: { upc: "" } },
-    );
-    dropped += result.modifiedCount;
-  }
+  const wasMissing = !Array.isArray(doc.barcodes) || !doc.barcodes.includes(gtin14);
+  await products.updateOne(
+    { _id: doc._id },
+    { $addToSet: { barcodes: gtin14 }, ...(shouldDropUpc ? { $unset: { upc: "" } } : {}) },
+  );
+  copied += wasMissing ? 1 : 0;
+  dropped += shouldDropUpc ? 1 : 0;
 }
 
 // Products that never had a upc still need the field, so every document reads

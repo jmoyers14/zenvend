@@ -1,16 +1,16 @@
-import { type KeyboardEvent, useState } from "react";
-import { Button, Field, IconButton, TextInput } from "../../ui.tsx";
+import { useState } from "react";
+import { Button, Field, IconButton, RemoveIcon, TextInput } from "../../ui.tsx";
 import { trpcClient } from "../../trpc.ts";
+import { onEnterKey } from "../../utils/keyboard.ts";
 import {
   type BarcodeCheck,
   type BarcodeCheckTone,
   barcodeCheckFor,
   barcodesAfterAdding,
+  type CatalogMatch,
 } from "./productForm.ts";
 
-type CatalogMatch = NonNullable<BarcodeCheck["catalogMatch"]>;
-
-type CheckState = { isChecking: true } | { isChecking: false; check: BarcodeCheck };
+type CheckState = BarcodeCheck | "checking";
 
 const TONE_TEXT: Record<BarcodeCheckTone, string> = {
   success: "text-success",
@@ -55,27 +55,16 @@ export function BarcodeListField({
     onNewBarcodeChange("");
   };
 
-  // Enter in this input means Add; it must not submit the whole form.
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter") {
-      return;
-    }
-    event.preventDefault();
-    handleAdd();
-  };
-
   const handleCheck = async (barcode: string) => {
-    setChecks((current) => ({ ...current, [barcode]: { isChecking: true } }));
+    const setCheck = (state: CheckState) =>
+      setChecks((current) => ({ ...current, [barcode]: state }));
+    setCheck("checking");
     try {
       const resolution = await trpcClient.barcodes.resolve.query({ code: barcode });
-      const check = barcodeCheckFor(resolution, productId);
-      setChecks((current) => ({ ...current, [barcode]: { isChecking: false, check } }));
+      setCheck(barcodeCheckFor(resolution, productId));
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : "Check failed";
-      setChecks((current) => ({
-        ...current,
-        [barcode]: { isChecking: false, check: { tone: "danger", message, catalogMatch: null } },
-      }));
+      setCheck({ tone: "danger", message });
     }
   };
 
@@ -107,7 +96,8 @@ export function BarcodeListField({
           className="font-mono tabular-nums"
           placeholder="e.g. 078000113464"
           value={newBarcode}
-          onKeyDown={handleKeyDown}
+          // Enter in this input means Add; it must not submit the whole form.
+          onKeyDown={onEnterKey(handleAdd)}
           onChange={(event) => {
             setAddError(null);
             onNewBarcodeChange(event.target.value);
@@ -139,39 +129,26 @@ function BarcodeRow({
   onRemove: () => void;
   onUseCatalogMatch: (match: CatalogMatch) => void;
 }) {
-  const check = state && !state.isChecking ? state.check : null;
+  const isChecking = state === "checking";
+  const check = isChecking ? undefined : state;
+  const catalogMatch = check?.catalogMatch;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
       <span className="font-mono text-mono text-ink tabular-nums">{barcode}</span>
       {check ? (
         <span className={`text-body-sm font-bold ${TONE_TEXT[check.tone]}`}>{check.message}</span>
       ) : null}
-      {check?.catalogMatch ? (
-        <Button
-          variant="text"
-          size="sm"
-          onClick={() => check.catalogMatch && onUseCatalogMatch(check.catalogMatch)}
-        >
+      {catalogMatch ? (
+        <Button variant="text" size="sm" onClick={() => onUseCatalogMatch(catalogMatch)}>
           Use name and photo
         </Button>
       ) : null}
       <span className="ml-auto flex items-center gap-1">
-        <Button variant="secondary" size="sm" onClick={onCheck} disabled={state?.isChecking}>
-          {state?.isChecking ? "Checking…" : "Check"}
+        <Button variant="secondary" size="sm" onClick={onCheck} disabled={isChecking}>
+          {isChecking ? "Checking…" : "Check"}
         </Button>
         <IconButton label={`Remove barcode ${barcode}`} tone="danger" onClick={onRemove}>
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
+          <RemoveIcon />
         </IconButton>
       </span>
     </li>

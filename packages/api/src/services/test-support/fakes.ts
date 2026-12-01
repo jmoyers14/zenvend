@@ -627,6 +627,23 @@ export class FakePackRepository implements PackRepository {
     Object.assign(row, data, { updatedAt: now() });
     return row;
   }
+  async addBarcode(
+    orgId: string,
+    id: string,
+    gtin14: string,
+  ): Promise<Pack | null> {
+    const row = this.rows.find(
+      (r) => r.orgId === orgId && r.id === id && !r.deleted,
+    );
+    if (!row) {
+      return null;
+    }
+    if (!row.barcodes.includes(gtin14)) {
+      row.barcodes = [...row.barcodes, gtin14];
+    }
+    row.updatedAt = now();
+    return row;
+  }
   async softDelete(orgId: string, id: string): Promise<void> {
     const row = this.rows.find((r) => r.orgId === orgId && r.id === id);
     if (row) {

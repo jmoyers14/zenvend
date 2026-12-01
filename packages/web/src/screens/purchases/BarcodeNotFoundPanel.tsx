@@ -1,4 +1,3 @@
-import { normalizeGtin } from "@zenvend/domain";
 import { useState } from "react";
 import type { ApiCandidate, ApiPack, ApiProduct } from "../../apiTypes.ts";
 import { queryClient, trpc, trpcClient } from "../../trpc.ts";
@@ -16,6 +15,7 @@ import {
   TextInput,
 } from "../../ui.tsx";
 import { parseDollarsToCents } from "../../utils/money.ts";
+import { barcodesAfterAdding } from "../products/productForm.ts";
 import {
   buildCatalogItems,
   type CatalogItem,
@@ -235,7 +235,7 @@ export function BarcodeNotFoundPanel({
         active: true,
       });
       await queryClient.invalidateQueries({
-        queryKey: trpc.products.list.queryKey(),
+        queryKey: trpc.products.pathKey(),
       });
       onReady({ kind: "unit", id: created.id, label: created.name });
     } catch (e) {
@@ -283,18 +283,15 @@ export function BarcodeNotFoundPanel({
         return;
       }
       // A bag code is a DIFFERENT code from the case code we just scanned.
-      const barcodes: string[] = [];
-      if (row.productId === NEW_PRODUCT && row.bagCode.trim()) {
-        const normalized = normalizeGtin(row.bagCode);
-        if (!normalized) {
-          setError(
-            `Product ${index + 1}: "${row.bagCode.trim()}" isn't a valid barcode`,
-          );
-          return;
-        }
-        barcodes.push(normalized.gtin14);
+      const bagCode =
+        row.productId === NEW_PRODUCT && row.bagCode.trim()
+          ? barcodesAfterAdding([], row.bagCode)
+          : { barcodes: [] };
+      if ("error" in bagCode) {
+        setError(`Product ${index + 1}: ${bagCode.error}`);
+        return;
       }
-      prepared.push({ row, units, barcodes });
+      prepared.push({ row, units, barcodes: bagCode.barcodes });
     }
 
     setSaving(true);
@@ -322,7 +319,7 @@ export function BarcodeNotFoundPanel({
       }
       if (createdAny) {
         await queryClient.invalidateQueries({
-          queryKey: trpc.products.list.queryKey(),
+          queryKey: trpc.products.pathKey(),
         });
       }
 
@@ -332,7 +329,7 @@ export function BarcodeNotFoundPanel({
         contents: packContents,
         active: true,
       });
-      await queryClient.invalidateQueries({ queryKey: trpc.packs.list.queryKey() });
+      await queryClient.invalidateQueries({ queryKey: trpc.packs.pathKey() });
       onReady({
         kind: "pack",
         id: pack.id,

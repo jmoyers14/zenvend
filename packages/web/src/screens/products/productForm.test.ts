@@ -99,7 +99,7 @@ describe("barcodeCheckFor", () => {
       resolved({ status: "product", gtin14: "x", product: product("p1", "7up") }),
       "p1",
     );
-    expect(check).toEqual({ tone: "success", message: "On this product", catalogMatch: null });
+    expect(check).toEqual({ tone: "success", message: "On this product" });
   });
 
   test("another product, or any product while creating: names it", () => {
@@ -113,7 +113,6 @@ describe("barcodeCheckFor", () => {
     expect(barcodeCheckFor(resolved({ status: "pack", gtin14: "x", pack }), "p1")).toEqual({
       tone: "danger",
       message: 'Case code of pack "7up 24pk"',
-      catalogMatch: null,
     });
   });
 
