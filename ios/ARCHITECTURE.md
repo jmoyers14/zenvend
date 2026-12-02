@@ -7,7 +7,8 @@ Plan of record: `docs/plans/2026-10-05-visits-and-ios.md`. Where this document
 disagrees with it, see "Divergences" at the end.
 
 The mirror and outbox this layering serves are drawn in
-`docs/diagrams/visit-sync.md`.
+`docs/diagrams/phone-sync.md`, which also says what is mirrored, cached or
+fetched live.
 
 ## The layering
 
@@ -44,6 +45,10 @@ Rows always come from `@Query`. A service that also returned data would become a
 second cache competing with SwiftData. Keeping the store as the single source of
 truth — not the network response — is what makes offline behaviour correct by
 construction: no screen needs to know whether a sync just happened.
+
+This holds for cached server-computed views (pricing, purchase history) too: the
+service stores the last response as a snapshot row and the view queries it. See
+"Mirror, cache, or live" in `docs/diagrams/phone-sync.md`.
 
 The equivalent split in React is queries vs mutations: `useQuery` reads,
 mutations write and expose status, and the cache is authoritative.

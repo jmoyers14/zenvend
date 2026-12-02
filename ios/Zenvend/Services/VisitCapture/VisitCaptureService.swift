@@ -4,7 +4,7 @@ import SwiftData
 /// Starting, resuming and submitting a visit.
 ///
 /// Views call this and never write to the store themselves — see
-/// ARCHITECTURE.md and `docs/diagrams/visit-sync.md`, which names it.
+/// ARCHITECTURE.md and `docs/diagrams/phone-sync.md`, which names it.
 @MainActor
 final class VisitCaptureService {
     private let context: ModelContext

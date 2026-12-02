@@ -1,14 +1,35 @@
-# Visit sync — the mirror and the outbox
+# Phone sync — what the phone keeps, and how it gets back
 
-How the phone's store fills from the server, and how a visit captured in the
-field gets back. Two one-way pipes; there is no merge step anywhere.
+How data moves between the server and the phone: what the phone mirrors, what
+it only caches, what it asks for live, and how a visit or purchase captured in
+the field gets back.
 
-**Status: designed, not built.** `VendpireAPI` is an empty protocol today.
-The downward half lands in Phase 7, the upward half in Phase 8, and the
-`/api/v1` routes they call land in Phase 6. Plan of record:
-`docs/plans/2026-10-05-visits-and-ios.md`.
+Plan of record: `docs/plans/2026-10-05-visits-and-ios.md`.
 
-## The two pipes
+## Mirror, cache, or live
+
+Every piece of server data the phone shows sits in exactly one of three tiers.
+The test is **what the phone does with it offline**.
+
+| Tier | What belongs here | Today | Stored as | Stale means |
+|---|---|---|---|---|
+| **Mirror** | Data the phone *captures against* offline: anything a visit or purchase needs, and every id the outbox sends back | Location · Machine · Planogram · Product · Pack · LatestVisit | One SwiftData `@Model` per entity, filled by `MirrorRefresher` | Wrong counts or a rejected submit, so it is refreshed in full and must be complete |
+| **Cache** | Read-only views the server *computes* and the phone only displays | Nothing yet. Planned: product pricing, purchase history per product | The last response per screen, shown with "as of <time>" | An older number on screen, nothing worse |
+| **Live** | Answers that are harmful when stale | Outbox submit results, the forced-update check, barcode-ownership conflicts | Not stored | Shown as unavailable offline, never as an old answer |
+
+**Promote only when the phone must act on it offline.** A cached view becomes
+mirrored when something captured on the phone has to be checked or built
+against it without a network, for example if price changes were ever captured
+on the phone and sent through the outbox. A computed view never becomes a
+mirror just to work offline; the cache already covers that.
+
+**The cache still goes through the store.** Views read with `@Query` and never
+touch the network (`ios/ARCHITECTURE.md`), so a cached response is a row in the
+same container: an opaque snapshot (key, payload, fetchedAt) written by a
+service, not a per-field schema. That keeps one source of truth for views
+without adding a migration every time the server adds a field.
+
+## The two pipes (mirror and outbox)
 
 Reference data moves down and is never edited on the phone. Observations move
 up and are never edited on the server. No entity travels both ways.
@@ -219,5 +240,5 @@ flowchart TD
 | File | Shows |
 |---|---|
 | `visit-calculations.md` | What the server computes from the visits this pipe delivers |
-| `forced-update.md` | `ClientSupportMiddleware` at the same `VendpireAPI` seam |
-| `../runbooks/stuck-outbox.md` | Operator recovery (Phase 9) |
+| `forced-update.md` | `ClientSupportMiddleware` at the same `ZenvendAPI` seam |
+| `../runbooks/stuck-outbox.md` | Operator recovery |
