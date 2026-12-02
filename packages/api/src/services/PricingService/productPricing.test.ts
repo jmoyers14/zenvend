@@ -5,7 +5,7 @@ import {
   type PricedMachine,
   priceRangeFor,
 } from "./productPricing.ts";
-import type { ReplacementCostLine } from "./suggestedPrice.ts";
+import type { ReplacementCostLine } from "@zenvend/domain";
 
 const machine = (
   machineId: string,

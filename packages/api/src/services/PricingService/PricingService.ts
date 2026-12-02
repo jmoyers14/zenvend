@@ -1,4 +1,4 @@
-import type { ProductPricing } from "@zenvend/domain";
+import type { ProductPricing } from "./productPricing.ts";
 
 export type { ProductPricing };
 

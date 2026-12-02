@@ -1,5 +1,4 @@
 import { inject, injectable } from "tsyringe";
-import { buildProductPricing, type PricedMachine } from "@zenvend/domain";
 import {
   MACHINE_REPOSITORY_TOKEN,
   PLANOGRAM_REPOSITORY_TOKEN,
@@ -14,7 +13,8 @@ import type {
   ProductRepository,
   PurchaseRepository,
 } from "@zenvend/platform";
-import type { PricingService, ProductPricing } from "./PricingService.ts";
+import type { PricingService } from "./PricingService.ts";
+import { buildProductPricing, type PricedMachine, type ProductPricing } from "./productPricing.ts";
 
 /**
  * Four reads whatever the catalog size; the rest is `buildProductPricing`. The

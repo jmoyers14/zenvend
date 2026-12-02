@@ -3,11 +3,10 @@ import {
   grossPerUnitCentsAtPrice,
   isUnderTargetMarkup,
   marginFractionAtPrice,
-  type PriceRange,
   replacementCostCentsForDisplay,
   suggestedPriceCentsFor,
 } from "@zenvend/domain";
-import type { ApiLastPurchase, ApiProductPricing } from "../../apiTypes.ts";
+import type { ApiLastPurchase, ApiPriceRange, ApiProductPricing } from "../../apiTypes.ts";
 
 /**
  * Shaping for the pricing columns and the product form's hint. Assembly only —
@@ -49,7 +48,7 @@ export type PriceSuggestion =
 
 export interface InMachinesDisplay {
   /** Null when the product is in no machine. */
-  readonly range: PriceRange | null;
+  readonly range: ApiPriceRange | null;
   /** At the lowest machine price, the worst case. Null with no cost yet. */
   readonly marginFraction: number | null;
   readonly isUnderTarget: boolean;
@@ -78,7 +77,7 @@ const suggestionFor = ({
   suggestedPriceCents,
   isUnderTarget,
 }: {
-  priceRange: PriceRange | null;
+  priceRange: ApiPriceRange | null;
   suggestedPriceCents: Cents | null;
   isUnderTarget: boolean;
 }): PriceSuggestion | null => {

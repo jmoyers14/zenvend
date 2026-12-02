@@ -1,14 +1,15 @@
-import type { Cents } from "../types/index.ts";
 import {
+  buildCostBasis,
   buildReplacementCosts,
+  type Cents,
   isUnderTargetMarkup,
   marginFractionAtPrice,
   type ReplacementCost,
   type ReplacementCostLine,
   replacementCostCentsForDisplay,
   suggestedPriceCentsFor,
-} from "./suggestedPrice.ts";
-import { buildCostBasis, unitCostCentsForDisplay } from "./unitCost.ts";
+  unitCostCentsForDisplay,
+} from "@zenvend/domain";
 
 /**
  * What each product costs and what the machines charge for it. The real sell
