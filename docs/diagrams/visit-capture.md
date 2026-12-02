@@ -103,5 +103,5 @@ stuck purchase has no draft to go back and fix (see
 
 | File | Shows |
 |---|---|
-| [`visit-sync.md`](visit-sync.md) | The mirror's downward pipe, and the outbox's upward pipe in more depth |
+| [`phone-sync.md`](phone-sync.md) | The mirror's downward pipe, and the outbox's upward pipe in more depth |
 | [`../runbooks/stuck-outbox.md`](../runbooks/stuck-outbox.md) | What an operator does when a row stops moving |

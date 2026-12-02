@@ -12,7 +12,7 @@ which a checked-in SVG or PNG can't do.
 | `webhook-ingestion.md` | How a Clerk webhook becomes a local user / org / membership row. |
 | `visit-calculations.md` | How two visit counts become sold units, revenue, COGS, and profit — with worked numbers. |
 | `forced-update.md` | How an unsupported iOS build gets told to upgrade, and how the version floor is raised. |
-| `visit-sync.md` | How the phone's store fills from the server, and how a captured visit gets back. |
+| `phone-sync.md` | What the phone mirrors, caches or fetches live, and how a captured visit or purchase gets back. |
 | `auth-gates.md` | How the local lock, the Clerk token, and the update wall divide up what they guard. |
 | `data-model.md` | Every persisted collection, its fields, embedded subdocuments, and the references between them. |
 
