@@ -19,6 +19,7 @@ import {
 } from "../../ui.tsx";
 import { formatShortDate } from "../../utils/dates.ts";
 import { formatCents, formatPercent, UNKNOWN_AMOUNT } from "../../utils/money.ts";
+import { plural } from "../../utils/text.ts";
 import { matchesSearch } from "../../utils/textMatch.ts";
 import { trpc } from "../../trpc.ts";
 import { buildInMachinesDisplay, type PriceSuggestion } from "./pricing.ts";
@@ -106,7 +107,6 @@ export function ProductsScreen() {
                   key={product.id}
                   product={product}
                   pricing={pricingByProduct.get(product.id)}
-                  isPricingLoading={pricingQuery.isLoading}
                 />
               ))}
             </RowTableBody>
@@ -126,16 +126,14 @@ export function ProductsScreen() {
 function ProductRow({
   product,
   pricing,
-  isPricingLoading,
 }: {
   product: ApiProduct;
   pricing: ApiProductPricing | undefined;
-  isPricingLoading: boolean;
 }) {
   // Until the costs arrive every empty state would be a guess, so the cells stay blank.
-  const hasPricing = pricing !== undefined && !isPricingLoading;
+  const hasPricing = pricing !== undefined;
   const inMachines = pricing ? buildInMachinesDisplay(pricing) : null;
-  const range = inMachines?.range ?? null;
+  const range = pricing?.priceRange ?? null;
 
   return (
     <RowTableRow>
@@ -193,12 +191,12 @@ function ProductRow({
           {formatPercent(inMachines.marginFraction)}
         </MoneyCell>
       ) : (
-        <EmptyCell label="Margin">{null}</EmptyCell>
+        <EmptyCell label="Margin" />
       )}
       {inMachines?.suggestion ? (
         <SuggestionCell suggestion={inMachines.suggestion} />
       ) : (
-        <EmptyCell label="Suggest">{null}</EmptyCell>
+        <EmptyCell label="Suggest" />
       )}
     </RowTableRow>
   );
@@ -234,7 +232,7 @@ function MoneyCell({
   );
 }
 
-function EmptyCell({ label, children }: { label: string; children: ReactNode }) {
+function EmptyCell({ label, children }: { label: string; children?: ReactNode }) {
   return (
     <p className="truncate text-right text-body-sm text-muted">
       <RowTableCellLabel>{label}</RowTableCellLabel>
@@ -248,7 +246,7 @@ function EmptyCell({ label, children }: { label: string; children: ReactNode }) 
  * color; a starting price for a product in no machine stays muted.
  */
 function SuggestionCell({ suggestion }: { suggestion: PriceSuggestion }) {
-  const isReprice = suggestion.kind === "reprice";
+  const { isReprice } = suggestion;
   return (
     <MoneyCell
       label={isReprice ? "Suggested price, current price under target" : "Suggested starting price"}
@@ -268,8 +266,7 @@ const lastPurchaseDetail = (lastPurchase: ApiLastPurchase): string =>
   `${lastPurchase.vendor} · ${formatShortDate(lastPurchase.purchasedAt)} · ${lastPurchase.units} for ${formatCents(lastPurchase.totalCostCents)}`;
 
 const machinePricesDetail = ({ priceRange, machinePrices }: ApiProductPricing): string => {
-  const machineCount = priceRange?.machineCount ?? 0;
-  const heading = machineCount === 1 ? "1 machine" : `${machineCount} machines`;
+  const heading = plural(priceRange?.machineCount ?? 0, { one: "machine", many: "machines" });
   const lines = machinePrices.map(
     (price) =>
       `${price.machineName}: ${formatCents(price.priceCents)} (${price.slotCodes.join(", ")})`,

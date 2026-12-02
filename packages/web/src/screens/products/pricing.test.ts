@@ -23,8 +23,6 @@ describe("buildPricingDisplay", () => {
     const display = buildPricingDisplay(CHEEZ_IT, 150);
 
     expect(display).toEqual({
-      unitCostCents: 58,
-      suggestedPriceCents: 150,
       marginFraction: display.marginFraction,
       grossPerUnitCents: 92,
       isUnderTarget: false,
@@ -40,11 +38,10 @@ describe("buildPricingDisplay", () => {
     expect(buildPricingDisplay(CHEEZ_IT, 0).marginFraction).toBeNull();
   });
 
-  it("passes through a free product's absent suggestion", () => {
+  it("never flags a free product as under target", () => {
     const display = buildPricingDisplay(FREE_SAMPLE, 100);
 
-    expect(display.unitCostCents).toBe(0);
-    expect(display.suggestedPriceCents).toBeNull();
+    expect(display.grossPerUnitCents).toBe(100);
     expect(display.isUnderTarget).toBe(false);
   });
 });
@@ -86,7 +83,7 @@ describe("buildInMachinesDisplay", () => {
 
     expect(display.marginFraction).toBe(0.53);
     expect(display.isUnderTarget).toBe(true);
-    expect(display.suggestion).toEqual({ kind: "reprice", priceCents: 150 });
+    expect(display.suggestion).toEqual({ priceCents: 150, isReprice: true });
   });
 
   it("suggests nothing when every machine clears the target", () => {
@@ -108,15 +105,14 @@ describe("buildInMachinesDisplay", () => {
       }),
     );
 
-    expect(display.suggestion).toEqual({ kind: "reprice", priceCents: 150 });
+    expect(display.suggestion).toEqual({ priceCents: 150, isReprice: true });
   });
 
   it("offers a starting price for a product in no machine", () => {
     const display = buildInMachinesDisplay(pricingWith({}));
 
-    expect(display.range).toBeNull();
     expect(display.marginFraction).toBeNull();
-    expect(display.suggestion).toEqual({ kind: "new-slot", priceCents: 150 });
+    expect(display.suggestion).toEqual({ priceCents: 150, isReprice: false });
   });
 
   it("has no margin or suggestion with no cost yet", () => {

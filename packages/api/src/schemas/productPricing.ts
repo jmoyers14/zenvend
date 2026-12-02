@@ -11,30 +11,27 @@ const lastPurchaseDto = z
     unitCostCents: cents.describe("Display only: total ÷ units, rounded. Never multiply it by a count."),
     purchasedAt: z.string().meta({ format: "date-time" }),
     vendor: z.string(),
-  })
-  .readonly();
+  });
 
 const priceRangeDto = z
   .object({
     minPriceCents: cents,
     maxPriceCents: cents,
     machineCount: z.number().int(),
-  })
-  .readonly();
+  });
 
 const machinePriceDto = z
   .object({
     machineId: z.string(),
     machineName: z.string(),
     priceCents: cents,
-    slotCodes: z.array(z.string()).readonly(),
+    slotCodes: z.array(z.string()),
     marginFraction: z
       .number()
       .nullable()
       .describe("Gross margin at this price over the last price paid, as a fraction. Null with no cost yet."),
     isUnderTargetMarkup: z.boolean(),
-  })
-  .readonly();
+  });
 
 export const productPricingDto = z
   .object({
@@ -53,10 +50,8 @@ export const productPricingDto = z
       .describe("Across active machines' current planograms. Null when the product is in no machine."),
     machinePrices: z
       .array(machinePriceDto)
-      .readonly()
       .describe("One entry per machine and price, by machine name. Empty when the product is in no machine."),
   })
-  .readonly()
   .meta({ id: "ProductPricing" });
 
 export type ProductPricingDtoMatches = Assert<

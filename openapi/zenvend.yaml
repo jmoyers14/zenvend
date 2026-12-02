@@ -1504,7 +1504,6 @@ components:
         - createdAt
         - updatedAt
     ProductPricing:
-      readOnly: true
       type: object
       properties:
         productId:
@@ -1512,7 +1511,6 @@ components:
         lastPurchase:
           description: "The latest purchase line. Null when the product has never been
             bought: no cost yet, never $0."
-          readOnly: true
           type:
             - object
             - "null"
@@ -1561,7 +1559,6 @@ components:
         priceRange:
           description: Across active machines' current planograms. Null when the product
             is in no machine.
-          readOnly: true
           type:
             - object
             - "null"
@@ -1583,12 +1580,8 @@ components:
             - maxPriceCents
             - machineCount
         machinePrices:
-          readOnly: true
-          description: One entry per machine and price, by machine name. Empty when the
-            product is in no machine.
           type: array
           items:
-            readOnly: true
             type: object
             properties:
               machineId:
@@ -1600,7 +1593,6 @@ components:
                 minimum: -9007199254740991
                 maximum: 9007199254740991
               slotCodes:
-                readOnly: true
                 type: array
                 items:
                   type: string
@@ -1619,6 +1611,8 @@ components:
               - slotCodes
               - marginFraction
               - isUnderTargetMarkup
+          description: One entry per machine and price, by machine name. Empty when the
+            product is in no machine.
       required:
         - productId
         - lastPurchase

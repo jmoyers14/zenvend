@@ -51,7 +51,7 @@ describe("the committed OpenAPI document", () => {
     expect(fresh).toBe(committed);
   });
 
-  it("declares exactly the fourteen endpoints on the surface", () => {
+  it("declares exactly the expected endpoints on the surface", () => {
     expect(Object.keys(document.paths).sort()).toEqual(EXPECTED_PATHS);
   });
 

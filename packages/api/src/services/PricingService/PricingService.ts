@@ -1,25 +1,30 @@
-import type { Cents, ReplacementCost } from "@zenvend/domain";
+import type { Cents } from "@zenvend/domain";
 
-export interface LastPurchase extends ReplacementCost {
+/** The latest purchase line. Units and total are kept apart, as in the domain's ReplacementCost. */
+export interface LastPurchase {
+  units: number;
+  totalCostCents: Cents;
   /** Display only; never multiply it by a count. */
-  readonly unitCostCents: Cents;
+  unitCostCents: Cents;
+  purchasedAt: string;
+  vendor: string;
 }
 
 export interface PriceRange {
-  readonly minPriceCents: Cents;
-  readonly maxPriceCents: Cents;
-  readonly machineCount: number;
+  minPriceCents: Cents;
+  maxPriceCents: Cents;
+  machineCount: number;
 }
 
 /** One price one machine charges for a product, the slots that charge it, and the margin it makes. */
 export interface MachinePrice {
-  readonly machineId: string;
-  readonly machineName: string;
-  readonly priceCents: Cents;
-  readonly slotCodes: readonly string[];
+  machineId: string;
+  machineName: string;
+  priceCents: Cents;
+  slotCodes: string[];
   /** Against the last price paid. Null when there is no cost yet. */
-  readonly marginFraction: number | null;
-  readonly isUnderTargetMarkup: boolean;
+  marginFraction: number | null;
+  isUnderTargetMarkup: boolean;
 }
 
 /**
@@ -28,16 +33,16 @@ export interface MachinePrice {
  * product's default price, and they differ by machine.
  */
 export interface ProductPricing {
-  readonly productId: string;
+  productId: string;
   /** Null when the product has never been bought: no cost yet, never $0. */
-  readonly lastPurchase: LastPurchase | null;
+  lastPurchase: LastPurchase | null;
   /** All-time weighted average, display only. Null with no purchase or no units. */
-  readonly averageUnitCostCents: Cents | null;
+  averageUnitCostCents: Cents | null;
   /** From the last purchase. Null with no purchase, or for a free one. */
-  readonly suggestedPriceCents: Cents | null;
+  suggestedPriceCents: Cents | null;
   /** Null when the product is in no machine. */
-  readonly priceRange: PriceRange | null;
-  readonly machinePrices: readonly MachinePrice[];
+  priceRange: PriceRange | null;
+  machinePrices: MachinePrice[];
 }
 
 export interface PricingService {

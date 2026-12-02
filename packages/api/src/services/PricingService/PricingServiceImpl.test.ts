@@ -129,13 +129,7 @@ describe("PricingService", () => {
     const coke = await pricingFor(cokeId);
 
     expect(coke?.priceRange).toEqual({ minPriceCents: 75, maxPriceCents: 200, machineCount: 2 });
-    expect(
-      coke?.machinePrices.map(({ machineName, priceCents, isUnderTargetMarkup }) => ({
-        machineName,
-        priceCents,
-        isUnderTargetMarkup,
-      })),
-    ).toEqual([
+    expect(coke?.machinePrices).toMatchObject([
       { machineName: "Kisco Break Room", priceCents: 200, isUnderTargetMarkup: false },
       { machineName: "Warehouse", priceCents: 75, isUnderTargetMarkup: true },
     ]);
@@ -151,11 +145,9 @@ describe("PricingService", () => {
     const [coke, gum] = await Promise.all([pricingFor(cokeId), pricingFor(gumId)]);
 
     for (const row of [coke, gum]) {
-      expect(row?.machinePrices.map(({ machineName, priceCents, slotCodes }) => ({
-        machineName,
-        priceCents,
-        slotCodes,
-      }))).toEqual([{ machineName: "Kisco Break Room", priceCents: 175, slotCodes: ["A1"] }]);
+      expect(row?.machinePrices).toMatchObject([
+        { machineName: "Kisco Break Room", priceCents: 175, slotCodes: ["A1"] },
+      ]);
     }
   });
 
@@ -169,13 +161,7 @@ describe("PricingService", () => {
 
     const coke = await pricingFor(cokeId);
 
-    expect(
-      coke?.machinePrices.map(({ machineName, priceCents, slotCodes }) => ({
-        machineName,
-        priceCents,
-        slotCodes,
-      })),
-    ).toEqual([
+    expect(coke?.machinePrices).toMatchObject([
       { machineName: "Kisco Break Room", priceCents: 175, slotCodes: ["A1", "B3"] },
       { machineName: "Kisco Break Room", priceCents: 225, slotCodes: ["C4"] },
       { machineName: "Warehouse", priceCents: 200, slotCodes: ["B2"] },

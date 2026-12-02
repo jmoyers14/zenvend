@@ -32,13 +32,8 @@ import type {
   ProductPricing,
 } from "./PricingService.ts";
 
-/** The slots in one machine that charge one price for a product. */
-interface PriceGroup {
-  readonly machineId: string;
-  readonly machineName: string;
-  readonly priceCents: number;
-  readonly slotCodes: string[];
-}
+/** The slots in one machine that charge one price for a product: a MachinePrice before its margin. */
+type PriceGroup = Omit<MachinePrice, "marginFraction" | "isUnderTargetMarkup">;
 
 /**
  * Four reads whatever the catalog size, then pure assembly. The current

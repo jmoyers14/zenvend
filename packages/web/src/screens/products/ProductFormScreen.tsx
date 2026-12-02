@@ -88,8 +88,8 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
     create.mutate(result.input);
   };
 
-  const lastPurchase =
-    pricingList.data?.find((row) => row.productId === productId)?.lastPurchase ?? null;
+  const pricing = pricingList.data?.find((row) => row.productId === productId);
+  const lastPurchase = pricing?.lastPurchase ?? null;
   const savedName = existing.data?.name;
   const meta = [
     existing.data?.category,
@@ -219,6 +219,7 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
                 price={draft.price}
                 error={errors.price}
                 lastPurchase={lastPurchase}
+                suggestedPriceCents={pricing?.suggestedPriceCents ?? null}
                 onPriceChange={(price) => editDraft({ price })}
               />
             </FormSection>
@@ -348,30 +349,31 @@ function PricingFields({
   price,
   error,
   lastPurchase,
+  suggestedPriceCents,
   onPriceChange,
 }: {
   price: string;
   error: string | undefined;
   lastPurchase: ApiLastPurchase | null;
+  suggestedPriceCents: number | null;
   onPriceChange: (price: string) => void;
 }) {
   const priceCents = parseDollarsToCents(price) ?? 0;
   const display = lastPurchase ? buildPricingDisplay(lastPurchase, priceCents) : null;
-  const suggested = display?.suggestedPriceCents ?? null;
 
   const priceField = (
     <Field
       label="Price"
       error={error}
       hint={
-        suggested === null ? undefined : (
+        suggestedPriceCents === null ? undefined : (
           <>
             Suggested{" "}
-            <span className="font-mono font-medium text-ink tabular-nums">{formatCents(suggested)}</span>.{" "}
+            <span className="font-mono font-medium text-ink tabular-nums">{formatCents(suggestedPriceCents)}</span>.{" "}
             <Button
               variant="text"
               size="sm"
-              onClick={() => onPriceChange(priceInputFor(suggested))}
+              onClick={() => onPriceChange(priceInputFor(suggestedPriceCents))}
             >
               Use it
             </Button>
@@ -394,7 +396,7 @@ function PricingFields({
         <Fact
           label="Last paid"
           detail={`${lastPurchase.vendor} · ${formatShortDate(lastPurchase.purchasedAt)}`}
-          value={`${formatCents(display.unitCostCents)} / unit`}
+          value={`${formatCents(lastPurchase.unitCostCents)} / unit`}
         />
         <Fact
           label="You keep per sale"
