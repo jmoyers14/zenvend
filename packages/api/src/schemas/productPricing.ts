@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ProductPricing } from "../services/PricingService/productPricing.ts";
+import type { ProductPricing } from "../services/PricingService/PricingService.ts";
 import type { Assert, Equal } from "./exactly.ts";
 
 const cents = z.number().int();

@@ -1,5 +1,16 @@
 import { inject, injectable } from "tsyringe";
 import {
+  buildCostBasis,
+  buildReplacementCosts,
+  isUnderTargetMarkup,
+  marginFractionAtPrice,
+  type ReplacementCost,
+  replacementCostCentsForDisplay,
+  suggestedPriceCentsFor,
+  type UnitCost,
+  unitCostCentsForDisplay,
+} from "@zenvend/domain";
+import {
   MACHINE_REPOSITORY_TOKEN,
   PLANOGRAM_REPOSITORY_TOKEN,
   PRODUCT_REPOSITORY_TOKEN,
@@ -13,12 +24,25 @@ import type {
   ProductRepository,
   PurchaseRepository,
 } from "@zenvend/platform";
-import type { PricingService } from "./PricingService.ts";
-import { buildProductPricing, type PricedMachine, type ProductPricing } from "./productPricing.ts";
+import type {
+  LastPurchase,
+  MachinePrice,
+  PriceRange,
+  PricingService,
+  ProductPricing,
+} from "./PricingService.ts";
+
+/** The slots in one machine that charge one price for a product. */
+interface PriceGroup {
+  readonly machineId: string;
+  readonly machineName: string;
+  readonly priceCents: number;
+  readonly slotCodes: string[];
+}
 
 /**
- * Four reads whatever the catalog size; the rest is `buildProductPricing`. The
- * current planogram is `findCurrentByOrg`'s, the same selection product removal uses.
+ * Four reads whatever the catalog size, then pure assembly. The current
+ * planogram is `findCurrentByOrg`'s, the same selection product removal uses.
  */
 @injectable()
 export class PricingServiceImpl implements PricingService {
@@ -40,27 +64,119 @@ export class PricingServiceImpl implements PricingService {
       this.planograms.findCurrentByOrg(orgId),
       this.machines.findByOrg(orgId),
     ]);
-    return buildProductPricing({
-      productIds: products.map((product) => product.id),
-      purchaseLines,
-      machines: buildPricedMachines(planograms, machines),
-    });
+
+    // Purchase lines arrive with packs already expanded, so a pack-only purchase needs nothing special.
+    const replacementCosts = buildReplacementCosts(purchaseLines);
+    const costBasis = buildCostBasis(purchaseLines);
+    const priceGroups = this.buildPriceGroups(planograms, machines);
+
+    return products.map((product) =>
+      this.pricingFor({
+        productId: product.id,
+        cost: replacementCosts.get(product.id),
+        basis: costBasis.get(product.id),
+        groups: priceGroups.get(product.id) ?? [],
+      }),
+    );
+  }
+
+  /**
+   * Price groups by product, sorted by machine name. A product in two slots of
+   * one machine at two prices gets two groups; a mixed slot prices every
+   * product in it. A retired machine's prices aren't what anything sells for,
+   * and `findByOrg` already drops deleted ones.
+   */
+  private buildPriceGroups(
+    planograms: readonly Planogram[],
+    machines: readonly Machine[],
+  ): Map<string, PriceGroup[]> {
+    const sellingById = new Map(
+      machines.filter((machine) => machine.active).map((machine) => [machine.id, machine]),
+    );
+    // productId → (machineId + price) → group
+    const groups = new Map<string, Map<string, PriceGroup>>();
+
+    for (const planogram of planograms) {
+      const machine = sellingById.get(planogram.machineId);
+      if (!machine) {
+        continue;
+      }
+      for (const slot of planogram.slots) {
+        const forProduct = groups.get(slot.productId) ?? new Map<string, PriceGroup>();
+        const key = `${machine.id}\u0000${slot.priceCents}`;
+        const group = forProduct.get(key) ?? {
+          machineId: machine.id,
+          machineName: machine.name,
+          priceCents: slot.priceCents,
+          slotCodes: [],
+        };
+        if (!group.slotCodes.includes(slot.slotCode)) {
+          group.slotCodes.push(slot.slotCode);
+        }
+        forProduct.set(key, group);
+        groups.set(slot.productId, forProduct);
+      }
+    }
+
+    const byProduct = new Map<string, PriceGroup[]>();
+    for (const [productId, forProduct] of groups) {
+      const sorted = [...forProduct.values()].sort(
+        (a, b) =>
+          a.machineName.localeCompare(b.machineName) ||
+          a.machineId.localeCompare(b.machineId) ||
+          a.priceCents - b.priceCents,
+      );
+      byProduct.set(productId, sorted);
+    }
+    return byProduct;
+  }
+
+  private pricingFor({
+    productId,
+    cost,
+    basis,
+    groups,
+  }: {
+    productId: string;
+    cost: ReplacementCost | undefined;
+    basis: UnitCost | undefined;
+    groups: readonly PriceGroup[];
+  }): ProductPricing {
+    return {
+      productId,
+      lastPurchase: this.lastPurchaseFor(cost),
+      averageUnitCostCents: basis ? unitCostCentsForDisplay(basis) : null,
+      suggestedPriceCents: cost ? suggestedPriceCentsFor(cost) : null,
+      priceRange: this.priceRangeFor(groups),
+      machinePrices: groups.map((group) => this.machinePriceFor(group, cost)),
+    };
+  }
+
+  private lastPurchaseFor(cost: ReplacementCost | undefined): LastPurchase | null {
+    if (!cost) {
+      return null;
+    }
+    return { ...cost, unitCostCents: replacementCostCentsForDisplay(cost) };
+  }
+
+  /** Null when the product is in no machine. */
+  private priceRangeFor(groups: readonly PriceGroup[]): PriceRange | null {
+    if (groups.length === 0) {
+      return null;
+    }
+    const prices = groups.map((group) => group.priceCents);
+    return {
+      minPriceCents: Math.min(...prices),
+      maxPriceCents: Math.max(...prices),
+      machineCount: new Set(groups.map((group) => group.machineId)).size,
+    };
+  }
+
+  private machinePriceFor(group: PriceGroup, cost: ReplacementCost | undefined): MachinePrice {
+    return {
+      ...group,
+      marginFraction: cost ? marginFractionAtPrice(group.priceCents, cost) : null,
+      isUnderTargetMarkup: cost ? isUnderTargetMarkup(group.priceCents, cost) : false,
+    };
   }
 }
-
-/** A retired machine's prices aren't what anything sells for; `findByOrg` already drops deleted ones. */
-const buildPricedMachines = (
-  planograms: readonly Planogram[],
-  machines: readonly Machine[],
-): PricedMachine[] => {
-  const sellingById = new Map(
-    machines.filter((machine) => machine.active).map((machine) => [machine.id, machine]),
-  );
-  return planograms.flatMap((planogram) => {
-    const machine = sellingById.get(planogram.machineId);
-    if (!machine) {
-      return [];
-    }
-    return [{ machineId: machine.id, machineName: machine.name, slots: planogram.slots }];
-  });
-};

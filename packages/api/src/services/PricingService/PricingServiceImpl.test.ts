@@ -142,6 +142,84 @@ describe("PricingService", () => {
     expect((await pricingFor(gumId))?.priceRange).toBeNull();
   });
 
+  it("prices every product in a mixed slot at the slot's price", async () => {
+    seedMachine("Kisco Break Room", [
+      { slotCode: "A1", productId: cokeId, priceCents: 175 },
+      { slotCode: "A1", productId: gumId, priceCents: 175 },
+    ]);
+
+    const [coke, gum] = await Promise.all([pricingFor(cokeId), pricingFor(gumId)]);
+
+    for (const row of [coke, gum]) {
+      expect(row?.machinePrices.map(({ machineName, priceCents, slotCodes }) => ({
+        machineName,
+        priceCents,
+        slotCodes,
+      }))).toEqual([{ machineName: "Kisco Break Room", priceCents: 175, slotCodes: ["A1"] }]);
+    }
+  });
+
+  it("groups slots at one price and splits a second price within one machine", async () => {
+    seedMachine("Kisco Break Room", [
+      { slotCode: "A1", productId: cokeId, priceCents: 175 },
+      { slotCode: "C4", productId: cokeId, priceCents: 225 },
+      { slotCode: "B3", productId: cokeId, priceCents: 175 },
+    ]);
+    seedMachine("Warehouse", [{ slotCode: "B2", productId: cokeId, priceCents: 200 }]);
+
+    const coke = await pricingFor(cokeId);
+
+    expect(
+      coke?.machinePrices.map(({ machineName, priceCents, slotCodes }) => ({
+        machineName,
+        priceCents,
+        slotCodes,
+      })),
+    ).toEqual([
+      { machineName: "Kisco Break Room", priceCents: 175, slotCodes: ["A1", "B3"] },
+      { machineName: "Kisco Break Room", priceCents: 225, slotCodes: ["C4"] },
+      { machineName: "Warehouse", priceCents: 200, slotCodes: ["B2"] },
+    ]);
+    // Machines, not entries.
+    expect(coke?.priceRange).toEqual({ minPriceCents: 175, maxPriceCents: 225, machineCount: 2 });
+  });
+
+  it("works out each machine's margin against the last price paid", async () => {
+    seedPurchase("2026-10-24T00:00:00.000Z", "Costco", [
+      { productId: cokeId, units: 36, totalCostCents: 1439 },
+    ]);
+    seedMachine("Kisco Break Room", [{ slotCode: "A3", productId: cokeId, priceCents: 175 }]);
+    seedMachine("Warehouse", [{ slotCode: "B2", productId: cokeId, priceCents: 75 }]);
+
+    const coke = await pricingFor(cokeId);
+
+    // 1 - 1439 / (36 × 175) = 77.2%; at 75c it's 46.7%, under 2.25x.
+    expect(coke?.machinePrices[0]?.marginFraction).toBeCloseTo(0.7716, 4);
+    expect(coke?.machinePrices[1]?.marginFraction).toBeCloseTo(0.467, 4);
+  });
+
+  it("states no margin for a product in a machine but never bought", async () => {
+    seedMachine("Kisco Break Room", [{ slotCode: "A1", productId: gumId, priceCents: 150 }]);
+
+    const gum = await pricingFor(gumId);
+
+    expect(gum?.lastPurchase).toBeNull();
+    expect(gum?.priceRange).toEqual({ minPriceCents: 150, maxPriceCents: 150, machineCount: 1 });
+    expect(gum?.machinePrices[0]).toMatchObject({ marginFraction: null, isUnderTargetMarkup: false });
+  });
+
+  it("returns one row per product in list order, ignoring lines for products not listed", async () => {
+    const removed = products.seed(ORG, productInput({ name: "Removed" }));
+    await products.softDelete(ORG, removed.id);
+    seedPurchase("2026-11-02T00:00:00.000Z", "Sam's", [
+      { productId: removed.id, units: 12, totalCostCents: 600 },
+    ]);
+
+    const rows = await service.list(ORG);
+
+    expect(rows.map((row) => row.productId)).toEqual([cokeId, gumId]);
+  });
+
   it("leaves out retired and deleted machines", async () => {
     seedMachine("Retired", [{ slotCode: "A1", productId: cokeId, priceCents: 150 }], {
       active: false,
