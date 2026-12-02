@@ -116,3 +116,11 @@ The same applies to `(await fetchTrip(id)).host`, `[...(await loadRows())]`, and
 `(await getConfig()).timeoutMs` — name it first. A bare `await` as a whole
 argument (`create(orgId, await buildInput(draft))`) is fine; it is the
 *combination* with a spread or member access that hurts.
+
+# Where code goes
+
+**A service method reads as one path.** From the entry point to the return: load, filter, compute, return. A reader should be able to follow a request without leaving the service's folder except for shared rules.
+
+- **Service** (`packages/api/src/services/<Name>Service/`): org scoping, which data to load, repository calls, errors, side effects (writes, analytics, events).
+- **Private methods on the service**: a step too big to inline becomes a private method of `<Name>ServiceImpl`, tested through the public method with fakes (e.g. `PricingServiceImpl`). Types the service returns go in `<Name>Service.ts` beside the interface; types only the implementation uses are defined in `<Name>ServiceImpl.ts`. A separate file in `services/` is only for logic several services share (e.g. `services/barcodeOwnership.ts`).
+- **`packages/domain`**: only rules and types that two or more packages must agree on (money, GTINs, dates, cost basis, margin and target markup, visit calculations). Move a rule there when a second package needs it, not in case one might.

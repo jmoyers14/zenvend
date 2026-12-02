@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
-import type { ApiProduct, ApiProductPricing } from "../../apiTypes.ts";
+import { type ReactNode, useState } from "react";
+import type { ApiLastPurchase, ApiProduct, ApiProductPricing } from "../../apiTypes.ts";
 import {
   Badge,
   buttonClass,
@@ -18,13 +18,14 @@ import {
   SearchInput,
 } from "../../ui.tsx";
 import { formatShortDate } from "../../utils/dates.ts";
-import { formatCents, formatPercent } from "../../utils/money.ts";
+import { formatCents, formatPercent, UNKNOWN_AMOUNT } from "../../utils/money.ts";
+import { plural } from "../../utils/text.ts";
 import { matchesSearch } from "../../utils/textMatch.ts";
 import { trpc } from "../../trpc.ts";
-import { buildPricingDisplay, type PricingDisplay } from "./pricing.ts";
+import { buildInMachinesDisplay, type PriceSuggestion } from "./pricing.ts";
 
-/** Photo · Product · Last paid · Default price · Suggest. */
-const PRODUCT_COLUMNS = "40px minmax(0,1fr) 150px 130px 120px";
+/** Photo · Product · Last paid · Average · In machines · Margin · Suggest. */
+const PRODUCT_COLUMNS = "40px minmax(0,1fr) 120px 90px 130px 80px 90px";
 
 /**
  * The catalog, read for one job: what a unit costs you against what you charge,
@@ -56,7 +57,7 @@ export function ProductsScreen() {
         meta={
           productsQuery.isLoading
             ? undefined
-            : "What each unit costs you, against the price you charge."
+            : "What each unit costs you, against what each machine charges."
         }
         aside={
           <Link to="/products/new" className={buttonClass()}>
@@ -86,7 +87,7 @@ export function ProductsScreen() {
       {productsQuery.isSuccess ? (
         <RowTable
           columns={PRODUCT_COLUMNS}
-          minWidth="640px"
+          minWidth="820px"
           // The boxed table draws the border; this adds the card's fill and shadow behind it.
           className="rounded-panel bg-card shadow-card"
         >
@@ -94,8 +95,10 @@ export function ProductsScreen() {
             <span />
             <span>Product</span>
             <span className="text-right">Last paid</span>
-            <span className="text-right">Default price</span>
-            <span>Suggest</span>
+            <span className="text-right">Average</span>
+            <span className="text-right">In machines</span>
+            <span className="text-right">Margin</span>
+            <span className="text-right">Suggest</span>
           </RowTableHeader>
           {matches.length > 0 ? (
             <RowTableBody>
@@ -104,7 +107,6 @@ export function ProductsScreen() {
                   key={product.id}
                   product={product}
                   pricing={pricingByProduct.get(product.id)}
-                  isPricingLoading={pricingQuery.isLoading}
                 />
               ))}
             </RowTableBody>
@@ -118,24 +120,20 @@ export function ProductsScreen() {
 }
 
 /**
- * One product. The name links to its edit page. Margin and the suggestion are
- * worked out from the last price paid.
+ * One product. The name links to its edit page. Every figure cell is a single
+ * right-aligned line so decimals line up down the column; detail is on hover.
  */
 function ProductRow({
   product,
   pricing,
-  isPricingLoading,
 }: {
   product: ApiProduct;
   pricing: ApiProductPricing | undefined;
-  isPricingLoading: boolean;
 }) {
-  const pricingDisplay = pricing ? buildPricingDisplay(pricing, product.defaultPriceCents) : null;
-  // A $0 price is never "under target" by the markup rule, but it needs a price most of all.
-  const shouldSuggest =
-    pricingDisplay !== null &&
-    pricingDisplay.suggestedPriceCents !== null &&
-    (pricingDisplay.isUnderTarget || product.defaultPriceCents === 0);
+  // Until the costs arrive every empty state would be a guess, so the cells stay blank.
+  const hasPricing = pricing !== undefined;
+  const inMachines = pricing ? buildInMachinesDisplay(pricing) : null;
+  const range = pricing?.priceRange ?? null;
 
   return (
     <RowTableRow>
@@ -161,83 +159,116 @@ function ProductRow({
           )}
         </p>
       </div>
-      <LastPaidCell
-        pricing={pricing}
-        unitCostCents={pricingDisplay?.unitCostCents ?? null}
-        isLoading={isPricingLoading}
-      />
-      <PriceCell priceCents={product.defaultPriceCents} pricingDisplay={pricingDisplay} />
-      <div>
-        {shouldSuggest && pricingDisplay?.suggestedPriceCents ? (
-          <Badge size="sm" tone="warning">
-            <span className="sr-only">Suggested price: </span>
-            Try&nbsp;
-            <span className="font-mono tabular-nums">
-              {formatCents(pricingDisplay.suggestedPriceCents)}
-            </span>
-          </Badge>
-        ) : null}
-      </div>
+      {pricing?.lastPurchase ? (
+        <MoneyCell label="Last paid" title={lastPurchaseDetail(pricing.lastPurchase)}>
+          {formatCents(pricing.lastPurchase.unitCostCents)}
+        </MoneyCell>
+      ) : (
+        <EmptyCell label="Last paid">{hasPricing ? "No cost yet" : null}</EmptyCell>
+      )}
+      {pricing && pricing.averageUnitCostCents !== null ? (
+        <MoneyCell label="Average" title="All-time weighted average">
+          {formatCents(pricing.averageUnitCostCents)}
+        </MoneyCell>
+      ) : (
+        <EmptyCell label="Average">{hasPricing ? UNKNOWN_AMOUNT : null}</EmptyCell>
+      )}
+      {pricing && range ? (
+        <MoneyCell label="In machines" title={machinePricesDetail(pricing)}>
+          {range.minPriceCents === range.maxPriceCents
+            ? formatCents(range.minPriceCents)
+            : `${formatCents(range.minPriceCents)}–${formatCents(range.maxPriceCents)}`}
+        </MoneyCell>
+      ) : (
+        <EmptyCell label="In machines">{hasPricing ? "Not in a machine" : null}</EmptyCell>
+      )}
+      {inMachines && inMachines.marginFraction !== null ? (
+        <MoneyCell
+          label="Margin"
+          title="At the lowest machine price, over the last price paid"
+          tone={inMachines.isUnderTarget ? "warning" : "ink"}
+        >
+          {formatPercent(inMachines.marginFraction)}
+        </MoneyCell>
+      ) : (
+        <EmptyCell label="Margin" />
+      )}
+      {inMachines?.suggestion ? (
+        <SuggestionCell suggestion={inMachines.suggestion} />
+      ) : (
+        <EmptyCell label="Suggest" />
+      )}
     </RowTableRow>
   );
 }
 
-/** What one unit cost on the latest purchase, and where and when. */
-function LastPaidCell({
-  pricing,
-  unitCostCents,
-  isLoading,
+const TONE_CLASS = {
+  ink: "text-ink",
+  muted: "text-muted-strong",
+  warning: "text-warning",
+} as const;
+
+/** One line per cell keeps every row the same height and the decimals lined up down the column. */
+function MoneyCell({
+  label,
+  title,
+  tone = "ink",
+  children,
 }: {
-  pricing: ApiProductPricing | undefined;
-  unitCostCents: number | null;
-  isLoading: boolean;
+  label: string;
+  title?: string;
+  tone?: keyof typeof TONE_CLASS;
+  children: ReactNode;
 }) {
-  if (!pricing || unitCostCents === null) {
-    return (
-      <div className="text-right">
-        <p className="font-mono text-mono tabular-nums text-muted">
-          <RowTableCellLabel>Last paid</RowTableCellLabel>—
-        </p>
-        {/* Saying "not bought yet" before the costs arrive would be wrong for most rows. */}
-        {isLoading ? null : <p className="text-body-sm text-muted-strong">Not bought yet</p>}
-      </div>
-    );
-  }
   return (
-    <div className="text-right">
-      <p className="font-mono text-mono tabular-nums text-ink">
-        <RowTableCellLabel>Last paid</RowTableCellLabel>
-        {formatCents(unitCostCents)}
-      </p>
-      <p className="text-body-sm text-muted-strong">
-        {pricing.vendor} · {formatShortDate(pricing.purchasedAt)}
-      </p>
-    </div>
+    <p
+      title={title}
+      className={`truncate text-right font-mono text-mono tabular-nums ${TONE_CLASS[tone]}`}
+    >
+      <RowTableCellLabel>{label}</RowTableCellLabel>
+      {children}
+    </p>
   );
 }
 
-/** The default price, and the margin it makes over the last price paid. */
-function PriceCell({
-  priceCents,
-  pricingDisplay,
-}: {
-  priceCents: number;
-  pricingDisplay: PricingDisplay | null;
-}) {
-  const marginFraction = pricingDisplay?.marginFraction ?? null;
+function EmptyCell({ label, children }: { label: string; children?: ReactNode }) {
   return (
-    <div className="text-right">
-      <p className="font-mono text-mono tabular-nums text-ink">
-        <RowTableCellLabel>Default price</RowTableCellLabel>
-        {formatCents(priceCents)}
-      </p>
-      {marginFraction !== null ? (
-        <p
-          className={`text-body-sm font-bold ${pricingDisplay?.isUnderTarget ? "text-warning" : "text-profit"}`}
-        >
-          <span className="font-mono tabular-nums">{formatPercent(marginFraction)}</span> margin
-        </p>
-      ) : null}
-    </div>
+    <p className="truncate text-right text-body-sm text-muted-strong">
+      <RowTableCellLabel>{label}</RowTableCellLabel>
+      {children}
+    </p>
   );
 }
+
+/**
+ * Plain figure, in the column's alignment. Under target it takes the warning
+ * color; a starting price for a product in no machine stays muted.
+ */
+function SuggestionCell({ suggestion }: { suggestion: PriceSuggestion }) {
+  const { isReprice } = suggestion;
+  return (
+    <MoneyCell
+      label={isReprice ? "Suggested price, current price under target" : "Suggested starting price"}
+      title={
+        isReprice
+          ? "The cheapest machine price is under the target markup"
+          : "Not in a machine yet: a starting price for a new slot"
+      }
+      tone={isReprice ? "warning" : "muted"}
+    >
+      {formatCents(suggestion.priceCents)}
+    </MoneyCell>
+  );
+}
+
+const lastPurchaseDetail = (lastPurchase: ApiLastPurchase): string =>
+  `${lastPurchase.vendor} · ${formatShortDate(lastPurchase.purchasedAt)} · ${lastPurchase.units} for ${formatCents(lastPurchase.totalCostCents)}`;
+
+const machinePricesDetail = ({ priceRange, machinePrices }: ApiProductPricing): string => {
+  const heading = plural(priceRange?.machineCount ?? 0, { one: "machine", many: "machines" });
+  const lines = machinePrices.map(
+    (price) =>
+      `${price.machineName}: ${formatCents(price.priceCents)} (${price.slotCodes.join(", ")})`,
+  );
+  return [heading, ...lines].join("\n");
+};

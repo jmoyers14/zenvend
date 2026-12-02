@@ -18,6 +18,7 @@ const EXPECTED_PATHS = [
   "/packs/{id}/barcode",
   "/planograms/current",
   "/products",
+  "/products/pricing",
   "/products/{id}/barcode",
   "/purchases",
   "/visits",
@@ -50,7 +51,7 @@ describe("the committed OpenAPI document", () => {
     expect(fresh).toBe(committed);
   });
 
-  it("declares exactly the thirteen endpoints on the surface", () => {
+  it("declares exactly the expected endpoints on the surface", () => {
     expect(Object.keys(document.paths).sort()).toEqual(EXPECTED_PATHS);
   });
 
@@ -134,6 +135,7 @@ describe("the shapes a Swift client has to decode", () => {
         "Location",
         "Machine",
         "Product",
+        "ProductPricing",
         "Pack",
         "Planogram",
         "Visit",
@@ -296,6 +298,9 @@ describe("the shapes a Swift client has to decode", () => {
       schemas.Purchase.properties.lines.items.properties.totalCostCents,
       schemas.LocationCommission.properties.percentBps,
       schemas.LocationCommission.properties.flatCents,
+      schemas.ProductPricing.properties.lastPurchase.properties.totalCostCents,
+      schemas.ProductPricing.properties.machinePrices.items.properties.priceCents,
+      schemas.ProductPricing.properties.priceRange.properties.machineCount,
     ];
 
     for (const property of moneyAndCounts) {
@@ -309,6 +314,22 @@ describe("the shapes a Swift client has to decode", () => {
     ]);
     expect(schemas.Purchase.properties.receiptTotalCents.type).toEqual([
       "integer",
+      "null",
+    ]);
+    expect(schemas.ProductPricing.properties.averageUnitCostCents.type).toEqual([
+      "integer",
+      "null",
+    ]);
+  });
+
+  it("spells a product with no cost or no machine as null objects, which Swift reads as optionals", () => {
+    const { properties } = document.components.schemas.ProductPricing;
+
+    expect(properties.lastPurchase.type).toEqual(["object", "null"]);
+    expect(properties.priceRange.type).toEqual(["object", "null"]);
+    expect(properties.machinePrices.type).toBe("array");
+    expect(properties.machinePrices.items.properties.marginFraction.type).toEqual([
+      "number",
       "null",
     ]);
   });

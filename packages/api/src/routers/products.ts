@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { orgProtectedProcedure, router } from "../trpc.ts";
 import { ANALYTICS_EVENTS } from "../analytics/events.ts";
-import { productDto } from "../schemas/index.ts";
+import { productDto, productPricingDto } from "../schemas/index.ts";
 import { objectId } from "./validators.ts";
 
 const productInput = z.object({
@@ -37,10 +37,26 @@ export const productsRouter = router({
     .output(z.array(productDto))
     .query(({ ctx }) => ctx.services.productService.list(ctx.auth.orgId)),
 
-  // What each product last cost and what to charge for it; join to `list` on
-  // productId. Not folded into `list`: productDto is pinned to `Product`.
+  // Join to `list` on productId. Not folded into `list`: productDto is pinned to `Product`.
   pricing: orgProtectedProcedure
+    .meta({
+      openapi: {
+        method: "GET",
+        path: "/products/pricing",
+        tags: ["products"],
+        protect: true,
+        operationId: "listProductPricing",
+        summary: "What each product costs and what each machine charges for it",
+        errorResponses: {
+          401: "Authorization not provided",
+          403: "Insufficient access",
+          426: "This build is below the supported floor; the client must update.",
+          500: "Internal server error",
+        },
+      },
+    })
     .input(z.void())
+    .output(z.array(productPricingDto))
     .query(({ ctx }) => ctx.services.pricingService.list(ctx.auth.orgId)),
 
   get: orgProtectedProcedure

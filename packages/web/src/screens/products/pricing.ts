@@ -3,18 +3,15 @@ import {
   grossPerUnitCentsAtPrice,
   isUnderTargetMarkup,
   marginFractionAtPrice,
-  replacementCostCentsForDisplay,
 } from "@zenvend/domain";
-import type { ApiProductPricing } from "../../apiTypes.ts";
+import type { ApiLastPurchase, ApiProductPricing } from "../../apiTypes.ts";
 
 /**
  * Shaping for the pricing columns and the product form's hint. Assembly only —
- * every figure comes from a domain function, so iOS and a future caller cannot
- * drift from what the web shows.
+ * every figure comes from a domain function or the server, so iOS and a future
+ * caller cannot drift from what the web shows.
  */
-export interface PricingDisplay {
-  readonly unitCostCents: Cents;
-  readonly suggestedPriceCents: Cents | null;
+interface PricingDisplay {
   /** Null at a zero price — an empty form field parses to zero. */
   readonly marginFraction: number | null;
   readonly grossPerUnitCents: Cents;
@@ -22,17 +19,53 @@ export interface PricingDisplay {
 }
 
 /**
- * Every pricing figure for one product at one candidate price. Takes the price
- * as an argument rather than reading the saved one, so the product form can
- * recompute against the field on each keystroke.
+ * The figures that move with the price, for the product form to recompute on
+ * each keystroke. Unit cost and the suggestion come from the server as they are.
  */
 export const buildPricingDisplay = (
-  pricing: ApiProductPricing,
+  lastPurchase: ApiLastPurchase,
   priceCents: Cents,
 ): PricingDisplay => ({
-  unitCostCents: replacementCostCentsForDisplay(pricing),
-  suggestedPriceCents: pricing.suggestedPriceCents,
-  marginFraction: marginFractionAtPrice(priceCents, pricing),
-  grossPerUnitCents: grossPerUnitCentsAtPrice(priceCents, pricing),
-  isUnderTarget: isUnderTargetMarkup(priceCents, pricing),
+  marginFraction: marginFractionAtPrice(priceCents, lastPurchase),
+  grossPerUnitCents: grossPerUnitCentsAtPrice(priceCents, lastPurchase),
+  isUnderTarget: isUnderTargetMarkup(priceCents, lastPurchase),
 });
+
+/**
+ * A reprice is a fix for a price already charged under target; otherwise the
+ * product is in no machine and the figure is a starting price for a new slot.
+ */
+export interface PriceSuggestion {
+  readonly priceCents: Cents;
+  readonly isReprice: boolean;
+}
+
+interface InMachinesDisplay {
+  /** At the lowest machine price, the worst case. Null with no cost yet. */
+  readonly marginFraction: number | null;
+  readonly isUnderTarget: boolean;
+  readonly suggestion: PriceSuggestion | null;
+}
+
+/** The Margin and Suggest columns for one product. */
+export const buildInMachinesDisplay = ({
+  priceRange,
+  machinePrices,
+  suggestedPriceCents,
+}: ApiProductPricing): InMachinesDisplay => {
+  const cheapest = machinePrices.find(
+    (price) => price.priceCents === priceRange?.minPriceCents,
+  );
+  const isUnderTarget = cheapest?.isUnderTargetMarkup ?? false;
+  // A $0 slot is never "under target" by the markup rule, but it needs a price most of all.
+  const needsReprice = isUnderTarget || priceRange?.minPriceCents === 0;
+
+  return {
+    marginFraction: cheapest?.marginFraction ?? null,
+    isUnderTarget,
+    suggestion:
+      suggestedPriceCents !== null && (priceRange === null || needsReprice)
+        ? { priceCents: suggestedPriceCents, isReprice: priceRange !== null }
+        : null,
+  };
+};

@@ -1,28 +1,174 @@
 import { inject, injectable } from "tsyringe";
-import { buildReplacementCosts, suggestedPriceCentsFor } from "@zenvend/domain";
-import { PURCHASE_REPOSITORY_TOKEN } from "@zenvend/platform";
-import type { PurchaseRepository } from "@zenvend/platform";
-import type { PricingService, ProductPricing } from "./PricingService.ts";
+import {
+  buildCostBasis,
+  buildReplacementCosts,
+  isUnderTargetMarkup,
+  marginFractionAtPrice,
+  type ReplacementCost,
+  replacementCostCentsForDisplay,
+  suggestedPriceCentsFor,
+  type UnitCost,
+  unitCostCentsForDisplay,
+} from "@zenvend/domain";
+import {
+  MACHINE_REPOSITORY_TOKEN,
+  PLANOGRAM_REPOSITORY_TOKEN,
+  PRODUCT_REPOSITORY_TOKEN,
+  PURCHASE_REPOSITORY_TOKEN,
+} from "@zenvend/platform";
+import type {
+  Machine,
+  MachineRepository,
+  Planogram,
+  PlanogramRepository,
+  ProductRepository,
+  PurchaseRepository,
+} from "@zenvend/platform";
+import type {
+  LastPurchase,
+  MachinePrice,
+  PriceRange,
+  PricingService,
+  ProductPricing,
+} from "./PricingService.ts";
 
-/** Reads purchases only — the caller joins to products by id. */
+/** The slots in one machine that charge one price for a product: a MachinePrice before its margin. */
+type PriceGroup = Omit<MachinePrice, "marginFraction" | "isUnderTargetMarkup">;
+
+/**
+ * Four reads whatever the catalog size, then pure assembly. The current
+ * planogram is `findCurrentByOrg`'s, the same selection product removal uses.
+ */
 @injectable()
 export class PricingServiceImpl implements PricingService {
   constructor(
+    @inject(PRODUCT_REPOSITORY_TOKEN)
+    private readonly products: ProductRepository,
     @inject(PURCHASE_REPOSITORY_TOKEN)
     private readonly purchases: PurchaseRepository,
+    @inject(PLANOGRAM_REPOSITORY_TOKEN)
+    private readonly planograms: PlanogramRepository,
+    @inject(MACHINE_REPOSITORY_TOKEN)
+    private readonly machines: MachineRepository,
   ) {}
 
   async list(orgId: string): Promise<ProductPricing[]> {
-    const lines = await this.purchases.findReplacementCostLines(orgId);
-    const costs = buildReplacementCosts(lines);
+    const [products, purchaseLines, planograms, machines] = await Promise.all([
+      this.products.findByOrg(orgId),
+      this.purchases.findReplacementCostLines(orgId),
+      this.planograms.findCurrentByOrg(orgId),
+      this.machines.findByOrg(orgId),
+    ]);
 
-    return [...costs].map(([productId, cost]) => ({
+    // Purchase lines arrive with packs already expanded, so a pack-only purchase needs nothing special.
+    const replacementCosts = buildReplacementCosts(purchaseLines);
+    const costBasis = buildCostBasis(purchaseLines);
+    const priceGroups = this.buildPriceGroups(planograms, machines);
+
+    return products.map((product) =>
+      this.pricingFor({
+        productId: product.id,
+        cost: replacementCosts.get(product.id),
+        basis: costBasis.get(product.id),
+        groups: priceGroups.get(product.id) ?? [],
+      }),
+    );
+  }
+
+  /**
+   * Keyed by machine and price, so one machine charging two prices shows both.
+   * Retired machines are skipped because nothing sells at their prices.
+   */
+  private buildPriceGroups(
+    planograms: readonly Planogram[],
+    machines: readonly Machine[],
+  ): Map<string, PriceGroup[]> {
+    const sellingById = new Map(
+      machines.filter((machine) => machine.active).map((machine) => [machine.id, machine]),
+    );
+    const groups = new Map<string, Map<string, PriceGroup>>();
+
+    for (const planogram of planograms) {
+      const machine = sellingById.get(planogram.machineId);
+      if (!machine) {
+        continue;
+      }
+      for (const slot of planogram.slots) {
+        const forProduct = groups.get(slot.productId) ?? new Map<string, PriceGroup>();
+        const key = `${machine.id}\u0000${slot.priceCents}`;
+        const group = forProduct.get(key) ?? {
+          machineId: machine.id,
+          machineName: machine.name,
+          priceCents: slot.priceCents,
+          slotCodes: [],
+        };
+        if (!group.slotCodes.includes(slot.slotCode)) {
+          group.slotCodes.push(slot.slotCode);
+        }
+        forProduct.set(key, group);
+        groups.set(slot.productId, forProduct);
+      }
+    }
+
+    const byProduct = new Map<string, PriceGroup[]>();
+    for (const [productId, forProduct] of groups) {
+      const sorted = [...forProduct.values()].sort(
+        (a, b) =>
+          a.machineName.localeCompare(b.machineName) ||
+          a.machineId.localeCompare(b.machineId) ||
+          a.priceCents - b.priceCents,
+      );
+      byProduct.set(productId, sorted);
+    }
+    return byProduct;
+  }
+
+  private pricingFor({
+    productId,
+    cost,
+    basis,
+    groups,
+  }: {
+    productId: string;
+    cost: ReplacementCost | undefined;
+    basis: UnitCost | undefined;
+    groups: readonly PriceGroup[];
+  }): ProductPricing {
+    return {
       productId,
-      units: cost.units,
-      totalCostCents: cost.totalCostCents,
-      purchasedAt: cost.purchasedAt,
-      vendor: cost.vendor,
-      suggestedPriceCents: suggestedPriceCentsFor(cost),
-    }));
+      lastPurchase: this.lastPurchaseFor(cost),
+      averageUnitCostCents: basis ? unitCostCentsForDisplay(basis) : null,
+      suggestedPriceCents: cost ? suggestedPriceCentsFor(cost) : null,
+      priceRange: this.priceRangeFor(groups),
+      machinePrices: groups.map((group) => this.machinePriceFor(group, cost)),
+    };
+  }
+
+  private lastPurchaseFor(cost: ReplacementCost | undefined): LastPurchase | null {
+    if (!cost) {
+      return null;
+    }
+    return { ...cost, unitCostCents: replacementCostCentsForDisplay(cost) };
+  }
+
+  /** Null when the product is in no machine. */
+  private priceRangeFor(groups: readonly PriceGroup[]): PriceRange | null {
+    if (groups.length === 0) {
+      return null;
+    }
+    const prices = groups.map((group) => group.priceCents);
+    return {
+      minPriceCents: Math.min(...prices),
+      maxPriceCents: Math.max(...prices),
+      machineCount: new Set(groups.map((group) => group.machineId)).size,
+    };
+  }
+
+  private machinePriceFor(group: PriceGroup, cost: ReplacementCost | undefined): MachinePrice {
+    return {
+      ...group,
+      marginFraction: cost ? marginFractionAtPrice(group.priceCents, cost) : null,
+      isUnderTargetMarkup: cost ? isUnderTargetMarkup(group.priceCents, cost) : false,
+    };
   }
 }
