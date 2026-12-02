@@ -11,6 +11,7 @@ which a checked-in SVG or PNG can't do.
 | `barcode-resolution.md` | How a scanned barcode resolves to a product or pack. |
 | `webhook-ingestion.md` | How a Clerk webhook becomes a local user / org / membership row. |
 | `visit-calculations.md` | How two visit counts become sold units, revenue, COGS, and profit — with worked numbers. |
+| `visit-save-examples.md` | Worked payloads: lines + layout changes in, the stored visit and next planogram out. |
 | `forced-update.md` | How an unsupported iOS build gets told to upgrade, and how the version floor is raised. |
 | `phone-sync.md` | What the phone mirrors, caches or fetches live, and how a captured visit or purchase gets back. |
 | `auth-gates.md` | How the local lock, the Clerk token, and the update wall divide up what they guard. |
