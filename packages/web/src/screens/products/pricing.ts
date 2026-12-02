@@ -3,14 +3,16 @@ import {
   grossPerUnitCentsAtPrice,
   isUnderTargetMarkup,
   marginFractionAtPrice,
+  type PriceRange,
   replacementCostCentsForDisplay,
+  suggestedPriceCentsFor,
 } from "@zenvend/domain";
-import type { ApiProductPricing } from "../../apiTypes.ts";
+import type { ApiLastPurchase, ApiProductPricing } from "../../apiTypes.ts";
 
 /**
  * Shaping for the pricing columns and the product form's hint. Assembly only —
- * every figure comes from a domain function, so iOS and a future caller cannot
- * drift from what the web shows.
+ * every figure comes from a domain function or the server, so iOS and a future
+ * caller cannot drift from what the web shows.
  */
 export interface PricingDisplay {
   readonly unitCostCents: Cents;
@@ -27,12 +29,68 @@ export interface PricingDisplay {
  * recompute against the field on each keystroke.
  */
 export const buildPricingDisplay = (
-  pricing: ApiProductPricing,
+  lastPurchase: ApiLastPurchase,
   priceCents: Cents,
 ): PricingDisplay => ({
-  unitCostCents: replacementCostCentsForDisplay(pricing),
-  suggestedPriceCents: pricing.suggestedPriceCents,
-  marginFraction: marginFractionAtPrice(priceCents, pricing),
-  grossPerUnitCents: grossPerUnitCentsAtPrice(priceCents, pricing),
-  isUnderTarget: isUnderTargetMarkup(priceCents, pricing),
+  unitCostCents: replacementCostCentsForDisplay(lastPurchase),
+  suggestedPriceCents: suggestedPriceCentsFor(lastPurchase),
+  marginFraction: marginFractionAtPrice(priceCents, lastPurchase),
+  grossPerUnitCents: grossPerUnitCentsAtPrice(priceCents, lastPurchase),
+  isUnderTarget: isUnderTargetMarkup(priceCents, lastPurchase),
 });
+
+/**
+ * `reprice`: the cheapest machine price is under target. `new-slot`: the
+ * product is in no machine, so the figure is a starting price, not a fix.
+ */
+export type PriceSuggestion =
+  | { readonly kind: "reprice"; readonly priceCents: Cents }
+  | { readonly kind: "new-slot"; readonly priceCents: Cents };
+
+export interface InMachinesDisplay {
+  /** Null when the product is in no machine. */
+  readonly range: PriceRange | null;
+  /** At the lowest machine price, the worst case. Null with no cost yet. */
+  readonly marginFraction: number | null;
+  readonly isUnderTarget: boolean;
+  readonly suggestion: PriceSuggestion | null;
+}
+
+/** The In machines and Suggest columns for one product. */
+export const buildInMachinesDisplay = (pricing: ApiProductPricing): InMachinesDisplay => {
+  const { priceRange, machinePrices, suggestedPriceCents } = pricing;
+  const cheapest = machinePrices.find(
+    (price) => price.priceCents === priceRange?.minPriceCents,
+  );
+  const marginFraction = cheapest?.marginFraction ?? null;
+  const isUnderTarget = cheapest?.isUnderTargetMarkup ?? false;
+
+  return {
+    range: priceRange,
+    marginFraction,
+    isUnderTarget,
+    suggestion: suggestionFor({ priceRange, suggestedPriceCents, isUnderTarget }),
+  };
+};
+
+const suggestionFor = ({
+  priceRange,
+  suggestedPriceCents,
+  isUnderTarget,
+}: {
+  priceRange: PriceRange | null;
+  suggestedPriceCents: Cents | null;
+  isUnderTarget: boolean;
+}): PriceSuggestion | null => {
+  if (suggestedPriceCents === null) {
+    return null;
+  }
+  if (priceRange === null) {
+    return { kind: "new-slot", priceCents: suggestedPriceCents };
+  }
+  // A $0 slot is never "under target" by the markup rule, but it needs a price most of all.
+  if (isUnderTarget || priceRange.minPriceCents === 0) {
+    return { kind: "reprice", priceCents: suggestedPriceCents };
+  }
+  return null;
+};

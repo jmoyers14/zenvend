@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useId, useState } from "react";
-import type { ApiProductPricing } from "../../apiTypes.ts";
+import type { ApiLastPurchase } from "../../apiTypes.ts";
 import { useRecordForm } from "../../forms/index.ts";
 import {
   Badge,
@@ -88,11 +88,14 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
     create.mutate(result.input);
   };
 
-  const pricing = pricingList.data?.find((row) => row.productId === productId);
+  const lastPurchase =
+    pricingList.data?.find((row) => row.productId === productId)?.lastPurchase ?? null;
   const savedName = existing.data?.name;
   const meta = [
     existing.data?.category,
-    pricing ? `Last bought ${formatShortDate(pricing.purchasedAt)} at ${pricing.vendor}` : null,
+    lastPurchase
+      ? `Last bought ${formatShortDate(lastPurchase.purchasedAt)} at ${lastPurchase.vendor}`
+      : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -215,7 +218,7 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
               <PricingFields
                 price={draft.price}
                 error={errors.price}
-                pricing={pricing}
+                lastPurchase={lastPurchase}
                 onPriceChange={(price) => editDraft({ price })}
               />
             </FormSection>
@@ -344,16 +347,16 @@ function ProductPhoto({
 function PricingFields({
   price,
   error,
-  pricing,
+  lastPurchase,
   onPriceChange,
 }: {
   price: string;
   error: string | undefined;
-  pricing: ApiProductPricing | undefined;
+  lastPurchase: ApiLastPurchase | null;
   onPriceChange: (price: string) => void;
 }) {
   const priceCents = parseDollarsToCents(price) ?? 0;
-  const display = pricing ? buildPricingDisplay(pricing, priceCents) : null;
+  const display = lastPurchase ? buildPricingDisplay(lastPurchase, priceCents) : null;
   const suggested = display?.suggestedPriceCents ?? null;
 
   const priceField = (
@@ -380,7 +383,7 @@ function PricingFields({
     </Field>
   );
 
-  if (!pricing || !display) {
+  if (!lastPurchase || !display) {
     return <div className="max-w-[200px]">{priceField}</div>;
   }
 
@@ -390,7 +393,7 @@ function PricingFields({
       <FactsPanel>
         <Fact
           label="Last paid"
-          detail={`${pricing.vendor} · ${formatShortDate(pricing.purchasedAt)}`}
+          detail={`${lastPurchase.vendor} · ${formatShortDate(lastPurchase.purchasedAt)}`}
           value={`${formatCents(display.unitCostCents)} / unit`}
         />
         <Fact

@@ -23,4 +23,5 @@ export * from "./visits/sold.ts";
 export * from "./visits/expiration.ts";
 export * from "./costs/unitCost.ts";
 export * from "./costs/suggestedPrice.ts";
+export * from "./costs/productPricing.ts";
 export * from "./pnl/pnl.ts";

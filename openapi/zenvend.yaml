@@ -456,6 +456,35 @@ paths:
         "500":
           description: Internal server error
           content: *a4
+  /products/pricing:
+    get:
+      operationId: listProductPricing
+      summary: What each product costs and what each machine charges for it
+      tags:
+        - products
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProductPricing"
+        "401":
+          description: Authorization not provided
+          content: *a1
+        "403":
+          description: Insufficient access
+          content: *a2
+        "426":
+          description: This build is below the supported floor; the client must update.
+          content: *a3
+        "500":
+          description: Internal server error
+          content: *a4
   /products/{id}/barcode:
     put:
       operationId: attachProductBarcode
@@ -1474,6 +1503,129 @@ components:
         - tracksExpiration
         - createdAt
         - updatedAt
+    ProductPricing:
+      readOnly: true
+      type: object
+      properties:
+        productId:
+          type: string
+        lastPurchase:
+          description: "The latest purchase line. Null when the product has never been
+            bought: no cost yet, never $0."
+          readOnly: true
+          type:
+            - object
+            - "null"
+          properties:
+            units:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            totalCostCents:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            unitCostCents:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+              description: "Display only: total ÷ units, rounded. Never multiply it by a
+                count."
+            purchasedAt:
+              type: string
+              format: date-time
+            vendor:
+              type: string
+          required:
+            - units
+            - totalCostCents
+            - unitCostCents
+            - purchasedAt
+            - vendor
+        averageUnitCostCents:
+          description: All-time weighted-average unit cost, display only. Null with no
+            cost yet.
+          type:
+            - integer
+            - "null"
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        suggestedPriceCents:
+          description: 2.25x the last price paid, up to the next quarter. Null with no
+            cost yet or a free product.
+          type:
+            - integer
+            - "null"
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        priceRange:
+          description: Across active machines' current planograms. Null when the product
+            is in no machine.
+          readOnly: true
+          type:
+            - object
+            - "null"
+          properties:
+            minPriceCents:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            maxPriceCents:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            machineCount:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+          required:
+            - minPriceCents
+            - maxPriceCents
+            - machineCount
+        machinePrices:
+          readOnly: true
+          description: One entry per machine and price, by machine name. Empty when the
+            product is in no machine.
+          type: array
+          items:
+            readOnly: true
+            type: object
+            properties:
+              machineId:
+                type: string
+              machineName:
+                type: string
+              priceCents:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              slotCodes:
+                readOnly: true
+                type: array
+                items:
+                  type: string
+              marginFraction:
+                description: Gross margin at this price over the last price paid, as a fraction.
+                  Null with no cost yet.
+                type:
+                  - number
+                  - "null"
+              isUnderTargetMarkup:
+                type: boolean
+            required:
+              - machineId
+              - machineName
+              - priceCents
+              - slotCodes
+              - marginFraction
+              - isUnderTargetMarkup
+      required:
+        - productId
+        - lastPurchase
+        - averageUnitCostCents
+        - suggestedPriceCents
+        - priceRange
+        - machinePrices
     Purchase:
       type: object
       properties:

@@ -1,13 +1,8 @@
-import type { Cents, ReplacementCost } from "@zenvend/domain";
+import type { ProductPricing } from "@zenvend/domain";
 
-/** What one product cost to buy last, and what to charge for it. */
-export interface ProductPricing extends ReplacementCost {
-  productId: string;
-  /** `TARGET_MARKUP` x replacement cost, rounded up. Null for a free product. */
-  suggestedPriceCents: Cents | null;
-}
+export type { ProductPricing };
 
 export interface PricingService {
-  /** Only products purchased at least once; others are absent, not zeroed. */
+  /** One row per product, in product-list order; a product never bought has a null cost, not a zero. */
   list(orgId: string): Promise<ProductPricing[]>;
 }

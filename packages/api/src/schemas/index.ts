@@ -16,6 +16,7 @@ export { machineDto } from "./machine.ts";
 export { packDto } from "./pack.ts";
 export { planogramDto } from "./planogram.ts";
 export { productDto } from "./product.ts";
+export { productPricingDto } from "./productPricing.ts";
 export { purchaseDto } from "./purchase.ts";
 export { visitDto } from "./visit.ts";
 export type { Assert, Equal } from "./exactly.ts";
