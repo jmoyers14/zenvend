@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { PricingServiceImpl } from "./PricingServiceImpl.ts";
+import { PurchaseServiceImpl } from "../PurchaseService/PurchaseServiceImpl.ts";
 import {
   FakeMachineRepository,
+  FakePackRepository,
   FakePlanogramRepository,
   FakeProductRepository,
   FakePurchaseRepository,
@@ -99,15 +101,33 @@ describe("PricingService", () => {
     });
   });
 
-  it("costs a product bought only inside a pack", async () => {
-    seedPurchase("2026-11-02T00:00:00.000Z", "Sam's", [
-      { productId: gumId, units: 8, totalCostCents: 600, packId: "pack_variety" },
-    ]);
+  it("costs a product bought only inside a pack, from its share of the pack", async () => {
+    const packs = new FakePackRepository();
+    const pack = packs.seed(ORG, {
+      name: "Variety 24ct",
+      barcodes: [],
+      contents: [
+        { productId: cokeId, units: 16 },
+        { productId: gumId, units: 8 },
+      ],
+      active: true,
+    });
+    // Through PurchaseService, so the pack is split into per-product lines as in production.
+    await new PurchaseServiceImpl(purchases, products, packs).create(ORG, {
+      purchasedAt: "2026-11-02T00:00:00.000Z",
+      vendor: "Sam's",
+      lines: [],
+      packLines: [{ packId: pack.id, qty: 2, totalCostCents: 3600 }],
+      notes: null,
+      clientRequestId: "req_pack",
+    });
 
     const gum = await pricingFor(gumId);
 
-    expect(gum?.lastPurchase?.unitCostCents).toBe(75);
+    // 2 packs × 8 = 16 gum, carrying 16/48 of $36.00.
+    expect(gum?.lastPurchase).toMatchObject({ units: 16, totalCostCents: 1200, unitCostCents: 75 });
     expect(gum?.averageUnitCostCents).toBe(75);
+    expect(gum?.suggestedPriceCents).toBe(175);
   });
 
   it("prices each machine's current planogram, with margin against the last purchase", async () => {

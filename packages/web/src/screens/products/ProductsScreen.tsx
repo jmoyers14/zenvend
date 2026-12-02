@@ -186,7 +186,7 @@ function ProductRow({
         <MoneyCell
           label="Margin"
           title="At the lowest machine price, over the last price paid"
-          tone={inMachines.isUnderTarget ? "warning" : "profit"}
+          tone={inMachines.isUnderTarget ? "warning" : "ink"}
         >
           {formatPercent(inMachines.marginFraction)}
         </MoneyCell>
@@ -205,11 +205,10 @@ function ProductRow({
 const TONE_CLASS = {
   ink: "text-ink",
   muted: "text-muted-strong",
-  profit: "text-profit",
   warning: "text-warning",
 } as const;
 
-/** One right-aligned line of tabular figures. */
+/** One line per cell keeps every row the same height and the decimals lined up down the column. */
 function MoneyCell({
   label,
   title,
@@ -234,7 +233,7 @@ function MoneyCell({
 
 function EmptyCell({ label, children }: { label: string; children?: ReactNode }) {
   return (
-    <p className="truncate text-right text-body-sm text-muted">
+    <p className="truncate text-right text-body-sm text-muted-strong">
       <RowTableCellLabel>{label}</RowTableCellLabel>
       {children}
     </p>

@@ -76,10 +76,8 @@ export class PricingServiceImpl implements PricingService {
   }
 
   /**
-   * Price groups by product, sorted by machine name. A product in two slots of
-   * one machine at two prices gets two groups; a mixed slot prices every
-   * product in it. A retired machine's prices aren't what anything sells for,
-   * and `findByOrg` already drops deleted ones.
+   * Keyed by machine and price, so one machine charging two prices shows both.
+   * Retired machines are skipped because nothing sells at their prices.
    */
   private buildPriceGroups(
     planograms: readonly Planogram[],
@@ -88,7 +86,6 @@ export class PricingServiceImpl implements PricingService {
     const sellingById = new Map(
       machines.filter((machine) => machine.active).map((machine) => [machine.id, machine]),
     );
-    // productId → (machineId + price) → group
     const groups = new Map<string, Map<string, PriceGroup>>();
 
     for (const planogram of planograms) {

@@ -4,7 +4,7 @@ import type { Assert, Equal } from "./exactly.ts";
 
 const cents = z.number().int();
 
-const lastPurchaseDto = z
+const lastPurchase = z
   .object({
     units: z.number().int(),
     totalCostCents: cents,
@@ -13,14 +13,14 @@ const lastPurchaseDto = z
     vendor: z.string(),
   });
 
-const priceRangeDto = z
+const priceRange = z
   .object({
     minPriceCents: cents,
     maxPriceCents: cents,
     machineCount: z.number().int(),
   });
 
-const machinePriceDto = z
+const machinePrice = z
   .object({
     machineId: z.string(),
     machineName: z.string(),
@@ -36,7 +36,7 @@ const machinePriceDto = z
 export const productPricingDto = z
   .object({
     productId: z.string(),
-    lastPurchase: lastPurchaseDto
+    lastPurchase: lastPurchase
       .nullable()
       .describe("The latest purchase line. Null when the product has never been bought: no cost yet, never $0."),
     averageUnitCostCents: cents
@@ -45,11 +45,11 @@ export const productPricingDto = z
     suggestedPriceCents: cents
       .nullable()
       .describe("2.25x the last price paid, up to the next quarter. Null with no cost yet or a free product."),
-    priceRange: priceRangeDto
+    priceRange: priceRange
       .nullable()
       .describe("Across active machines' current planograms. Null when the product is in no machine."),
     machinePrices: z
-      .array(machinePriceDto)
+      .array(machinePrice)
       .describe("One entry per machine and price, by machine name. Empty when the product is in no machine."),
   })
   .meta({ id: "ProductPricing" });
