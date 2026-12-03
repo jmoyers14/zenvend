@@ -180,6 +180,10 @@ export function RestockSlotEditor({
       onStartPick(item.row, { isSwap: action === "swap" });
       return;
     }
+    if (action === "take-out") {
+      onRestockChange(restockWithAction(restock, item.row, { kind: "pulled", reason: null }));
+      return;
+    }
     if (action === "nothing-changed") {
       onRestockChange(restockWithAction(restock, item.row, { kind: "added", added: "0" }));
     }

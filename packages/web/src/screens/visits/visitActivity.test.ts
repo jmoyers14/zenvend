@@ -107,6 +107,26 @@ describe("slotActivityFor", () => {
     });
   });
 
+  it("a sold-out product taken out sold everything and pulled nothing", () => {
+    const rows = buildRows();
+    const restock = restockWithAction(restockFor(rows), rowOf(rows, "lays"), {
+      kind: "pulled",
+      reason: null,
+    });
+
+    const lays = slotActivityFor({ rows, restock, slotCode: "A2" }).find(
+      (activity) => activity.productId === "lays",
+    );
+
+    expect(lays).toMatchObject({
+      outcome: "taken-out",
+      sold: 10,
+      pulled: 0,
+      now: 0,
+      notes: ["Taken out · sold out"],
+    });
+  });
+
   it("a moved product is a transfer, not a pull", () => {
     const rows = buildRows();
     const restock = restockWithAction(restockFor(rows), rowOf(rows, "coke"), {

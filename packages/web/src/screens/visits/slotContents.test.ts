@@ -273,6 +273,12 @@ describe("departureLabelFor", () => {
       departureLabelFor(departure({ kind: "pulled", reason: "expired" }), { nameOf }),
     ).toBe("Coke · taken out, expired");
   });
+
+  it("says a product taken out with nothing in it sold out", () => {
+    expect(departureLabelFor(departure({ kind: "pulled", reason: null }), { nameOf })).toBe(
+      "Coke · taken out, sold out",
+    );
+  });
 });
 
 describe("rowActionsFor", () => {
@@ -289,14 +295,14 @@ describe("rowActionsFor", () => {
     ]);
   });
 
-  it("omits Pull for a row counted at 0", () => {
-    const base = buildRows();
-    const rows = withRow(base, rowFor(base, "A1", "coke"), { left: "0" });
+  it("offers Take out instead of Pull for a product counted at 0 in a mixed slot", () => {
+    const rows = buildRows({ [slotProductKey({ slotCode: "A2", productId: "doritos" })]: "0" });
 
-    expect(rowActionsFor(counted(rows, "A1"))).toEqual([
+    expect(rowActionsFor(counted(rows, "A2"))).toEqual([
       "add-stock",
       "move",
       "swap",
+      "take-out",
       "nothing-changed",
     ]);
   });

@@ -14,6 +14,7 @@ const ROW_ACTION_LABELS: Record<RowAction, string> = {
   move: "Move →",
   swap: "Swap ⇄",
   pull: "Pull",
+  "take-out": "Take out",
   "edit-pull": "Edit pull",
   "nothing-changed": "Nothing changed",
   "undo-move": "Undo move",

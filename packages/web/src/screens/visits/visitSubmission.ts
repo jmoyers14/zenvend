@@ -12,7 +12,6 @@ import {
   type Arrival,
   answeredActionFor,
   type ProductAction,
-  type PullReason,
   type Restock,
 } from "./restock.ts";
 import {
@@ -34,12 +33,12 @@ export type SubmissionProblem =
   | { kind: "answered-but-uncounted"; slotCode: string; productId: string }
   | { kind: "split-reason"; slotCode: string; productId: string }
   | { kind: "added-blank"; slotCode: string; productId: string }
-  // The server takes one line per slot and product. Null reason: it moved out.
+  // The server takes one line per slot and product.
   | {
       kind: "left-and-came-back";
       slotCode: string;
       productId: string;
-      pullReason: PullReason | null;
+      departure: Exclude<ProductAction, { kind: "added" }>;
     }
   | { kind: "price-missing"; slotCode: string }
   // A slot without lines has nothing for a new price to ride on.
@@ -134,7 +133,7 @@ const parseAdded = (
 const departingLine = (
   row: VisitRow,
   count: RowCount,
-  { reason, priceCents }: { reason: RemovalReason; priceCents: number },
+  { reason, priceCents }: { reason: RemovalReason | null; priceCents: number },
 ): VisitLineDraft => ({
   slotCode: row.slotCode,
   productId: row.productId,
@@ -343,7 +342,7 @@ const leftAndCameBackProblems = (
       kind: "left-and-came-back",
       slotCode: line.slotCode,
       productId: line.productId,
-      pullReason: action.kind === "pulled" ? action.reason : null,
+      departure: action,
     });
   }
   return problems;
@@ -459,14 +458,17 @@ const violationMessage = (
 };
 
 const leftAndCameBackMessage = (
-  { slotCode, productId, pullReason }: Extract<SubmissionProblem, { kind: "left-and-came-back" }>,
+  { slotCode, productId, departure }: Extract<SubmissionProblem, { kind: "left-and-came-back" }>,
   nameOf: (productId: string) => string,
 ): string => {
   const name = nameOf(productId);
-  if (pullReason === null) {
+  if (departure.kind === "moved") {
     return `${slotCode}: ${name} moved out and came back in. Use Add here, and move the other ${name} straight to where this one went, instead.`;
   }
-  return `${slotCode}: ${name} left and came back. Record it as Added, with the ${pullReason} units as a Count pull, instead.`;
+  if (departure.reason === null) {
+    return `${slotCode}: ${name} was taken out and added back. Use Add stock on it instead of Take out.`;
+  }
+  return `${slotCode}: ${name} left and came back. Record it as Added, with the ${departure.reason} units as a Count pull, instead.`;
 };
 
 export const problemMessage = (

@@ -8,7 +8,7 @@ import {
   recordedActionFor,
 } from "./restock.ts";
 import type { RestockSlot } from "./restockSlots.ts";
-import { REMOVAL_LABELS } from "./visitActivity.ts";
+import { pulledReasonLabelFor, REMOVAL_LABELS } from "./visitActivity.ts";
 import {
   hasPartialPull,
   isCounted,
@@ -68,6 +68,7 @@ export type RowAction =
   | "move"
   | "swap"
   | "pull"
+  | "take-out"
   | "edit-pull"
   | "nothing-changed"
   | "undo-move"
@@ -162,7 +163,7 @@ export const departureLabelFor = (
   if (action.kind === "moved") {
     return `${name} ${action.isSwap ? "⇄" : "→"} ${action.toSlotCode}`;
   }
-  return `${name} · taken out, ${REMOVAL_LABELS[action.reason]}`;
+  return `${name} · taken out, ${pulledReasonLabelFor(action.reason)}`;
 };
 
 export const rowActionsFor = (item: SlotItem): RowAction[] => {
@@ -172,14 +173,8 @@ export const rowActionsFor = (item: SlotItem): RowAction[] => {
   if (hasPartialPull(item.row)) {
     return ["add-stock", "edit-pull", "nothing-changed"];
   }
-  const canPull = leftAfterPull(item.row) !== 0;
-  return [
-    "add-stock",
-    "move",
-    "swap",
-    ...(canPull ? (["pull"] as const) : []),
-    "nothing-changed",
-  ];
+  const isSoldOut = leftAfterPull(item.row) === 0;
+  return ["add-stock", "move", "swap", isSoldOut ? "take-out" : "pull", "nothing-changed"];
 };
 
 /** How Add stock reads for one product: the units the typed number goes on
