@@ -17,9 +17,9 @@ from what the operator did:
 - **`layoutChanges`**: what the slots look like afterwards, as ordered edits to
   the current planogram: `remove`, `add`, `move`, `set-price`.
 
-They are separate because the lines can't say it. `remaining: 0` doesn't say
-whether a product sold out and stays or was taken out, and a `transferred`
-pull doesn't say where it went. Only the operator knows.
+They are separate because the lines can't say everything: `remaining: 0`
+doesn't say whether a product sold out and stays or was taken out. See "Why
+the changes aren't worked out from the lines" after the examples.
 
 ```mermaid
 flowchart TD
@@ -240,6 +240,129 @@ Take out Cheetos but pull only 2 of the 3 counted.
 The other mismatches are a change with no line for its product ("has no
 count on this visit"), a move whose pull isn't `transferred`, and an outgoing
 line that also loads units.
+
+---
+
+## Why the changes aren't worked out from the lines
+
+Most of them could be. Assuming the visit has a line for every product in the
+slot:
+
+| Change | From the lines alone? | How |
+|---|---|---|
+| `add` | Yes | A line for a product the planogram doesn't have in that slot |
+| `set-price` | Yes | Lines carry `priceCents` and a slot has one price; a different price means it changed |
+| `move` | Mostly | A `transferred` pull plus a line for the same product in another slot. Ambiguous when one product goes to two slots, or "transferred" meant another machine or the van |
+| `remove` | **No** | The same line means two different things |
+
+**Remove is the gap.** Compare examples 2 and 3: Doritos' line is
+`remaining 0, removed 0` in both, yet one keeps Doritos in A2 and the other
+takes it out. Pulls have the same problem. On Nov 5, Green Horizons E6 had its
+expired Kars pulled and was left empty but still a Kars slot; a line saying
+`remaining 1, removed 1, expired` could equally mean "gone for good". Only the
+operator knows, so the client has to say it.
+
+### Inferring them would look like this (hypothetical)
+
+```typescript
+// Not in the codebase: what deriving changes from lines would need.
+const inferredChanges = (lines: VisitLine[], current: Planogram): LayoutChange[] => {
+  const changes: LayoutChange[] = [];
+  for (const line of lines) {
+    const isInPlanogram = current.slots.some(
+      (slot) => slot.slotCode === line.slotCode && slot.productId === line.productId,
+    );
+    if (!isInPlanogram) {
+      changes.push({ kind: "add", slotCode: line.slotCode, productId: line.productId });
+    }
+    // set-price: compare line.priceCents with the slot's price (works).
+    // move: pair a "transferred" pull with a line for the same product
+    //       elsewhere (works until one product goes to two slots).
+    const isEmptied = line.removed === line.remaining;
+    if (isEmptied) {
+      // Sold out and still assigned, or taken out? The line can't tell.
+    }
+  }
+  return changes;
+};
+```
+
+It also only works when every visit has a line for every product. Today a
+visit may skip slots, and a missing line means "not counted", not "removed".
+
+### What the code does instead
+
+**The client states each change** as it turns Restock actions into lines
+(`packages/web/src/screens/visits/visitSubmission.ts`, abridged). Each action
+produces its line and, when the slot changes, the matching change:
+
+```typescript
+if (action.kind === "added") {          // Add stock / Nothing changed: stays
+  lines.push({ slotCode, productId, remaining, added, removed, removedReason, priceCents });
+  continue;                             // no layout change
+}
+if (action.kind === "moved") {          // Move or Swap
+  lines.push(departingLine(row, count, { reason: "transferred", priceCents }));
+  moveChanges.push({ kind: "move", productId, fromSlotCode: slotCode, toSlotCode: action.toSlotCode });
+  continue;
+}
+lines.push(departingLine(row, count, { reason: action.reason, priceCents }));   // Pull, take it out
+removeChanges.push({ kind: "remove", slotCode, productId });
+
+for (const arrival of restock.arrivals) {
+  lines.push(arrivalLine);
+  if (arrival.fromSlotCode === null) {  // new product, not the far end of a move
+    newStockChanges.push({ kind: "add", slotCode: arrival.slotCode, productId: arrival.productId });
+  }
+}
+// set-price changes come from the slot prices typed in Restock (buildPriceChanges).
+```
+
+**The server checks the two lists agree**
+(`layoutChangeLineMismatch` in `packages/domain/src/machines/layoutChanges.ts`,
+abridged). It doesn't infer anything; it rejects a change the lines
+contradict:
+
+```typescript
+for (const change of changes) {
+  if (isSetPriceChange(change)) continue;
+  if (isAddChange(change)) {
+    if (!lineBySlotProduct.has(slotProductKey(change))) return { kind: "missing-line", ... };
+    continue;
+  }
+  // remove or move: the outgoing product's line
+  const departing = lineBySlotProduct.get(slotProductKey({ slotCode, productId }));
+  if (!departing) return { kind: "missing-line", ... };
+  const isSoldOut = departing.remaining === 0;
+  if (departing.removed !== departing.remaining) return { kind: "not-fully-removed", ... };
+  if (!isSoldOut && departing.removedReason === null) return { kind: "not-fully-removed", ... };
+  if (!isSoldOut && isMoveChange(change) && departing.removedReason !== "transferred") {
+    return { kind: "move-not-transferred", ... };
+  }
+  if (departing.added !== 0) return { kind: "added-on-outgoing", ... };
+  if (isMoveChange(change) && !lineBySlotProduct.has(/* destination */)) return { kind: "missing-line", ... };
+}
+```
+
+So the lines say what happened to the stock, the changes say what the slots
+look like afterwards, and the overlap between them is what the server checks.
+
+### The simpler shape, if this keeps confusing
+
+Drop `layoutChanges` and add one field per line, for example
+`leavesSlot: true`, then infer add, move and set-price on the server. The
+payload gets smaller, at a cost:
+
+- Move pairing, swap order and which price a moved product takes become
+  server rules nobody states, where today the client states them and the
+  server only checks.
+- Every visit would need a line for every product, which the API doesn't
+  require now.
+- The web and the phone both send the current shape, so both would migrate.
+
+Not planned. It would be a design change on its own card. The related
+"planograms derived from visits" idea, deferred for the same reason, is under
+"Ideas not yet built" in `visit-layout-changes.md`.
 
 ## Where the code is
 
