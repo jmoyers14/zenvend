@@ -5,7 +5,8 @@ with something new. Written 2026-11-08 after entering the Nov 5 visit by hand;
 the Shuffleboard "Web visit: …" cards build each change into the app.
 
 Read `visit-calculations.md` first for the sold identity. This doc only adds
-the rule for *changes*.
+the rule for *changes*. For the JSON a client sends and what gets stored, see
+`visit-save-examples.md`.
 
 ## How a visit actually happens
 
