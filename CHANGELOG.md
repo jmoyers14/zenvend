@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.1.0](https://github.com/jmoyers14/zenvend/compare/v1.0.0...v1.1.0) (2026-12-03)
+
+
+### Features
+
+* average cost and real machine prices on the Products list ([#98](https://github.com/jmoyers14/zenvend/issues/98)) ([47cc928](https://github.com/jmoyers14/zenvend/commit/47cc928a5c69cb75352f9fe82c705a3f834dc37e))
+
+
+### Bug Fixes
+
+* **api:** let machines with the same name be looked up ([#103](https://github.com/jmoyers14/zenvend/issues/103)) ([ac9315d](https://github.com/jmoyers14/zenvend/commit/ac9315da7325f3dbafef04c153f63e676e0ceb45))
+* **web:** let a product counted at 0 be taken out of its slot ([#102](https://github.com/jmoyers14/zenvend/issues/102)) ([2ac3bd2](https://github.com/jmoyers14/zenvend/commit/2ac3bd289873232470d0990af33368670063df2b))
+
 ## [1.0.0](https://github.com/jmoyers14/zenvend/compare/v0.18.1...v1.0.0) (2026-12-01)
 
 
