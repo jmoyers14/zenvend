@@ -302,13 +302,14 @@ describe("machine resolution", () => {
         testMachine({ id: "machine_1", name: "Lobby" }),
         testMachine({ id: "machine_2", name: "Lobby Annex" }),
       ],
+      locations: [testLocation()],
       products: [testProduct()],
       pnl: pnlOf(),
     });
 
     const output = await machinePnl.execute({ machine: "Lobby" }, scopeFor(services));
 
-    expect(output.text).toContain("Lobby, all time");
+    expect(output.text).toContain("Lobby at Front Office, all time");
   });
 
   it("resolves by tag code", async () => {
@@ -392,7 +393,11 @@ describe("machine resolution when names repeat", () => {
 
     const output = await machinePnl.execute({ machine: "snack_elm" }, scopeFor(services));
 
-    expect(output.data.machine).toEqual({ id: "snack_elm", name: "Snack Machine" });
+    expect(output.data.machine).toEqual({
+      id: "snack_elm",
+      name: "Snack Machine",
+      locationName: "Elm Street Laundromat",
+    });
   });
 
   it("resolves a name with its location", async () => {
@@ -407,8 +412,8 @@ describe("machine resolution when names repeat", () => {
       scopeFor(services),
     );
 
-    expect(shorthand.data.machine).toEqual({ id: "snack_pro", name: "Snack Machine" });
-    expect(spelledOut.data.machine).toEqual({ id: "snack_pro", name: "Snack Machine" });
+    expect(shorthand.text).toStartWith("Snack Machine at Prographics, all time:");
+    expect(spelledOut.text).toStartWith("Snack Machine at Prographics, all time:");
   });
 
   it("asks which one when a location alone has two machines", async () => {
@@ -447,7 +452,7 @@ describe("machine resolution when names repeat", () => {
 
     const output = await machinePnl.execute({ machine: "Kisco" }, scopeFor(services));
 
-    expect(output.data.machine).toEqual({ id: "kisco_combo", name: "Kisco - Combo - Break Room" });
+    expect(output.text).toStartWith("Kisco - Combo - Break Room at Kisco Senior Living, all time:");
   });
 
   it("shows a tag code when the machine has one", async () => {
