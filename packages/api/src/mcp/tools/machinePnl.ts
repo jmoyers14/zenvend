@@ -2,7 +2,12 @@ import type { VisitAnomaly } from "@zenvend/domain";
 import { z } from "zod";
 import { BUSINESS_PARAM, defineTool } from "./AgentTool.ts";
 import { formatMoney, formatMoneyOrUnknown, pluralize } from "./format.ts";
-import { buildProductNames, nameOr, resolveMachine } from "./lookups.ts";
+import {
+  buildProductNames,
+  MACHINE_DESCRIPTION,
+  nameOr,
+  resolveMachine,
+} from "./lookups.ts";
 
 interface ProductTotals {
   productId: string;
@@ -57,7 +62,7 @@ export const machinePnl = defineTool({
     ...BUSINESS_PARAM,
     machine: z
       .string()
-      .describe("The machine's name, tag code, or id — a partial name is fine."),
+      .describe(MACHINE_DESCRIPTION),
     from: z
       .string()
       .optional()
@@ -113,7 +118,11 @@ export const machinePnl = defineTool({
 
     const data = {
       business: scope.orgName,
-      machine: { id: machine.id, name: machine.name },
+      machine: {
+        id: machine.id,
+        name: machine.name,
+        locationName: machine.locationName,
+      },
       from: pnl.from,
       to: pnl.to,
       totals: pnl.totals,
@@ -127,7 +136,8 @@ export const machinePnl = defineTool({
         : `${pnl.from ?? "the beginning"} to ${pnl.to ?? "now"}`;
 
     const summary = [
-      `${machine.name}, ${window}:`,
+      // Machine names repeat across locations; the location tells the answers apart.
+      `${machine.name} at ${machine.locationName}, ${window}:`,
       `  Revenue:      ${formatMoney(pnl.totals.revenueCents)}`,
       `  COGS:         ${formatMoneyOrUnknown(pnl.totals.cogsCents)}`,
       `  Gross profit: ${formatMoneyOrUnknown(pnl.totals.grossProfitCents)}`,

@@ -7,7 +7,12 @@ import type {
   AuthService,
 } from "../services/AuthService/AuthService.ts";
 import { buildMcpHttpHandler } from "./buildMcpHttpHandler.ts";
-import { buildTestAgentServices, testMachine } from "./tools/testAgentServices.ts";
+import type { AgentServices } from "./tools/AgentTool.ts";
+import {
+  buildTestAgentServices,
+  testLocation,
+  testMachine,
+} from "./tools/testAgentServices.ts";
 
 const noopLogger = {
   debug: () => {},
@@ -45,14 +50,17 @@ const authServiceAccepting = (
 
 let server: http.Server | null = null;
 
-const startServer = async (authService: AuthService): Promise<string> => {
+const startServer = async (
+  authService: AuthService,
+  services: AgentServices = buildTestAgentServices({ machines: [testMachine()] }),
+): Promise<string> => {
   const handler = buildMcpHttpHandler({
     config: {
       resourceUrl: RESOURCE_URL,
       authorizationServerUrl: AUTHORIZATION_SERVER_URL,
     },
     authService,
-    services: buildTestAgentServices({ machines: [testMachine()] }),
+    services,
     log: noopLogger,
     version: "0.0.0-test",
   });
@@ -328,6 +336,46 @@ describe("buildMcpHttpHandler", () => {
     expect(body.error).toBeUndefined();
     expect(body.result.isError).toBe(true);
     expect(body.result.content[0]?.text).toContain("more than one business");
+  });
+
+  // Claude clients drop structuredContent from an error result, so the
+  // candidates have to be in the text or the model never sees them.
+  it("puts an ambiguous machine's candidates in the error text", async () => {
+    const services = buildTestAgentServices({
+      locations: [
+        testLocation({ id: "loc_pro", name: "Prographics" }),
+        testLocation({ id: "loc_elm", name: "Elm Street Laundromat" }),
+      ],
+      machines: [
+        testMachine({ id: "snack_pro", name: "Snack Machine", locationId: "loc_pro" }),
+        testMachine({ id: "snack_elm", name: "Snack Machine", locationId: "loc_elm" }),
+      ],
+    });
+    const baseUrl = await startServer(authServiceAccepting("good", agent()), services);
+
+    const response = await postMcp(
+      baseUrl,
+      {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "machine_detail", arguments: { machine: "Snack Machine" } },
+      },
+      "good",
+    );
+    const body = (await response.json()) as {
+      result: {
+        content: Array<{ text: string }>;
+        isError?: boolean;
+        structuredContent?: { machines?: unknown[] };
+      };
+    };
+
+    expect(body.result.isError).toBe(true);
+    expect(body.result.content[0]?.text).toContain(
+      "- Snack Machine at Elm Street Laundromat (id snack_elm)",
+    );
+    expect(body.result.structuredContent?.machines).toHaveLength(2);
   });
 
   // Clients written before RFC 9728 discovery look for the authorization

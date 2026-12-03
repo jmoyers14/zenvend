@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { BUSINESS_PARAM, defineTool } from "./AgentTool.ts";
 import { formatDay, formatMoney, pluralize } from "./format.ts";
-import { buildProductNames, nameOr, resolveMachine } from "./lookups.ts";
+import {
+  buildProductNames,
+  MACHINE_DESCRIPTION,
+  nameOr,
+  resolveMachine,
+} from "./lookups.ts";
 
 /** What the commission line should say, given a union that has three shapes. */
 const describeCommission = (
@@ -33,7 +38,7 @@ export const machineDetail = defineTool({
     ...BUSINESS_PARAM,
     machine: z
       .string()
-      .describe("The machine's name, tag code, or id — a partial name is fine."),
+      .describe(MACHINE_DESCRIPTION),
   },
   execute: async (input, scope) => {
     const machine = await resolveMachine(scope, input.machine);
