@@ -329,7 +329,7 @@ describe("machine resolution", () => {
  * Production on 2026-12-02: five machines share two names across locations,
  * and only the Kisco and FBM machines had names of their own.
  */
-const repeatedNames = () =>
+const servicesWithRepeatedNames = () =>
   buildTestAgentServices({
     locations: [
       testLocation({ id: "loc_pro", name: "Prographics" }),
@@ -365,7 +365,7 @@ const refusalOf = async (call: Promise<unknown>): Promise<AgentToolError> => {
 
 describe("machine resolution when names repeat", () => {
   it("lists each candidate's name, location and id in the text the model reads", async () => {
-    const services = repeatedNames();
+    const services = servicesWithRepeatedNames();
 
     const refusal = await refusalOf(
       machinePnl.execute({ machine: "Snack Machine" }, scopeFor(services)),
@@ -389,7 +389,7 @@ describe("machine resolution when names repeat", () => {
   });
 
   it("resolves an id", async () => {
-    const services = repeatedNames();
+    const services = servicesWithRepeatedNames();
 
     const output = await machinePnl.execute({ machine: "snack_elm" }, scopeFor(services));
 
@@ -401,7 +401,7 @@ describe("machine resolution when names repeat", () => {
   });
 
   it("resolves a name with its location", async () => {
-    const services = repeatedNames();
+    const services = servicesWithRepeatedNames();
 
     const shorthand = await machinePnl.execute(
       { machine: "Prographics snack" },
@@ -416,8 +416,26 @@ describe("machine resolution when names repeat", () => {
     expect(spelledOut.text).toStartWith("Snack Machine at Prographics, all time:");
   });
 
+  it("takes the start of a word", async () => {
+    const services = servicesWithRepeatedNames();
+
+    const output = await machinePnl.execute({ machine: "Pro snack" }, scopeFor(services));
+
+    expect(output.text).toStartWith("Snack Machine at Prographics, all time:");
+  });
+
+  it("does not match a fragment from the middle of a word", async () => {
+    const services = servicesWithRepeatedNames();
+
+    const refusal = await refusalOf(
+      machinePnl.execute({ machine: "graphics snack" }, scopeFor(services)),
+    );
+
+    expect(refusal.message).toStartWith(`No machine in Moyers Vending matches "graphics snack".`);
+  });
+
   it("asks which one when a location alone has two machines", async () => {
-    const services = repeatedNames();
+    const services = servicesWithRepeatedNames();
 
     const refusal = await refusalOf(
       machinePnl.execute({ machine: "Prographics" }, scopeFor(services)),
@@ -434,7 +452,7 @@ describe("machine resolution when names repeat", () => {
   });
 
   it("lists every machine when nothing matches", async () => {
-    const services = repeatedNames();
+    const services = servicesWithRepeatedNames();
 
     const refusal = await refusalOf(
       machinePnl.execute({ machine: "Library snack" }, scopeFor(services)),
@@ -448,7 +466,7 @@ describe("machine resolution when names repeat", () => {
   });
 
   it("still resolves a name of its own by part of it", async () => {
-    const services = repeatedNames();
+    const services = servicesWithRepeatedNames();
 
     const output = await machinePnl.execute({ machine: "Kisco" }, scopeFor(services));
 

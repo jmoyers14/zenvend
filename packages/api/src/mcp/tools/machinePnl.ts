@@ -71,17 +71,13 @@ export const machinePnl = defineTool({
   },
   execute: async (input, scope) => {
     const machine = await resolveMachine(scope, input.machine);
-    const [pnl, productNames, location] = await Promise.all([
+    const [pnl, productNames] = await Promise.all([
       scope.services.pnlService.byMachine(scope.orgId, machine.id, {
         from: input.from ?? null,
         to: input.to ?? null,
       }),
       buildProductNames(scope),
-      scope.services.locationService.get(scope.orgId, machine.locationId),
     ]);
-    // Three machines share a name, so a month-end run over all of them needs
-    // the location to tell the answers apart.
-    const locationName = location?.name ?? "unknown location";
 
     const byProduct = new Map<string, ProductTotals>();
     const totalsFor = (productId: string): ProductTotals => {
@@ -122,7 +118,11 @@ export const machinePnl = defineTool({
 
     const data = {
       business: scope.orgName,
-      machine: { id: machine.id, name: machine.name, locationName },
+      machine: {
+        id: machine.id,
+        name: machine.name,
+        locationName: machine.locationName,
+      },
       from: pnl.from,
       to: pnl.to,
       totals: pnl.totals,
@@ -136,7 +136,8 @@ export const machinePnl = defineTool({
         : `${pnl.from ?? "the beginning"} to ${pnl.to ?? "now"}`;
 
     const summary = [
-      `${machine.name} at ${locationName}, ${window}:`,
+      // Machine names repeat across locations; the location tells the answers apart.
+      `${machine.name} at ${machine.locationName}, ${window}:`,
       `  Revenue:      ${formatMoney(pnl.totals.revenueCents)}`,
       `  COGS:         ${formatMoneyOrUnknown(pnl.totals.cogsCents)}`,
       `  Gross profit: ${formatMoneyOrUnknown(pnl.totals.grossProfitCents)}`,
