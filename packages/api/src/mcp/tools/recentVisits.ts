@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { BUSINESS_PARAM, defineTool } from "./AgentTool.ts";
 import { formatDay, pluralize } from "./format.ts";
-import { buildProductNames, nameOr, resolveMachine } from "./lookups.ts";
+import {
+  buildProductNames,
+  MACHINE_DESCRIPTION,
+  nameOr,
+  resolveMachine,
+} from "./lookups.ts";
 
 const DEFAULT_LIMIT = 20;
 
@@ -21,7 +26,7 @@ export const recentVisits = defineTool({
     machine: z
       .string()
       .optional()
-      .describe("Limit to one machine, by name, tag code, or id."),
+      .describe(`Limit to one machine. ${MACHINE_DESCRIPTION}`),
     from: z
       .string()
       .optional()

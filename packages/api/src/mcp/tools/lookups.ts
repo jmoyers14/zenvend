@@ -2,61 +2,99 @@ import type { Machine } from "../../services/MachineService/MachineService.ts";
 import type { Product } from "../../services/ProductService/ProductService.ts";
 import { type AgentScope, AgentToolError } from "./AgentTool.ts";
 
+/** The `machine` param's description, shared so every tool says the same. */
+export const MACHINE_DESCRIPTION =
+  'Which machine: a name, tag code or id from list_machines. Add the location when names repeat, e.g. "Snack Machine at Prographics".';
+
 /**
  * Name to id, inside the tool. A model that had to call `find_machine` before
  * every read would spend half its turns on plumbing, and the id it carried
  * across would be the thing it got wrong.
  *
- * Exact id, tag code, or full name wins outright; a substring match only counts
- * when it is the only one. Anything ambiguous comes back as a question with the
- * candidates attached, never as a guess.
+ * Exact id, tag code, or full name wins outright; then part of a name; then
+ * every word found in the name or location, for "Prographics snack" when names
+ * repeat. Each pass only runs when the one before found nothing, and anything
+ * ambiguous comes back as a question listing the candidates, never as a guess.
  */
 export const resolveMachine = async (
   scope: AgentScope,
   machine: string,
 ): Promise<Machine> => {
-  const machines = await scope.services.machineService.list(scope.orgId);
+  const [machines, locationNames] = await Promise.all([
+    scope.services.machineService.list(scope.orgId),
+    buildLocationNames(scope),
+  ]);
+  const candidates = machines.map((each) => ({
+    machine: each,
+    locationName: locationNames.get(each.locationId) ?? "unknown location",
+  }));
   const wanted = machine.trim().toLowerCase();
+  const wantedWords = wordsOf(wanted).filter((word) => !FILLER_WORDS.has(word));
 
-  const exact = machines.filter(
-    (candidate) =>
-      candidate.id.toLowerCase() === wanted ||
-      candidate.name.toLowerCase() === wanted ||
-      candidate.tagCode?.toLowerCase() === wanted,
-  );
-  const onlyExact = exact[0];
-  if (onlyExact !== undefined && exact.length === 1) {
-    return onlyExact;
-  }
-
-  const partial =
-    exact.length > 1
-      ? exact
-      : machines.filter((candidate) =>
-          candidate.name.toLowerCase().includes(wanted),
-        );
-  const onlyPartial = partial[0];
-  if (onlyPartial !== undefined && partial.length === 1) {
-    return onlyPartial;
-  }
-
-  if (partial.length === 0) {
-    throw new AgentToolError(
-      `No machine in ${scope.orgName} matches "${machine}".`,
-      { machines: machines.map(summarizeForChoice) },
+  const isExact = ({ machine: each }: MachineCandidate) =>
+    each.id.toLowerCase() === wanted ||
+    each.name.toLowerCase() === wanted ||
+    each.tagCode?.toLowerCase() === wanted;
+  const isPartOfName = ({ machine: each }: MachineCandidate) =>
+    each.name.toLowerCase().includes(wanted);
+  const hasEveryWord = ({ machine: each, locationName }: MachineCandidate) => {
+    const words = wordsOf(`${each.name} ${locationName}`.toLowerCase());
+    return (
+      wantedWords.length > 0 &&
+      wantedWords.every((wantedWord) =>
+        words.some((word) => word.includes(wantedWord)),
+      )
     );
+  };
+
+  const matches =
+    [isExact, isPartOfName, hasEveryWord]
+      .map((isMatch) => candidates.filter(isMatch))
+      .find((found) => found.length > 0) ?? [];
+  const onlyMatch = matches[0];
+  if (onlyMatch !== undefined && matches.length === 1) {
+    return onlyMatch.machine;
   }
+
+  const shown = matches.length === 0 ? candidates : matches;
+  const question =
+    matches.length === 0
+      ? `No machine in ${scope.orgName} matches "${machine}". The machines are:`
+      : `"${machine}" matches ${matches.length} machines:`;
   throw new AgentToolError(
-    `"${machine}" matches ${partial.length} machines. Name one exactly.`,
-    { machines: partial.map(summarizeForChoice) },
+    [question, ...shown.map(describeForChoice), "Pass the id, or name the location too."].join("\n"),
+    { machines: shown.map(summarizeForChoice) },
   );
 };
 
-const summarizeForChoice = (
-  machine: Machine,
-): { id: string; name: string; tagCode: string | null } => ({
+interface MachineCandidate {
+  machine: Machine;
+  locationName: string;
+}
+
+/** Words a model adds around a name and location that no machine carries. */
+const FILLER_WORDS = new Set(["at", "in", "on", "the"]);
+
+const wordsOf = (text: string): string[] =>
+  text.split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 0);
+
+const describeForChoice = ({ machine, locationName }: MachineCandidate): string => {
+  const tag = machine.tagCode === null ? "" : `, tag ${machine.tagCode}`;
+  return `- ${machine.name} at ${locationName}${tag} (id ${machine.id})`;
+};
+
+const summarizeForChoice = ({
+  machine,
+  locationName,
+}: MachineCandidate): {
+  id: string;
+  name: string;
+  locationName: string;
+  tagCode: string | null;
+} => ({
   id: machine.id,
   name: machine.name,
+  locationName,
   tagCode: machine.tagCode,
 });
 

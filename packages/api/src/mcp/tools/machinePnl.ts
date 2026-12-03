@@ -2,7 +2,12 @@ import type { VisitAnomaly } from "@zenvend/domain";
 import { z } from "zod";
 import { BUSINESS_PARAM, defineTool } from "./AgentTool.ts";
 import { formatMoney, formatMoneyOrUnknown, pluralize } from "./format.ts";
-import { buildProductNames, nameOr, resolveMachine } from "./lookups.ts";
+import {
+  buildProductNames,
+  MACHINE_DESCRIPTION,
+  nameOr,
+  resolveMachine,
+} from "./lookups.ts";
 
 interface ProductTotals {
   productId: string;
@@ -57,7 +62,7 @@ export const machinePnl = defineTool({
     ...BUSINESS_PARAM,
     machine: z
       .string()
-      .describe("The machine's name, tag code, or id — a partial name is fine."),
+      .describe(MACHINE_DESCRIPTION),
     from: z
       .string()
       .optional()

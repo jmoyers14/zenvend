@@ -324,6 +324,149 @@ describe("machine resolution", () => {
   });
 });
 
+/**
+ * Production on 2026-12-02: five machines share two names across locations,
+ * and only the Kisco and FBM machines had names of their own.
+ */
+const repeatedNames = () =>
+  buildTestAgentServices({
+    locations: [
+      testLocation({ id: "loc_pro", name: "Prographics" }),
+      testLocation({ id: "loc_elm", name: "Elm Street Laundromat" }),
+      testLocation({ id: "loc_gym", name: "Riverside Gym" }),
+      testLocation({ id: "loc_kisco", name: "Kisco Senior Living" }),
+      testLocation({ id: "loc_fbm", name: "FBM Distribution" }),
+    ],
+    machines: [
+      testMachine({ id: "snack_pro", name: "Snack Machine", locationId: "loc_pro" }),
+      testMachine({ id: "snack_elm", name: "Snack Machine", locationId: "loc_elm" }),
+      testMachine({ id: "snack_gym", name: "Snack Machine", locationId: "loc_gym" }),
+      testMachine({ id: "drink_pro", name: "Drink Machine", locationId: "loc_pro", kind: "drink" }),
+      testMachine({ id: "drink_gym", name: "Drink Machine", locationId: "loc_gym", kind: "drink" }),
+      testMachine({ id: "kisco_combo", name: "Kisco - Combo - Break Room", locationId: "loc_kisco" }),
+      testMachine({ id: "fbm_snack", name: "FBM Snack", locationId: "loc_fbm" }),
+    ],
+    products: [testProduct()],
+    pnl: pnlOf(),
+  });
+
+const refusalOf = async (call: Promise<unknown>): Promise<AgentToolError> => {
+  try {
+    await call;
+  } catch (error) {
+    if (error instanceof AgentToolError) {
+      return error;
+    }
+    throw error;
+  }
+  throw new Error("expected the lookup to refuse");
+};
+
+describe("machine resolution when names repeat", () => {
+  it("lists each candidate's name, location and id in the text the model reads", async () => {
+    const services = repeatedNames();
+
+    const refusal = await refusalOf(
+      machinePnl.execute({ machine: "Snack Machine" }, scopeFor(services)),
+    );
+
+    expect(refusal.message).toBe(
+      [
+        `"Snack Machine" matches 3 machines:`,
+        "- Snack Machine at Prographics (id snack_pro)",
+        "- Snack Machine at Elm Street Laundromat (id snack_elm)",
+        "- Snack Machine at Riverside Gym (id snack_gym)",
+        "Pass the id, or name the location too.",
+      ].join("\n"),
+    );
+    expect(refusal.data.machines).toContainEqual({
+      id: "snack_pro",
+      name: "Snack Machine",
+      locationName: "Prographics",
+      tagCode: null,
+    });
+  });
+
+  it("resolves an id", async () => {
+    const services = repeatedNames();
+
+    const output = await machinePnl.execute({ machine: "snack_elm" }, scopeFor(services));
+
+    expect(output.data.machine).toEqual({ id: "snack_elm", name: "Snack Machine" });
+  });
+
+  it("resolves a name with its location", async () => {
+    const services = repeatedNames();
+
+    const shorthand = await machinePnl.execute(
+      { machine: "Prographics snack" },
+      scopeFor(services),
+    );
+    const spelledOut = await machinePnl.execute(
+      { machine: "Snack Machine at Prographics" },
+      scopeFor(services),
+    );
+
+    expect(shorthand.data.machine).toEqual({ id: "snack_pro", name: "Snack Machine" });
+    expect(spelledOut.data.machine).toEqual({ id: "snack_pro", name: "Snack Machine" });
+  });
+
+  it("asks which one when a location alone has two machines", async () => {
+    const services = repeatedNames();
+
+    const refusal = await refusalOf(
+      machinePnl.execute({ machine: "Prographics" }, scopeFor(services)),
+    );
+
+    expect(refusal.message).toBe(
+      [
+        `"Prographics" matches 2 machines:`,
+        "- Snack Machine at Prographics (id snack_pro)",
+        "- Drink Machine at Prographics (id drink_pro)",
+        "Pass the id, or name the location too.",
+      ].join("\n"),
+    );
+  });
+
+  it("lists every machine when nothing matches", async () => {
+    const services = repeatedNames();
+
+    const refusal = await refusalOf(
+      machinePnl.execute({ machine: "Library snack" }, scopeFor(services)),
+    );
+
+    expect(refusal.message).toStartWith(
+      `No machine in Moyers Vending matches "Library snack". The machines are:\n- Snack Machine at Prographics (id snack_pro)`,
+    );
+    expect(refusal.message).toContain("- FBM Snack at FBM Distribution (id fbm_snack)");
+    expect(refusal.message).toEndWith("Pass the id, or name the location too.");
+  });
+
+  it("still resolves a name of its own by part of it", async () => {
+    const services = repeatedNames();
+
+    const output = await machinePnl.execute({ machine: "Kisco" }, scopeFor(services));
+
+    expect(output.data.machine).toEqual({ id: "kisco_combo", name: "Kisco - Combo - Break Room" });
+  });
+
+  it("shows a tag code when the machine has one", async () => {
+    const services = buildTestAgentServices({
+      locations: [testLocation({ id: "loc_pro", name: "Prographics" })],
+      machines: [
+        testMachine({ id: "snack_1", name: "Snack Machine", locationId: "loc_pro", tagCode: "VND-7" }),
+        testMachine({ id: "snack_2", name: "Snack Machine", locationId: "loc_pro" }),
+      ],
+    });
+
+    const refusal = await refusalOf(
+      machinePnl.execute({ machine: "Snack Machine" }, scopeFor(services)),
+    );
+
+    expect(refusal.message).toContain("- Snack Machine at Prographics, tag VND-7 (id snack_1)");
+  });
+});
+
 describe("find_product", () => {
   it("matches on name, category, and any of a product's barcodes", async () => {
     const services = buildTestAgentServices({
