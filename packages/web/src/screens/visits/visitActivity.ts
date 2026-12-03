@@ -49,6 +49,10 @@ export interface ProductActivity {
   notes: string[];
 }
 
+/** Why a product left its slot; no reason means it sold out. */
+export const pulledReasonLabelFor = (reason: RemovalReason | null): string =>
+  reason === null ? "sold out" : REMOVAL_LABELS[reason];
+
 const partialPullNote = ({ count, reason }: { count: number; reason: RemovalReason }) =>
   `Pulled ${count} · ${REMOVAL_LABELS[reason]}`;
 
@@ -107,7 +111,7 @@ const rowActivity = (row: VisitRow, restock: Restock): ProductActivity => {
     ...leaving,
     outcome: "taken-out",
     pulled: found,
-    notes: [`Taken out · ${REMOVAL_LABELS[action.reason]}`],
+    notes: [`Taken out · ${pulledReasonLabelFor(action.reason)}`],
   };
 };
 

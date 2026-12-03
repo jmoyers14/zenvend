@@ -46,6 +46,7 @@ Starting machine for every example: last visit left **A1 with 10 Cheetos** and
 | Throw out expired | `A1 Cheetos  Count 4 · Pull 2 expired · Load 8` | 6 sold; 2 written off at cost |
 | Put a product into an empty slot | `B1 Pretzels  Load 10 · Price 1.50` | no sales yet; next visit gives the first number |
 | Remove, leave slot empty | `A1 Cheetos  Count 4 · Pull 4 destocked` | 6 sold; 4 back to the van, no loss |
+| Take out a sold-out product | `A1 Cheetos  Count 0` + a `remove` change | 10 sold; nothing pulled, so no reason |
 | Replace | `A1 Cheetos  Count 4 · Pull 4 destocked` + `A1 Pretzels  Load 10 · Price 1.50` | Cheetos' final period: 6 sold; Pretzels start at 10 |
 | Move to an empty slot | `A1 Cheetos  Count 4 · Pull 4 transferred` + `B1 Cheetos  Load 10` (4 moved + 6 new) | 6 sold; B1 starts at 10 |
 | Swap | `A1 Cheetos  Count 4 · Pull 4 transferred`, `A2 Fritos  Count 7 · Pull 7 transferred`, `A2 Cheetos  Load 10`, `A1 Fritos  Load 10` | 6 Cheetos and 3 Fritos sold; both restart at 10 |

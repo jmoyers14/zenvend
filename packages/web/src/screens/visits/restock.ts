@@ -22,7 +22,8 @@ export type ProductAction =
        *  found exactly even in a mixed slot. */
       withProductId?: string;
     }
-  | { kind: "pulled"; reason: PullReason };
+  /** A null reason is a sold-out product taken out: nothing was pulled. */
+  | { kind: "pulled"; reason: PullReason | null };
 
 /** A product that lands in a slot this visit, waiting for its Added. */
 export interface Arrival {
@@ -364,6 +365,10 @@ export const suggestedSourcesFor = (
  *  the pull is the answer and the rest of the shelf stays. */
 export const answeredActionFor = (restock: Restock, row: VisitRow): ProductAction | undefined => {
   const action = recordedActionFor(restock, row);
+  // Recounted above 0 after Take out: those units need a reason to leave.
+  if (action?.kind === "pulled" && action.reason === null && leftAfterPull(row) !== 0) {
+    return undefined;
+  }
   if (action !== undefined) {
     return action;
   }

@@ -105,6 +105,18 @@ const problemsOf = (args: {
 const A1_CHEETOS = slotProductKey({ slotCode: "A1", productId: "cheetos" });
 const A2_FRITOS = slotProductKey({ slotCode: "A2", productId: "fritos" });
 
+const takenOutOfA1 = (
+  cheetosLeft: string,
+  reason: Extract<ProductAction, { kind: "pulled" }>["reason"],
+) => {
+  const rows = countRows({ [A1_CHEETOS]: cheetosLeft });
+  const restock = withAction(buildRestock({ shelves: SHELVES, rows }), rowFor(rows, "A1", "cheetos"), {
+    kind: "pulled",
+    reason,
+  });
+  return { rows, restock };
+};
+
 describe("buildVisitSubmission: each change in verbs", () => {
   it("top up", () => {
     const rows = countRows({ [A1_CHEETOS]: "4" });
@@ -187,13 +199,7 @@ describe("buildVisitSubmission: each change in verbs", () => {
   });
 
   it("remove, leave slot empty", () => {
-    const rows = countRows({ [A1_CHEETOS]: "4" });
-    const restock = withAction(buildRestock({ shelves: SHELVES, rows }), rowFor(rows, "A1", "cheetos"), {
-      kind: "pulled",
-      reason: "destocked",
-    });
-
-    const submission = submissionOf({ rows, restock });
+    const submission = submissionOf(takenOutOfA1("4", "destocked"));
 
     expect(submission.lines).toEqual([
       line({
@@ -316,6 +322,27 @@ describe("buildVisitSubmission: each change in verbs", () => {
     expect(submission.layoutChanges).toEqual([
       { kind: "move", productId: "cheetos", fromSlotCode: "A1", toSlotCode: "A2" },
       { kind: "move", productId: "fritos", fromSlotCode: "A2", toSlotCode: "A1" },
+    ]);
+  });
+
+  it("take out, sold out: the Count 0 line removes nothing and needs no reason", () => {
+    const submission = submissionOf(takenOutOfA1("0", null));
+
+    expect(submission.lines).toEqual([
+      line({ slotCode: "A1", productId: "cheetos", remaining: 0, removed: 0, removedReason: null }),
+    ]);
+    expect(submission.layoutChanges).toEqual([
+      { kind: "remove", slotCode: "A1", productId: "cheetos" },
+    ]);
+    expect(submission.slotsAfter).toEqual([PLANOGRAM_SLOTS[1]]);
+  });
+
+  it("take out, sold out, then recounted above 0: unanswered again", () => {
+    const takenOut = takenOutOfA1("0", null);
+    const rows = takenOut.rows.map((row) => (row.productId === "cheetos" ? { ...row, left: "4" } : row));
+
+    expect(problemsOf({ rows, restock: takenOut.restock })).toEqual([
+      { kind: "unanswered", slotCode: "A1", productId: "cheetos" },
     ]);
   });
 
@@ -530,7 +557,27 @@ describe("buildVisitSubmission: other rules", () => {
     const restock = restockWithArrivalChange(readded, { slotCode: "A1", productId: "cheetos" }, { added: "10" });
 
     expect(problemsOf({ rows, restock })).toEqual([
-      { kind: "left-and-came-back", slotCode: "A1", productId: "cheetos", pullReason: "expired" },
+      {
+        kind: "left-and-came-back",
+        slotCode: "A1",
+        productId: "cheetos",
+        departure: { kind: "pulled", reason: "expired" },
+      },
+    ]);
+  });
+
+  it("taken out sold out, then the same product added back to the slot, left and came back", () => {
+    const takenOut = takenOutOfA1("0", null);
+    const readded = restockWithNewStock(takenOut.restock, { slotCode: "A1", productId: "cheetos", tracksExpiration: false });
+    const restock = restockWithArrivalChange(readded, { slotCode: "A1", productId: "cheetos" }, { added: "10" });
+
+    expect(problemsOf({ rows: takenOut.rows, restock })).toEqual([
+      {
+        kind: "left-and-came-back",
+        slotCode: "A1",
+        productId: "cheetos",
+        departure: { kind: "pulled", reason: null },
+      },
     ]);
   });
 
@@ -557,7 +604,12 @@ describe("buildVisitSubmission: other rules", () => {
     const restock = restockWithArrivalChange(filledB1, { slotCode: "A1", productId: "cheetos" }, { added: "3" });
 
     expect(problemsOf({ rows, restock, planogramSlots })).toEqual([
-      { kind: "left-and-came-back", slotCode: "A1", productId: "cheetos", pullReason: null },
+      {
+        kind: "left-and-came-back",
+        slotCode: "A1",
+        productId: "cheetos",
+        departure: { kind: "moved", toSlotCode: "B1", isSwap: false },
+      },
     ]);
   });
 
@@ -599,7 +651,12 @@ describe("problemMessage", () => {
 
   it("tells a product pulled and added back to be Added with a Count pull", () => {
     const message = problemMessage(
-      { kind: "left-and-came-back", slotCode: "B1", productId: "cheetos", pullReason: "expired" },
+      {
+        kind: "left-and-came-back",
+        slotCode: "B1",
+        productId: "cheetos",
+        departure: { kind: "pulled", reason: "expired" },
+      },
       nameOf,
     );
 
@@ -610,12 +667,31 @@ describe("problemMessage", () => {
 
   it("names the slot and the product when a product moved out and back in", () => {
     const message = problemMessage(
-      { kind: "left-and-came-back", slotCode: "B1", productId: "cheetos", pullReason: null },
+      {
+        kind: "left-and-came-back",
+        slotCode: "B1",
+        productId: "cheetos",
+        departure: { kind: "moved", toSlotCode: "A1", isSwap: false },
+      },
       nameOf,
     );
 
     expect(message).toContain("B1");
     expect(message).toContain("Cheetos");
+  });
+
+  it("tells a sold-out product taken out and added back to use Add stock instead", () => {
+    const message = problemMessage(
+      {
+        kind: "left-and-came-back",
+        slotCode: "B1",
+        productId: "cheetos",
+        departure: { kind: "pulled", reason: null },
+      },
+      nameOf,
+    );
+
+    expect(message).toBe("B1: Cheetos was taken out and added back. Use Add stock on it instead of Take out.");
   });
 
   it("asks for a count or the old price back on an uncounted price change", () => {
