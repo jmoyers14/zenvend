@@ -19,6 +19,9 @@ export interface InstantRange {
 }
 
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
+// The zone is required: without one, the server reads the time in UTC.
+const ISO_INSTANT =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
 const zoneClock = new Intl.DateTimeFormat("en-US", {
   timeZone: BUSINESS_TIME_ZONE,
@@ -59,6 +62,14 @@ const startOfLocalDayMs = (date: string): number => {
 
 const isCalendarDate = (value: string): boolean => CALENDAR_DATE.test(value);
 
+const assertIsoInstant = (value: string): void => {
+  if (!ISO_INSTANT.test(value) || Number.isNaN(Date.parse(value))) {
+    throw new AgentToolError(
+      `"${value}" is not a date. Use YYYY-MM-DD, or a full ISO instant with a time zone such as 2026-11-01T07:00:00Z.`,
+    );
+  }
+};
+
 /** 2026-02-30 either fails to parse or rolls over to March; a real date survives the trip. */
 const assertRealDate = (date: string): void => {
   const midnightUtc = Date.parse(`${date}T00:00:00Z`);
@@ -72,6 +83,7 @@ const instantFrom = (from: string | undefined): string | null => {
     return null;
   }
   if (!isCalendarDate(from)) {
+    assertIsoInstant(from);
     return from;
   }
   assertRealDate(from);
@@ -83,6 +95,7 @@ const instantTo = (to: string | undefined): string | null => {
     return null;
   }
   if (!isCalendarDate(to)) {
+    assertIsoInstant(to);
     return to;
   }
   assertRealDate(to);

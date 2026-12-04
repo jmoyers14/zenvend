@@ -34,7 +34,7 @@ export interface AgentWorld {
 }
 
 /** The repositories' inclusive `$gte`/`$lte` on an instant, minus Mongo. */
-const isInRange = (at: string, range: VisitRange): boolean => {
+export const isInRange = (at: string, range: VisitRange): boolean => {
   const instant = Date.parse(at);
   const isAfterStart = !range.from || instant >= Date.parse(range.from);
   const isBeforeEnd = !range.to || instant <= Date.parse(range.to);

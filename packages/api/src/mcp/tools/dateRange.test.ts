@@ -6,7 +6,7 @@ import { instantRangeFor } from "./dateRange.ts";
 import { machinePnl } from "./machinePnl.ts";
 import { recentPurchases } from "./recentPurchases.ts";
 import { recentVisits } from "./recentVisits.ts";
-import { buildTestAgentServices, testMachine } from "./testAgentServices.ts";
+import { buildTestAgentServices, isInRange, testMachine } from "./testAgentServices.ts";
 
 describe("instantRangeFor", () => {
   it("reads a from date as the start of that local day in daylight time", () => {
@@ -61,9 +61,32 @@ describe("instantRangeFor", () => {
     expect(instantRangeFor({})).toEqual({ from: null, to: null });
   });
 
+  it("passes an ISO instant with a UTC offset through unchanged", () => {
+    const range = instantRangeFor({ from: "2026-11-01T00:00:00-07:00" });
+
+    expect(range.from).toBe("2026-11-01T00:00:00-07:00");
+  });
+
   it("rejects a date that does not exist", () => {
     expect(() => instantRangeFor({ from: "2026-02-30" })).toThrow(AgentToolError);
   });
+
+  for (const malformed of [
+    "2026-11",
+    "garbage",
+    "11/01/2026",
+    " 2026-11-01",
+    "",
+    // No zone, so the server would read it in its own zone, which is UTC.
+    "2026-11-01T00:00:00",
+  ]) {
+    it(`rejects "${malformed}", naming the forms it takes`, () => {
+      const attempt = () => instantRangeFor({ to: malformed });
+
+      expect(attempt).toThrow(AgentToolError);
+      expect(attempt).toThrow(/YYYY-MM-DD/);
+    });
+  }
 
   it("rejects a window that ends before it starts, naming both ends", () => {
     const attempt = () => instantRangeFor({ from: "2026-11-30", to: "2026-11-01" });
@@ -114,10 +137,6 @@ const scopeOver = (services: AgentServices): AgentScope => ({
   orgName: "Moyers Vending",
   services,
 });
-
-const isWithin = (at: string, range: VisitRange): boolean =>
-  Date.parse(at) >= Date.parse(range.from ?? "") &&
-  Date.parse(at) <= Date.parse(range.to ?? "");
 
 describe("a November window of local calendar days", () => {
   it("keeps the Nov 30 evening visit in recent_visits and leaves Oct 31 out", async () => {
@@ -179,8 +198,8 @@ describe("a November window of local calendar days", () => {
       from: "2026-11-01T07:00:00.000Z",
       to: "2026-12-01T07:59:59.999Z",
     });
-    expect(isWithin(NOVEMBER_30_EVENING, range ?? {})).toBe(true);
-    expect(isWithin(OCTOBER_31_EVENING, range ?? {})).toBe(false);
+    expect(isInRange(NOVEMBER_30_EVENING, range ?? {})).toBe(true);
+    expect(isInRange(OCTOBER_31_EVENING, range ?? {})).toBe(false);
   });
 
   it("tells the model when its window ends before it starts", async () => {
