@@ -9,6 +9,7 @@ import type {
 import type {
   ExpiringReport,
   Visit,
+  VisitRange,
 } from "../../services/VisitService/VisitService.ts";
 import type { MachinePnl } from "../../services/PnlService/PnlService.ts";
 import type { AgentServices } from "./AgentTool.ts";
@@ -28,7 +29,17 @@ export interface AgentWorld {
   pnl: MachinePnl | null;
   expiring: ExpiringReport | null;
   barcode: BarcodeResolution | null;
+  /** Every range `pnlService.byMachine` was asked for, pushed as it is called. */
+  pnlRanges: VisitRange[];
 }
+
+/** The repositories' inclusive `$gte`/`$lte` on an instant, minus Mongo. */
+const isInRange = (at: string, range: VisitRange): boolean => {
+  const instant = Date.parse(at);
+  const isAfterStart = !range.from || instant >= Date.parse(range.from);
+  const isBeforeEnd = !range.to || instant <= Date.parse(range.to);
+  return isAfterStart && isBeforeEnd;
+};
 
 /**
  * Service-level stubs, not repository fakes: a read tool's job is choosing what
@@ -69,8 +80,10 @@ export const buildTestAgentServices = (
       attachBarcode: unused("productService.attachBarcode"),
     },
     purchaseService: {
-      list: async (): Promise<PurchaseListPage> => ({
-        items: world.purchases ?? [],
+      list: async (_orgId, options): Promise<PurchaseListPage> => ({
+        items: (world.purchases ?? []).filter((purchase) =>
+          isInRange(purchase.purchasedAt, options),
+        ),
         nextCursor: null,
       }),
       get: async (_orgId, id) =>
@@ -82,10 +95,13 @@ export const buildTestAgentServices = (
     },
     visitService: {
       list: async (_orgId, filter) => {
-        const matching =
+        const onMachine =
           filter.machineId === undefined || filter.machineId === null
             ? visits
             : visits.filter((visit) => visit.machineId === filter.machineId);
+        const matching = onMachine.filter((visit) =>
+          isInRange(visit.countedAt, filter),
+        );
         return matching.slice(0, filter.limit ?? matching.length);
       },
       listLatestByOrg: async () => world.latestVisits ?? [],
@@ -100,7 +116,8 @@ export const buildTestAgentServices = (
       },
     },
     pnlService: {
-      byMachine: async (): Promise<MachinePnl> => {
+      byMachine: async (_orgId, _machineId, range = {}): Promise<MachinePnl> => {
+        world.pnlRanges?.push(range);
         if (world.pnl === null || world.pnl === undefined) {
           throw new Error("this test did not stub a P&L");
         }

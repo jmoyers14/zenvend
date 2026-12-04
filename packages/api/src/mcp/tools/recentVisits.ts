@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BUSINESS_PARAM, defineTool } from "./AgentTool.ts";
+import { FROM_DESCRIPTION, instantRangeFor, TO_DESCRIPTION } from "./dateRange.ts";
 import { formatDay, pluralize } from "./format.ts";
 import {
   buildProductNames,
@@ -27,11 +28,8 @@ export const recentVisits = defineTool({
       .string()
       .optional()
       .describe(`Limit to one machine. ${MACHINE_DESCRIPTION}`),
-    from: z
-      .string()
-      .optional()
-      .describe("Earliest visit date to include, as YYYY-MM-DD."),
-    to: z.string().optional().describe("Latest visit date to include, as YYYY-MM-DD."),
+    from: z.string().optional().describe(FROM_DESCRIPTION),
+    to: z.string().optional().describe(TO_DESCRIPTION),
     limit: z
       .number()
       .int()
@@ -41,6 +39,7 @@ export const recentVisits = defineTool({
       .describe(`How many visits to return. Defaults to ${DEFAULT_LIMIT}.`),
   },
   execute: async (input, scope) => {
+    const range = instantRangeFor(input);
     const machine =
       input.machine === undefined
         ? null
@@ -49,8 +48,8 @@ export const recentVisits = defineTool({
     const [visits, productNames, machines] = await Promise.all([
       scope.services.visitService.list(scope.orgId, {
         machineId: machine?.id ?? null,
-        from: input.from ?? null,
-        to: input.to ?? null,
+        from: range.from,
+        to: range.to,
         limit: input.limit ?? DEFAULT_LIMIT,
       }),
       buildProductNames(scope),
