@@ -1,11 +1,6 @@
 import { calendarDateAfter } from "@zenvend/domain";
 import { AgentToolError } from "./AgentTool.ts";
-
-/**
- * The one business is in San Diego, and nothing stores a zone yet. When a
- * business in another zone exists, this becomes a field on the org.
- */
-export const BUSINESS_TIME_ZONE = "America/Los_Angeles";
+import { zoneOffsetMsAt } from "./businessTime.ts";
 
 /** The `from`/`to` description every dated tool shares. */
 export const FROM_DESCRIPTION =
@@ -22,33 +17,6 @@ const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 // The zone is required: without one, the server reads the time in UTC.
 const ISO_INSTANT =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
-
-const zoneClock = new Intl.DateTimeFormat("en-US", {
-  timeZone: BUSINESS_TIME_ZONE,
-  hourCycle: "h23",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-});
-
-/** How far the zone's wall clock is ahead of UTC at an instant (negative here). */
-const zoneOffsetMsAt = (instantMs: number): number => {
-  const parts = Object.fromEntries(
-    zoneClock.formatToParts(instantMs).map((part) => [part.type, part.value]),
-  );
-  const wallClockAsUtc = Date.UTC(
-    Number(parts.year),
-    Number(parts.month) - 1,
-    Number(parts.day),
-    Number(parts.hour),
-    Number(parts.minute),
-    Number(parts.second),
-  );
-  return wallClockAsUtc - Math.floor(instantMs / 1000) * 1000;
-};
 
 /**
  * Midnight is never inside a DST jump in this zone (they happen at 2am), so

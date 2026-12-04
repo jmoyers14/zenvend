@@ -103,8 +103,36 @@ describe("diffVisits", () => {
 
     expect(intervals[0].sold).toEqual({ status: "known", units: -2 });
     expect(anomalies).toEqual([
-      { kind: "negative-sold", slotCode: "A1", productId: "coke", units: -2 },
+      {
+        kind: "negative-sold",
+        slotCode: "A1",
+        productId: "coke",
+        units: -2,
+        from: "2026-10-05T17:00:00Z",
+        to: "2026-10-12T17:00:00Z",
+        opening: { found: 0, removed: 0, added: 10, leftAt: 10 },
+        closingFound: 12,
+      },
     ]);
+  });
+
+  // So a reader can check a negative against the app without re-reading visits.
+  it("carries the counts behind a negative, with the level left after removals", () => {
+    const v1 = visit("v1", "2026-10-05T17:00:00Z", [
+      line("A1", "coke", 4, 6, { removed: 2, removedReason: "expired" }),
+    ]);
+    const v2 = visit("v2", "2026-10-12T17:00:00Z", [line("A1", "coke", 9, 0)]);
+
+    const { anomalies } = diffVisits({ previous: v1, current: v2 });
+
+    expect(anomalies).toContainEqual(
+      expect.objectContaining({
+        kind: "negative-sold",
+        units: -1,
+        opening: { found: 4, removed: 2, added: 6, leftAt: 8 },
+        closingFound: 9,
+      }),
+    );
   });
 
   it("treats every key of a first visit as having no baseline", () => {

@@ -15,8 +15,7 @@ export const formatMoney = (cents: number): string => {
 export const formatMoneyOrUnknown = (cents: number | null): string =>
   cents === null ? "unknown" : formatMoney(cents);
 
-/** The calendar day of an ISO instant, in UTC. */
-export const formatDay = (iso: string): string => iso.slice(0, 10);
+export { formatDay } from "./businessTime.ts";
 
 export const pluralize = (count: number, singular: string): string =>
   `${count} ${singular}${count === 1 ? "" : "s"}`;

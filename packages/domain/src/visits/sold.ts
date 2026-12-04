@@ -123,7 +123,8 @@ export const diffVisits = ({
       continue;
     }
 
-    const units = levelAfter(prior) - line.remaining;
+    const leftAt = levelAfter(prior);
+    const units = leftAt - line.remaining;
     intervals.push({
       slotCode: line.slotCode,
       productId: line.productId,
@@ -139,6 +140,15 @@ export const diffVisits = ({
         slotCode: line.slotCode,
         productId: line.productId,
         units,
+        from: previous.countedAt,
+        to: current.countedAt,
+        opening: {
+          found: prior.remaining,
+          removed: prior.removed,
+          added: prior.added,
+          leftAt,
+        },
+        closingFound: line.remaining,
       });
     }
   }

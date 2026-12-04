@@ -4,13 +4,14 @@ import type { AgentIdentity } from "../../services/AuthService/AuthService.ts";
 import type { Visit } from "../../services/VisitService/VisitService.ts";
 import type { MachinePnl } from "../../services/PnlService/PnlService.ts";
 import { AgentToolError, type AgentServices } from "./AgentTool.ts";
-import { formatMoney, formatMoneyOrUnknown } from "./format.ts";
+import { formatDay, formatMoney, formatMoneyOrUnknown } from "./format.ts";
 import { buildAgentScope } from "./index.ts";
 import { expiringStock } from "./expiringStock.ts";
 import { findProduct } from "./findProduct.ts";
 import { listMachines } from "./listMachines.ts";
 import { lookupBarcode } from "./lookupBarcode.ts";
 import { machinePnl } from "./machinePnl.ts";
+import { recentVisits } from "./recentVisits.ts";
 import {
   buildTestAgentServices,
   testLocation,
@@ -97,6 +98,18 @@ describe("formatMoney", () => {
   it("never renders an unknown as a zero", () => {
     expect(formatMoneyOrUnknown(null)).toBe("unknown");
     expect(formatMoneyOrUnknown(0)).toBe("$0.00");
+  });
+});
+
+describe("formatDay", () => {
+  // 4:20pm on Nov 30 in San Diego is already Dec 1 in UTC.
+  it("gives the business's calendar day, not UTC's", () => {
+    expect(formatDay("2026-12-01T00:20:00.000Z")).toBe("2026-11-30");
+  });
+
+  // The web and iOS apps store a purchase at local midday.
+  it("keeps a purchase stored at local midday on its own day", () => {
+    expect(formatDay("2026-11-30T20:00:00.000Z")).toBe("2026-11-30");
   });
 });
 
@@ -230,7 +243,20 @@ describe("machine_pnl", () => {
     const services = buildTestAgentServices({
       machines: [testMachine()],
       products: [testProduct()],
-      pnl: pnlOf({ totals: totals({ unknownSoldRows: 2 }) }),
+      pnl: pnlOf({
+        rows: {
+          intervals: [
+            { interval: interval(), revenueCents: 1500, cogsCents: 600 },
+            {
+              interval: interval({ slotCode: "A2", sold: { status: "unknown", reason: "slot-not-counted" } }),
+              revenueCents: 0,
+              cogsCents: null,
+            },
+          ],
+          removals: [],
+        },
+        totals: totals({ unknownSoldRows: 1 }),
+      }),
     });
 
     const output = await machinePnl.execute(
@@ -309,7 +335,7 @@ describe("machine resolution", () => {
 
     const output = await machinePnl.execute({ machine: "Lobby" }, scopeFor(services));
 
-    expect(output.text).toContain("Lobby at Front Office, all time");
+    expect(output.text).toContain("Lobby at Front Office, all history");
   });
 
   it("resolves by tag code", async () => {
@@ -412,8 +438,8 @@ describe("machine resolution when names repeat", () => {
       scopeFor(services),
     );
 
-    expect(shorthand.text).toStartWith("Snack Machine at Prographics, all time:");
-    expect(spelledOut.text).toStartWith("Snack Machine at Prographics, all time:");
+    expect(shorthand.text).toStartWith("Snack Machine at Prographics, all history:");
+    expect(spelledOut.text).toStartWith("Snack Machine at Prographics, all history:");
   });
 
   it("takes the start of a word", async () => {
@@ -421,7 +447,7 @@ describe("machine resolution when names repeat", () => {
 
     const output = await machinePnl.execute({ machine: "Pro snack" }, scopeFor(services));
 
-    expect(output.text).toStartWith("Snack Machine at Prographics, all time:");
+    expect(output.text).toStartWith("Snack Machine at Prographics, all history:");
   });
 
   it("does not match a fragment from the middle of a word", async () => {
@@ -470,7 +496,7 @@ describe("machine resolution when names repeat", () => {
 
     const output = await machinePnl.execute({ machine: "Kisco" }, scopeFor(services));
 
-    expect(output.text).toStartWith("Kisco - Combo - Break Room at Kisco Senior Living, all time:");
+    expect(output.text).toStartWith("Kisco - Combo - Break Room at Kisco Senior Living, all history:");
   });
 
   it("shows a tag code when the machine has one", async () => {
@@ -608,5 +634,46 @@ describe("expiring_stock", () => {
 
     expect(output.text).toContain("nothing in Moyers Vending is expired");
     expect(output.text).toContain("every expiration-tracked slot has a date on file");
+  });
+});
+
+describe("recent_visits", () => {
+  it("names each visit's location, since machine names repeat", async () => {
+    const services = buildTestAgentServices({
+      locations: [
+        testLocation({ id: "loc_pro", name: "Prographics" }),
+        testLocation({ id: "loc_gh", name: "Green Horizons" }),
+      ],
+      machines: [
+        testMachine({ id: "snack_pro", name: "Snack Machine", locationId: "loc_pro" }),
+        testMachine({ id: "snack_gh", name: "Snack Machine", locationId: "loc_gh" }),
+      ],
+      visits: [
+        visit({ id: "v2", machineId: "snack_gh", locationId: "loc_gh", countedAt: "2026-11-26T15:00:00.000Z" }),
+        visit({ id: "v1", machineId: "snack_pro", locationId: "loc_pro", countedAt: "2026-11-25T15:00:00.000Z" }),
+      ],
+    });
+
+    const output = await recentVisits.execute({}, scopeFor(services));
+
+    expect(output.text).toContain("- 2026-11-26 — Snack Machine at Green Horizons, 0 slots counted");
+    expect(output.text).toContain("- 2026-11-25 — Snack Machine at Prographics, 0 slots counted");
+    expect(output.data.visits).toContainEqual(
+      expect.objectContaining({ id: "v2", locationId: "loc_gh", locationName: "Green Horizons" }),
+    );
+  });
+
+  it("dates an evening visit by the business's day", async () => {
+    const services = buildTestAgentServices({
+      locations: [testLocation({ id: "loc_pro", name: "Prographics" })],
+      machines: [testMachine({ id: "snack_pro", name: "Snack Machine", locationId: "loc_pro" })],
+      visits: [
+        visit({ id: "v1", machineId: "snack_pro", locationId: "loc_pro", countedAt: "2026-12-01T00:20:00.000Z" }),
+      ],
+    });
+
+    const output = await recentVisits.execute({}, scopeFor(services));
+
+    expect(output.text).toContain("- 2026-11-30 — Snack Machine at Prographics");
   });
 });
