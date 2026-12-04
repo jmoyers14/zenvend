@@ -6,7 +6,6 @@ import type {
   PnlSheetMachine,
   PnlSheetPulledItem,
 } from "./PnlService.ts";
-import { groupedBy } from "../groupedBy.ts";
 
 /** Names are null when the record can't be found, even deleted. */
 export interface MachinePeriod {
@@ -25,6 +24,27 @@ const combinedRows = (all: readonly PnlRows[]): PnlRows => ({
   intervals: all.flatMap((rows) => rows.intervals),
   removals: all.flatMap((rows) => rows.removals),
 });
+
+/** A group always holds at least the row that opened it. */
+type NonEmpty<Row> = [Row, ...Row[]];
+
+/** Rows grouped by a key, as `[key, rows]` pairs in first-seen order. */
+const groupedBy = <Row>(
+  rows: readonly Row[],
+  keyOf: (row: Row) => string,
+): [string, NonEmpty<Row>][] => {
+  const groups = new Map<string, NonEmpty<Row>>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    const group = groups.get(key);
+    if (group === undefined) {
+      groups.set(key, [row]);
+      continue;
+    }
+    group.push(row);
+  }
+  return [...groups];
+};
 
 /** Every figure comes from `buildPnlTotals`, so a line and its machine total
  *  follow the same unknown-cost rule. */
