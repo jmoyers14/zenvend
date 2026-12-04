@@ -1,10 +1,7 @@
 /** A group always holds at least the row that opened it. */
-export type NonEmpty<Row> = [Row, ...Row[]];
+type NonEmpty<Row> = [Row, ...Row[]];
 
-/**
- * Rows grouped by a key, as `[key, rows]` pairs in first-seen order. Shared by
- * the P&L sheet and the MCP narration, which both group rows by product or slot.
- */
+/** Rows grouped by a key, as `[key, rows]` pairs in first-seen order. */
 export const groupedBy = <Row>(
   rows: readonly Row[],
   keyOf: (row: Row) => string,

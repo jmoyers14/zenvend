@@ -5,7 +5,6 @@ import {
   type SlotInterval,
   type VisitAnomaly,
 } from "@zenvend/domain";
-import { groupedBy, type NonEmpty } from "../../services/groupedBy.ts";
 import { formatDay, formatMoney, formatMoneyOrUnknown, pluralize } from "./format.ts";
 import { nameOr } from "./lookups.ts";
 
@@ -80,6 +79,27 @@ type DataQualityEntry =
     };
 
 const MAX_SLOTS_LISTED = 8;
+
+/** A group always holds at least the row that opened it. */
+type NonEmpty<Row> = [Row, ...Row[]];
+
+/** Rows grouped by a key, as `[key, rows]` pairs in first-seen order. */
+const groupedBy = <Row>(
+  rows: readonly Row[],
+  keyOf: (row: Row) => string,
+): [string, NonEmpty<Row>][] => {
+  const groups = new Map<string, NonEmpty<Row>>();
+  for (const row of rows) {
+    const key = keyOf(row);
+    const group = groups.get(key);
+    if (group === undefined) {
+      groups.set(key, [row]);
+      continue;
+    }
+    group.push(row);
+  }
+  return [...groups];
+};
 
 const bySlotCode = (left: string, right: string): number =>
   left.localeCompare(right, "en", { numeric: true });
