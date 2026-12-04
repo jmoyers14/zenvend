@@ -91,10 +91,11 @@ export const machinePnl = defineTool({
       dataQuality,
     };
 
+    // The days the caller asked for; `pnl.from`/`pnl.to` are the instants they became.
     const window =
-      pnl.from === null && pnl.to === null
-        ? "all time"
-        : `${pnl.from ?? "the beginning"} to ${pnl.to ?? "now"}`;
+      input.from === undefined && input.to === undefined
+        ? "all history"
+        : `${input.from ?? "the beginning"} to ${input.to ?? "now"}`;
 
     const summary = [
       // Machine names repeat across locations; the location tells the answers apart.

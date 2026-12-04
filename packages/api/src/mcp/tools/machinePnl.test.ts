@@ -86,7 +86,7 @@ const run = async (pnl: MachinePnl, world: { visits?: Visit[]; products: ReturnT
     pnl,
   });
   const scope = buildAgentScope(identity, services, {});
-  return machinePnl.execute({ machine: "machine_1" }, scope);
+  return machinePnl.execute({ machine: "machine_1", ...NOVEMBER }, scope);
 };
 
 /**
@@ -318,6 +318,24 @@ describe("machine_pnl coverage", () => {
     expect(output.text).toContain("3 on 2026-11-14 (111 ×2, 124)");
   });
 
+  // Kisco's first visit was the evening of Nov 12, already Nov 13 in UTC.
+  it("dates first counts by the business's day", async () => {
+    const output = await run(
+      pnlFrom(
+        [
+          {
+            ...visitOn("2026-11-12", [line({ slotCode: "A1", productId: "coke" })]),
+            countedAt: "2026-11-13T02:00:00.000Z",
+          },
+        ],
+        [costOf("coke", 56)],
+      ),
+      { products: drinkProducts },
+    );
+
+    expect(output.text).toContain("1 on 2026-11-12 (every slot counted that day)");
+  });
+
   it("groups a slot skipped on several visits into one line with its dates", async () => {
     const output = await run(
       pnlFrom(
@@ -338,6 +356,22 @@ describe("machine_pnl coverage", () => {
       "    - E9 Dasani skipped on 3 visits (2026-11-05, 2026-11-19, 2026-11-28).",
     );
     expect(output.text.match(/E9 Dasani skipped/g)).toHaveLength(1);
+  });
+});
+
+describe("machine_pnl header", () => {
+  it("shows the days the caller asked for, not the instants they became", async () => {
+    // What PnlService echoes back since the range became whole local days.
+    const pnl = {
+      ...prographicsDrink(),
+      from: "2026-11-01T07:00:00.000Z",
+      to: "2026-12-01T07:59:59.999Z",
+    };
+
+    const output = await run(pnl, { products: drinkProducts });
+
+    expect(output.text).toStartWith("Drink Machine at Prographics, 2026-11-01 to 2026-11-30:");
+    expect(output.text).not.toContain("T07:00");
   });
 });
 

@@ -34,6 +34,14 @@ const zoneClock = new Intl.DateTimeFormat("en-US", {
   second: "2-digit",
 });
 
+/** The calendar day an instant falls on in BUSINESS_TIME_ZONE, as YYYY-MM-DD. */
+export const localDateOf = (instant: string): string => {
+  const parts = Object.fromEntries(
+    zoneClock.formatToParts(Date.parse(instant)).map((part) => [part.type, part.value]),
+  );
+  return `${parts.year}-${parts.month}-${parts.day}`;
+};
+
 /** How far the zone's wall clock is ahead of UTC at an instant (negative here). */
 const zoneOffsetMsAt = (instantMs: number): number => {
   const parts = Object.fromEntries(

@@ -1,3 +1,5 @@
+import { localDateOf } from "./dateRange.ts";
+
 /** Cents to "$12.34". Negative reads "-$12.34", never "$-12.34". */
 export const formatMoney = (cents: number): string => {
   const sign = cents < 0 ? "-" : "";
@@ -15,8 +17,8 @@ export const formatMoney = (cents: number): string => {
 export const formatMoneyOrUnknown = (cents: number | null): string =>
   cents === null ? "unknown" : formatMoney(cents);
 
-/** The calendar day of an ISO instant, in UTC. */
-export const formatDay = (iso: string): string => iso.slice(0, 10);
+/** The business's calendar day of an ISO instant: a 4:20pm visit on Nov 30 is Nov 30, not UTC's Dec 1. */
+export const formatDay = (iso: string): string => localDateOf(iso);
 
 export const pluralize = (count: number, singular: string): string =>
   `${count} ${singular}${count === 1 ? "" : "s"}`;
