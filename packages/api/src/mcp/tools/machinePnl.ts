@@ -13,7 +13,6 @@ import {
   buildProductTotals,
   coverageOf,
   measuredSummaryOf,
-  negativeSpanOf,
   productLineFor,
   unmeasuredLinesFor,
 } from "./machinePnlNarration.ts";
@@ -58,20 +57,9 @@ export const machinePnl = defineTool({
     const coverage = coverageOf(pnl.rows.intervals);
     const unitsSold = products.reduce((sum, product) => sum + product.unitsSold, 0);
 
-    // Only a negative needs the raw counts, so only a negative pays for the read.
-    const span = negativeSpanOf(pnl.rows.intervals);
-    const visits =
-      span === null
-        ? []
-        : await scope.services.visitService.list(scope.orgId, {
-            machineId: machine.id,
-            from: span.from,
-            to: span.to,
-          });
     const dataQuality = buildDataQuality({
       rows: pnl.rows,
       anomalies: pnl.anomalies.filter((anomaly) => !isNoise(anomaly)),
-      visits,
       productNames,
     });
 

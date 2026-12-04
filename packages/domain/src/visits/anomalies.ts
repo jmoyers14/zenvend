@@ -19,6 +19,18 @@ export type VisitAnomaly =
       readonly slotCode: string;
       readonly productId: string;
       readonly units: number;
+      /** The two visits' `countedAt`, so the counts can be found in the app. */
+      readonly from: string;
+      readonly to: string;
+      /** The earlier visit's line; `leftAt` is the level the interval drew down from. */
+      readonly opening: {
+        readonly found: number;
+        readonly removed: number;
+        readonly added: number;
+        readonly leftAt: number;
+      };
+      /** What the later visit found, which came out above `leftAt`. */
+      readonly closingFound: number;
     }
   /** No predecessor to diff against, so no sold figure exists. */
   | {

@@ -6,6 +6,7 @@ import type {
   PnlSheetMachine,
   PnlSheetPulledItem,
 } from "./PnlService.ts";
+import { groupedBy } from "../groupedBy.ts";
 
 /** Names are null when the record can't be found, even deleted. */
 export interface MachinePeriod {
@@ -25,25 +26,13 @@ const combinedRows = (all: readonly PnlRows[]): PnlRows => ({
   removals: all.flatMap((rows) => rows.removals),
 });
 
-const groupedByProduct = <Row>(
-  rows: readonly Row[],
-  productIdOf: (row: Row) => string,
-): Map<string, Row[]> => {
-  const groups = new Map<string, Row[]>();
-  for (const row of rows) {
-    const productId = productIdOf(row);
-    groups.set(productId, [...(groups.get(productId) ?? []), row]);
-  }
-  return groups;
-};
-
 /** Every figure comes from `buildPnlTotals`, so a line and its machine total
  *  follow the same unknown-cost rule. */
 const itemsOf = (
   rows: PnlRows,
   productNames: ReadonlyMap<string, string>,
 ): PnlSheetItem[] => {
-  const byProduct = groupedByProduct(
+  const byProduct = groupedBy(
     rows.intervals,
     (row) => row.interval.productId,
   );
@@ -75,7 +64,7 @@ const pulledOf = (
   rows: PnlRows,
   productNames: ReadonlyMap<string, string>,
 ): PnlSheetPulledItem[] => {
-  const byProduct = groupedByProduct(
+  const byProduct = groupedBy(
     rows.removals.filter((row) => row.disposition === "written-off"),
     (row) => row.removal.productId,
   );

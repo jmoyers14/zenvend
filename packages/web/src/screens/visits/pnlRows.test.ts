@@ -214,6 +214,10 @@ describe("describeAnomaly", () => {
       slotCode: "A1",
       productId: "coke",
       units: -2,
+      from: "2026-10-05T17:00:00Z",
+      to: "2026-10-12T17:00:00Z",
+      opening: { found: 0, removed: 0, added: 10, leftAt: 10 },
+      closingFound: 12,
     });
     expect(text).toContain("never clamped");
   });
@@ -239,7 +243,7 @@ describe("describeAnomaly", () => {
 
   it("describes every kind the engine can emit", () => {
     const kinds: VisitAnomaly[] = [
-      { kind: "negative-sold", slotCode: "A1", productId: "p", units: -1 },
+      { kind: "negative-sold", slotCode: "A1", productId: "p", units: -1, from: "2026-10-05T17:00:00Z", to: "2026-10-12T17:00:00Z", opening: { found: 0, removed: 0, added: 10, leftAt: 10 }, closingFound: 11 },
       { kind: "no-baseline", slotCode: "A1", productId: "p", reason: "first-visit" },
       { kind: "product-changed", slotCode: "A1", productId: "p", unaccountedUnits: 1 },
       { kind: "slot-not-counted", slotCode: "A1", productId: "p" },
@@ -270,7 +274,7 @@ describe("isActionableAnomaly", () => {
 
   it("keeps every other kind", () => {
     const actionable: VisitAnomaly[] = [
-      { kind: "negative-sold", slotCode: "A1", productId: "p", units: -1 },
+      { kind: "negative-sold", slotCode: "A1", productId: "p", units: -1, from: "2026-10-05T17:00:00Z", to: "2026-10-12T17:00:00Z", opening: { found: 0, removed: 0, added: 10, leftAt: 10 }, closingFound: 11 },
       { kind: "product-changed", slotCode: "A1", productId: "p", unaccountedUnits: 1 },
       { kind: "slot-not-counted", slotCode: "A1", productId: "p" },
       { kind: "over-par", slotCode: "A1", productId: "p", level: 11, par: 10 },

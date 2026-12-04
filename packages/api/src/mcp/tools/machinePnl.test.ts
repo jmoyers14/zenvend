@@ -376,11 +376,9 @@ describe("machine_pnl header", () => {
 });
 
 describe("machine_pnl data quality", () => {
+  // No visits in the world: the counts must come from the P&L, not a second read.
   it("names the visits and counts behind a negative sold figure", async () => {
-    const output = await run(greenHorizonsSnack(), {
-      products: snackProducts,
-      visits: snackVisits,
-    });
+    const output = await run(greenHorizonsSnack(), { products: snackProducts });
 
     expect(output.text).toContain(
       "  - B2 Cheez-It sold -1 from 2026-11-12 to 2026-11-19: left at 8 on 2026-11-12 (found 2, added 6), found 9 on 2026-11-19. Stock was added outside a visit, or one of those counts is wrong.",
@@ -391,8 +389,10 @@ describe("machine_pnl data quality", () => {
         slotCode: "B2",
         productName: "Cheez-It",
         units: -1,
-        opening: { countedAt: "2026-11-12T15:00:00.000Z", found: 2, pulled: 0, added: 6, leftAt: 8 },
-        closing: { countedAt: "2026-11-19T15:00:00.000Z", found: 9 },
+        from: "2026-11-12T15:00:00.000Z",
+        to: "2026-11-19T15:00:00.000Z",
+        opening: { found: 2, removed: 0, added: 6, leftAt: 8 },
+        closingFound: 9,
       }),
     );
   });
