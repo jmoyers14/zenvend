@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BUSINESS_PARAM, defineTool } from "./AgentTool.ts";
+import { FROM_DESCRIPTION, instantRangeFor, TO_DESCRIPTION } from "./dateRange.ts";
 import { formatDay, formatMoney, pluralize } from "./format.ts";
 import { buildProductNames, nameOr } from "./lookups.ts";
 
@@ -17,11 +18,8 @@ export const recentPurchases = defineTool({
     "Lists recent stock purchases, newest first: vendor, date, what was bought and what it cost. Use this to answer what was spent on inventory, or when a product was last restocked.",
   inputSchema: {
     ...BUSINESS_PARAM,
-    from: z
-      .string()
-      .optional()
-      .describe("Earliest purchase date to include, as YYYY-MM-DD."),
-    to: z.string().optional().describe("Latest purchase date to include, as YYYY-MM-DD."),
+    from: z.string().optional().describe(FROM_DESCRIPTION),
+    to: z.string().optional().describe(TO_DESCRIPTION),
     limit: z
       .number()
       .int()
@@ -31,10 +29,11 @@ export const recentPurchases = defineTool({
       .describe(`How many purchases to return. Defaults to ${DEFAULT_LIMIT}.`),
   },
   execute: async (input, scope) => {
+    const range = instantRangeFor(input);
     const [page, productNames] = await Promise.all([
       scope.services.purchaseService.list(scope.orgId, {
-        from: input.from ?? null,
-        to: input.to ?? null,
+        from: range.from,
+        to: range.to,
         limit: input.limit ?? DEFAULT_LIMIT,
       }),
       buildProductNames(scope),

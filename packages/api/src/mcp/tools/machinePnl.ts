@@ -1,6 +1,7 @@
 import type { VisitAnomaly } from "@zenvend/domain";
 import { z } from "zod";
 import { BUSINESS_PARAM, defineTool } from "./AgentTool.ts";
+import { FROM_DESCRIPTION, instantRangeFor, TO_DESCRIPTION } from "./dateRange.ts";
 import { formatMoney, formatMoneyOrUnknown, pluralize } from "./format.ts";
 import {
   buildProductNames,
@@ -66,16 +67,14 @@ export const machinePnl = defineTool({
     from: z
       .string()
       .optional()
-      .describe("Start of the window, as YYYY-MM-DD. Defaults to all history."),
-    to: z.string().optional().describe("End of the window, as YYYY-MM-DD."),
+      .describe(`${FROM_DESCRIPTION} Defaults to all history.`),
+    to: z.string().optional().describe(TO_DESCRIPTION),
   },
   execute: async (input, scope) => {
+    const range = instantRangeFor(input);
     const machine = await resolveMachine(scope, input.machine);
     const [pnl, productNames] = await Promise.all([
-      scope.services.pnlService.byMachine(scope.orgId, machine.id, {
-        from: input.from ?? null,
-        to: input.to ?? null,
-      }),
+      scope.services.pnlService.byMachine(scope.orgId, machine.id, range),
       buildProductNames(scope),
     ]);
 
