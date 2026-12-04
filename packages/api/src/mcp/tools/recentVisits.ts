@@ -3,6 +3,7 @@ import { BUSINESS_PARAM, defineTool } from "./AgentTool.ts";
 import { FROM_DESCRIPTION, instantRangeFor, TO_DESCRIPTION } from "./dateRange.ts";
 import { formatDay, pluralize } from "./format.ts";
 import {
+  buildLocationNames,
   buildProductNames,
   MACHINE_DESCRIPTION,
   nameOr,
@@ -45,7 +46,7 @@ export const recentVisits = defineTool({
         ? null
         : await resolveMachine(scope, input.machine);
 
-    const [visits, productNames, machines] = await Promise.all([
+    const [visits, productNames, machines, locationNames] = await Promise.all([
       scope.services.visitService.list(scope.orgId, {
         machineId: machine?.id ?? null,
         from: range.from,
@@ -54,6 +55,7 @@ export const recentVisits = defineTool({
       }),
       buildProductNames(scope),
       scope.services.machineService.list(scope.orgId),
+      buildLocationNames(scope),
     ]);
 
     const machineNames = new Map(machines.map((each) => [each.id, each.name]));
@@ -73,6 +75,9 @@ export const recentVisits = defineTool({
         id: visit.id,
         machineId: visit.machineId,
         machineName: machineNames.get(visit.machineId) ?? "unknown machine",
+        // Where the machine stood on that visit, which also tells repeated names apart.
+        locationId: visit.locationId,
+        locationName: nameOr(locationNames, visit.locationId, "unknown location"),
         countedAt: visit.countedAt,
         slotsCounted: visit.lines.length,
         unitsAdded: added,
@@ -93,7 +98,7 @@ export const recentVisits = defineTool({
 
     const lines = rows.map((row) => {
       const parts = [
-        `${formatDay(row.countedAt)} — ${row.machineName}`,
+        `${formatDay(row.countedAt)} — ${row.machineName} at ${row.locationName}`,
         `${pluralize(row.slotsCounted, "slot")} counted`,
         `${row.unitsAdded} added`,
       ];

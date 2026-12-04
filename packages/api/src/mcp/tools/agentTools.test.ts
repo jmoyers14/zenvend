@@ -11,6 +11,7 @@ import { findProduct } from "./findProduct.ts";
 import { listMachines } from "./listMachines.ts";
 import { lookupBarcode } from "./lookupBarcode.ts";
 import { machinePnl } from "./machinePnl.ts";
+import { recentVisits } from "./recentVisits.ts";
 import {
   buildTestAgentServices,
   testLocation,
@@ -230,7 +231,20 @@ describe("machine_pnl", () => {
     const services = buildTestAgentServices({
       machines: [testMachine()],
       products: [testProduct()],
-      pnl: pnlOf({ totals: totals({ unknownSoldRows: 2 }) }),
+      pnl: pnlOf({
+        rows: {
+          intervals: [
+            { interval: interval(), revenueCents: 1500, cogsCents: 600 },
+            {
+              interval: interval({ slotCode: "A2", sold: { status: "unknown", reason: "slot-not-counted" } }),
+              revenueCents: 0,
+              cogsCents: null,
+            },
+          ],
+          removals: [],
+        },
+        totals: totals({ unknownSoldRows: 1 }),
+      }),
     });
 
     const output = await machinePnl.execute(
@@ -608,5 +622,32 @@ describe("expiring_stock", () => {
 
     expect(output.text).toContain("nothing in Moyers Vending is expired");
     expect(output.text).toContain("every expiration-tracked slot has a date on file");
+  });
+});
+
+describe("recent_visits", () => {
+  it("names each visit's location, since machine names repeat", async () => {
+    const services = buildTestAgentServices({
+      locations: [
+        testLocation({ id: "loc_pro", name: "Prographics" }),
+        testLocation({ id: "loc_gh", name: "Green Horizons" }),
+      ],
+      machines: [
+        testMachine({ id: "snack_pro", name: "Snack Machine", locationId: "loc_pro" }),
+        testMachine({ id: "snack_gh", name: "Snack Machine", locationId: "loc_gh" }),
+      ],
+      visits: [
+        visit({ id: "v2", machineId: "snack_gh", locationId: "loc_gh", countedAt: "2026-11-26T15:00:00.000Z" }),
+        visit({ id: "v1", machineId: "snack_pro", locationId: "loc_pro", countedAt: "2026-11-25T15:00:00.000Z" }),
+      ],
+    });
+
+    const output = await recentVisits.execute({}, scopeFor(services));
+
+    expect(output.text).toContain("- 2026-11-26 — Snack Machine at Green Horizons, 0 slots counted");
+    expect(output.text).toContain("- 2026-11-25 — Snack Machine at Prographics, 0 slots counted");
+    expect(output.data.visits).toContainEqual(
+      expect.objectContaining({ id: "v2", locationId: "loc_gh", locationName: "Green Horizons" }),
+    );
   });
 });
