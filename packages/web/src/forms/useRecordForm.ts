@@ -10,7 +10,7 @@ interface RecordFormOptions<Draft extends object, Saved> {
   record: Saved | null | undefined;
   emptyDraft: Draft;
   draftFor: (record: Saved) => Draft;
-  /** Where a save and a cancel land. */
+  /** Where a cancel lands, and a save unless `savedLanding` is given. */
   listPath: NavigateOptions["to"];
   /** Where a save lands instead, e.g. the record's own page. */
   savedLanding?: NavigateOptions;

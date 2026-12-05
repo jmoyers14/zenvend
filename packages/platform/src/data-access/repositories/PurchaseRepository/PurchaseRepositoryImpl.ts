@@ -1,5 +1,5 @@
 import { injectable } from "tsyringe";
-import { Types } from "mongoose";
+import type { Types } from "mongoose";
 import type { CostBasisLine, ReplacementCostLine } from "@zenvend/domain";
 import { PurchaseModel } from "../../models/Purchase.ts";
 import { toId } from "../../utils/ids.ts";
@@ -172,7 +172,7 @@ export class PurchaseRepositoryImpl implements PurchaseRepository {
 
   async findLinesByProduct(orgId: string, productId: string): Promise<ProductPurchaseLine[]> {
     const docs = await PurchaseModel.find(
-      { orgId, deletedAt: null, "lines.productId": new Types.ObjectId(productId) },
+      { orgId, deletedAt: null, "lines.productId": productId },
       { lines: 1, purchasedAt: 1, vendor: 1 },
     )
       .sort(LIST_SORT)

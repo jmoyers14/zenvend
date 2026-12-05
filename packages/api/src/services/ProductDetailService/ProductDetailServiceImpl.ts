@@ -27,10 +27,12 @@ import type {
   Pack,
   PackRepository,
   PlanogramRepository,
+  PlanogramSlot,
   ProductPurchaseLine,
   ProductRepository,
   PurchaseRepository,
   Visit,
+  VisitLine,
   VisitRepository,
 } from "@zenvend/platform";
 import { ServiceError } from "../errors.ts";
@@ -44,10 +46,7 @@ import type {
   ProductSlot,
 } from "./ProductDetailService.ts";
 
-/**
- * Seven parallel reads, then pure assembly. Cost uses the same domain functions
- * as pricing, fed only this product's lines, so the two screens agree.
- */
+/** Cost uses the same domain functions as pricing so the two screens agree. */
 @injectable()
 export class ProductDetailServiceImpl implements ProductDetailService {
   constructor(
@@ -129,27 +128,42 @@ export class ProductDetailServiceImpl implements ProductDetailService {
   }): ProductMachine[] {
     const locationNameById = new Map(locations.map((location) => [location.id, location.name]));
     const latestVisitByMachine = new Map(latestVisits.map((visit) => [visit.machineId, visit]));
-    const holding = new Map<string, { machine: Machine; slotCodes: string[] }>();
-
+    const slotsByMachine = new Map<string, { machine: Machine; slots: PlanogramSlot[] }>();
     for (const { machine, slot } of sellingSlots) {
-      if (slot.productId !== productId) {
-        continue;
-      }
-      const entry = holding.get(machine.id) ?? { machine, slotCodes: [] };
-      if (!entry.slotCodes.includes(slot.slotCode)) {
-        entry.slotCodes.push(slot.slotCode);
-      }
-      holding.set(machine.id, entry);
+      const entry = slotsByMachine.get(machine.id) ?? { machine, slots: [] };
+      entry.slots.push(slot);
+      slotsByMachine.set(machine.id, entry);
     }
+    const machinesHoldingProduct = [...slotsByMachine.values()].filter(({ slots }) =>
+      slots.some((slot) => slot.productId === productId),
+    );
 
-    return [...holding.values()]
-      .map(({ machine, slotCodes }) => {
+    return machinesHoldingProduct
+      .map(({ machine, slots }) => {
         const latestVisit = latestVisitByMachine.get(machine.id) ?? null;
-        const machineSlots = sellingSlots.filter((selling) => selling.machine.id === machine.id);
-        const slots = slotCodes.map((slotCode) =>
-          this.slotFor({ productId, slotCode, machineSlots, latestVisit, replacementCost }),
+        const countedBySlotCode = new Map(
+          (latestVisit?.lines ?? [])
+            .filter((line) => line.productId === productId)
+            .map((line) => [line.slotCode, line]),
         );
-        const counted = slots.flatMap((slot) => (slot.unitsLeft === null ? [] : [slot.unitsLeft]));
+        const productSlots = slots
+          .filter((slot) => slot.productId === productId)
+          .filter(
+            (slot, index, own) => own.findIndex((other) => other.slotCode === slot.slotCode) === index,
+          )
+          .map((slot) =>
+            this.slotFor({
+              slot,
+              isShared: slots.some(
+                (other) => other.slotCode === slot.slotCode && other.productId !== productId,
+              ),
+              countedLine: countedBySlotCode.get(slot.slotCode) ?? null,
+              replacementCost,
+            }),
+          );
+        const counted = productSlots.flatMap((slot) =>
+          slot.unitsLeft === null ? [] : [slot.unitsLeft],
+        );
         return {
           machineId: machine.id,
           machineName: machine.name,
@@ -157,7 +171,7 @@ export class ProductDetailServiceImpl implements ProductDetailService {
           locationName: locationNameById.get(machine.locationId) ?? null,
           lastVisitAt: latestVisit?.countedAt ?? null,
           unitsLeft: counted.length > 0 ? counted.reduce((sum, units) => sum + units, 0) : null,
-          slots,
+          slots: productSlots,
         };
       })
       .sort(
@@ -171,31 +185,25 @@ export class ProductDetailServiceImpl implements ProductDetailService {
    * line for is unknown, never zero.
    */
   private slotFor({
-    productId,
-    slotCode,
-    machineSlots,
-    latestVisit,
+    slot,
+    isShared,
+    countedLine,
     replacementCost,
   }: {
-    productId: string;
-    slotCode: string;
-    machineSlots: readonly SellingSlot[];
-    latestVisit: Visit | null;
+    slot: PlanogramSlot;
+    isShared: boolean;
+    countedLine: VisitLine | null;
     replacementCost: ReplacementCost | undefined;
   }): ProductSlot {
-    const inSlot = machineSlots.filter((selling) => selling.slot.slotCode === slotCode);
-    const priceCents =
-      inSlot.find((selling) => selling.slot.productId === productId)?.slot.priceCents ?? 0;
-    const counted = latestVisit?.lines.find(
-      (line) => line.slotCode === slotCode && line.productId === productId,
-    );
     return {
-      slotCode,
-      priceCents,
-      marginFraction: replacementCost ? marginFractionAtPrice(priceCents, replacementCost) : null,
-      isUnderTargetMarkup: replacementCost ? isUnderTargetMarkup(priceCents, replacementCost) : false,
-      isShared: inSlot.some((selling) => selling.slot.productId !== productId),
-      unitsLeft: counted ? levelAfter(counted) : null,
+      slotCode: slot.slotCode,
+      priceCents: slot.priceCents,
+      marginFraction: replacementCost ? marginFractionAtPrice(slot.priceCents, replacementCost) : null,
+      isUnderTargetMarkup: replacementCost
+        ? isUnderTargetMarkup(slot.priceCents, replacementCost)
+        : false,
+      isShared,
+      unitsLeft: countedLine ? levelAfter(countedLine) : null,
     };
   }
 

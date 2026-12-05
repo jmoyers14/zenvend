@@ -1,24 +1,17 @@
 import type { Cents } from "@zenvend/domain";
-import type { ApiProductMachine } from "../../apiTypes.ts";
+import type { ApiPriceRange, ApiProductMachine } from "../../apiTypes.ts";
 
-/**
- * Shaping for the product detail page. Assembly only: units left and margins
- * come from the server, so the phone shows the same numbers.
- */
-interface PriceSpan {
-  readonly minPriceCents: Cents;
-  readonly maxPriceCents: Cents;
-}
+export type PriceRange = Pick<ApiPriceRange, "minPriceCents" | "maxPriceCents">;
 
 interface DetailSummary {
   /** Across every slot of every machine. Null when the product is in no machine. */
-  readonly priceRange: PriceSpan | null;
+  readonly priceRange: PriceRange | null;
   /** Null when no machine's last visit counted the product. */
   readonly unitsLeft: number | null;
   readonly unvisitedMachineCount: number;
 }
 
-const priceSpanOf = (prices: readonly Cents[]): PriceSpan | null =>
+const priceRangeOf = (prices: readonly Cents[]): PriceRange | null =>
   prices.length === 0
     ? null
     : { minPriceCents: Math.min(...prices), maxPriceCents: Math.max(...prices) };
@@ -29,7 +22,7 @@ export const buildDetailSummary = (machines: readonly ApiProductMachine[]): Deta
     machine.unitsLeft === null ? [] : [machine.unitsLeft],
   );
   return {
-    priceRange: priceSpanOf(
+    priceRange: priceRangeOf(
       machines.flatMap((machine) => machine.slots.map((slot) => slot.priceCents)),
     ),
     unitsLeft: counted.length > 0 ? counted.reduce((sum, units) => sum + units, 0) : null,
@@ -37,10 +30,10 @@ export const buildDetailSummary = (machines: readonly ApiProductMachine[]): Deta
   };
 };
 
-interface MachineDisplay extends PriceSpan {
+interface MachineDisplay extends PriceRange {
   /** At the cheapest slot, the worst case. Null with no cost yet. */
   readonly marginFraction: number | null;
-  readonly isUnderTarget: boolean;
+  readonly isUnderTargetMarkup: boolean;
 }
 
 /** One machine card's price and margin. A machine always has at least one slot of the product. */
@@ -50,6 +43,6 @@ export const buildMachineDisplay = ({ slots }: ApiProductMachine): MachineDispla
     minPriceCents: cheapest.priceCents,
     maxPriceCents: Math.max(...slots.map((slot) => slot.priceCents)),
     marginFraction: cheapest.marginFraction,
-    isUnderTarget: cheapest.isUnderTargetMarkup,
+    isUnderTargetMarkup: cheapest.isUnderTargetMarkup,
   };
 };

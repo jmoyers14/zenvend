@@ -74,7 +74,7 @@ describe("buildMachineDisplay", () => {
       minPriceCents: 350,
       maxPriceCents: 400,
       marginFraction: 0.39,
-      isUnderTarget: true,
+      isUnderTargetMarkup: true,
     });
   });
 });

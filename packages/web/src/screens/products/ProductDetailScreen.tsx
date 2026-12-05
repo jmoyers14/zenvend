@@ -11,6 +11,7 @@ import {
   Badge,
   buttonClass,
   Card,
+  EmptyState,
   ErrorNote,
   eyebrowLinkClass,
   focusRing,
@@ -29,7 +30,7 @@ import { formatShortDate } from "../../utils/dates.ts";
 import { formatCents, formatPercent, UNKNOWN_AMOUNT } from "../../utils/money.ts";
 import { plural } from "../../utils/text.ts";
 import { trpc } from "../../trpc.ts";
-import { buildDetailSummary, buildMachineDisplay } from "./productDetail.ts";
+import { buildDetailSummary, buildMachineDisplay, type PriceRange } from "./productDetail.ts";
 
 type Tab = "machines" | "purchases";
 
@@ -42,7 +43,7 @@ export function ProductDetailScreen({ productId }: { productId: string }) {
   const detail = detailQuery.data;
 
   return (
-    <Page max="form" className="grid gap-6">
+    <Page max="form" className="grid gap-4">
       <PageHeader
         eyebrow={
           <>
@@ -119,7 +120,7 @@ function Summary({ detail }: { detail: ApiProductDetail }) {
           label="Machine price"
           value={
             priceRange
-              ? formatPriceSpan(priceRange.minPriceCents, priceRange.maxPriceCents)
+              ? formatPriceRange(priceRange)
               : UNKNOWN_AMOUNT
           }
         />
@@ -186,9 +187,7 @@ function SectionTabs({
 function MachineList({ machines }: { machines: ApiProductMachine[] }) {
   if (machines.length === 0) {
     return (
-      <Card className="border border-line px-4 py-7 text-center text-body text-muted-strong">
-        Not in a machine.
-      </Card>
+      <EmptyState>Not in a machine.</EmptyState>
     );
   }
   return (
@@ -204,7 +203,7 @@ function MachineList({ machines }: { machines: ApiProductMachine[] }) {
 function MachineCard({ machine }: { machine: ApiProductMachine }) {
   const display = buildMachineDisplay(machine);
   return (
-    <Card className="grid gap-3 border border-line p-4">
+    <Card className="grid gap-3 border border-line p-6">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <Link
@@ -220,11 +219,11 @@ function MachineCard({ machine }: { machine: ApiProductMachine }) {
         </div>
         <div className="text-right">
           <p className="font-mono text-mono text-ink tabular-nums">
-            {formatPriceSpan(display.minPriceCents, display.maxPriceCents)}
+            {formatPriceRange(display)}
           </p>
           <p
             title="At the lowest price here, over the last price paid"
-            className={`font-mono text-mono tabular-nums ${display.isUnderTarget ? "text-warning" : "text-muted-strong"}`}
+            className={`font-mono text-mono tabular-nums ${display.isUnderTargetMarkup ? "text-warning" : "text-muted-strong"}`}
           >
             {display.marginFraction === null
               ? "No cost yet"
@@ -238,7 +237,7 @@ function MachineCard({ machine }: { machine: ApiProductMachine }) {
           {machine.slots.map((slot, index) => (
             <span key={slot.slotCode} className="tabular-nums">
               {index > 0 ? ", " : null}
-              <span className="text-ink">{slot.slotCode}</span>
+              <span className="font-mono text-xs text-muted">{slot.slotCode}</span>
               {slot.isShared ? " (shared)" : null}
             </span>
           ))}
@@ -343,7 +342,7 @@ function PurchaseRow({ purchase }: { purchase: ApiProductPurchase }) {
   );
 }
 
-const formatPriceSpan = (minPriceCents: number, maxPriceCents: number): string =>
+const formatPriceRange = ({ minPriceCents, maxPriceCents }: PriceRange): string =>
   minPriceCents === maxPriceCents
     ? formatCents(minPriceCents)
     : `${formatCents(minPriceCents)}–${formatCents(maxPriceCents)}`;

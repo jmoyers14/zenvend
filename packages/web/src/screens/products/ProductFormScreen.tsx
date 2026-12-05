@@ -67,7 +67,6 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
     emptyDraft: EMPTY_PRODUCT_DRAFT,
     draftFor,
     listPath: "/products",
-    // An edit goes back to the product it came from; a new product to the list.
     savedLanding: productId ? { to: "/products/$productId", params: { productId } } : undefined,
     savedQueryKey: trpc.products.pathKey(),
   });
