@@ -7,6 +7,7 @@ import { instantBounds } from "../../utils/ranges.ts";
 import type {
   Purchase,
   PurchaseDateRange,
+  ProductPurchaseLine,
   PurchaseInput,
   PurchaseListQuery,
   PurchasePage,
@@ -166,6 +167,32 @@ export class PurchaseRepositoryImpl implements PurchaseRepository {
         purchasedAt,
         vendor: doc.vendor,
       }));
+    });
+  }
+
+  async findLinesByProduct(orgId: string, productId: string): Promise<ProductPurchaseLine[]> {
+    const docs = await PurchaseModel.find(
+      { orgId, deletedAt: null, "lines.productId": productId },
+      { lines: 1, purchasedAt: 1, vendor: 1 },
+    )
+      .sort(LIST_SORT)
+      .lean<Pick<PurchaseDoc, "_id" | "purchasedAt" | "vendor" | "lines">[]>();
+
+    return docs.flatMap((doc) => {
+      const purchaseId = toId(doc._id);
+      const purchasedAt = doc.purchasedAt.toISOString();
+
+      return doc.lines
+        .filter((line) => toId(line.productId) === productId)
+        .map((line) => ({
+          productId,
+          purchaseId,
+          purchasedAt,
+          vendor: doc.vendor,
+          units: line.units,
+          totalCostCents: line.totalCostCents,
+          packId: toId(line.packId),
+        }));
     });
   }
 

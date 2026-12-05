@@ -120,7 +120,7 @@ export function ProductsScreen() {
 }
 
 /**
- * One product. The name links to its edit page. Every figure cell is a single
+ * One product. The name links to its detail page. Every figure cell is a single
  * right-aligned line so decimals line up down the column; detail is on hover.
  */
 function ProductRow({
@@ -144,7 +144,7 @@ function ProductRow({
       )}
       <div className="min-w-0">
         <Link
-          to="/products/$productId/edit"
+          to="/products/$productId"
           params={{ productId: product.id }}
           className={`rounded-sm text-label text-ink hover:text-link hover:underline ${focusRing}`}
         >

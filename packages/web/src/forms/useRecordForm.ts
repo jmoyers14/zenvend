@@ -10,8 +10,10 @@ interface RecordFormOptions<Draft extends object, Saved> {
   record: Saved | null | undefined;
   emptyDraft: Draft;
   draftFor: (record: Saved) => Draft;
-  /** Where a save and a cancel land. */
+  /** Where a cancel lands, and a save unless `savedLanding` is given. */
   listPath: NavigateOptions["to"];
+  /** Where a save lands instead, e.g. the record's own page. */
+  savedLanding?: NavigateOptions;
   /** Marked stale after a save. */
   savedQueryKey: QueryKey;
 }
@@ -27,6 +29,7 @@ export const useRecordForm = <Draft extends object, Saved>({
   emptyDraft,
   draftFor,
   listPath,
+  savedLanding,
   savedQueryKey,
 }: RecordFormOptions<Draft, Saved>) => {
   const navigate = useNavigate();
@@ -52,7 +55,7 @@ export const useRecordForm = <Draft extends object, Saved>({
   const saveCallbacks = {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: savedQueryKey });
-      navigate({ to: listPath });
+      navigate(savedLanding ?? { to: listPath });
     },
     onError: (error: { message: string }) => setFormError(error.message),
   };

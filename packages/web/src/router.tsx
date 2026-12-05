@@ -14,6 +14,7 @@ import { MachineTemplateFormScreen } from "./screens/machines/MachineTemplateFor
 import { MachinesScreen } from "./screens/machines/MachinesScreen.tsx";
 import { PackFormScreen } from "./screens/packs/PackFormScreen.tsx";
 import { PacksScreen } from "./screens/packs/PacksScreen.tsx";
+import { ProductDetailScreen } from "./screens/products/ProductDetailScreen.tsx";
 import { ProductFormScreen } from "./screens/products/ProductFormScreen.tsx";
 import { ProductsScreen } from "./screens/products/ProductsScreen.tsx";
 import { PurchaseFormScreen } from "./screens/purchases/PurchaseFormScreen.tsx";
@@ -150,6 +151,16 @@ const newProductRoute = createRoute({
   component: ProductFormScreen,
 });
 
+// Static "new" outranks $productId, so /products/new still opens the form.
+const productDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/products/$productId",
+  component: function ProductDetail() {
+    const { productId } = productDetailRoute.useParams();
+    return <ProductDetailScreen productId={productId} />;
+  },
+});
+
 const editProductRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/products/$productId/edit",
@@ -219,6 +230,7 @@ const routeTree = rootRoute.addChildren([
   newVisitRoute,
   productsRoute,
   newProductRoute,
+  productDetailRoute,
   editProductRoute,
   packsRoute,
   newPackRoute,
