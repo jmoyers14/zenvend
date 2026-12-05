@@ -422,6 +422,92 @@ describe.skipIf(!ENABLED)("PurchaseRepositoryImpl against MongoDB", () => {
     });
   });
 
+  describe("findLinesByProduct", () => {
+    const seedLines = async (
+      purchasedAt: Date,
+      vendor: string,
+      lines: { productId: string; units: number; totalCostCents: number; packId?: string }[],
+      { orgId = ORG, deletedAt = null }: { orgId?: string; deletedAt?: Date | null } = {},
+    ): Promise<string> => {
+      const doc = await PurchaseModel.create({
+        orgId,
+        purchasedAt,
+        vendor,
+        lines,
+        deletedAt,
+        clientRequestId: `lines_${(keySeq += 1)}`,
+      });
+      return String(doc._id);
+    };
+
+    it("returns only that product's lines, newest purchase first, with pack and purchase", async () => {
+      const older = await seedLines(OLDER, "Sam's", [
+        { productId: oidHex("p1"), units: 12, totalCostCents: 2496 },
+        { productId: oidHex("p2"), units: 6, totalCostCents: 600 },
+      ]);
+      const newer = await seedLines(SHARED, "Costco", [
+        { productId: oidHex("p1"), units: 24, totalCostCents: 5088, packId: oidHex("k1") },
+        { productId: oidHex("p1"), units: 2, totalCostCents: 500 },
+      ]);
+
+      const lines = await repo.findLinesByProduct(ORG, oidHex("p1"));
+
+      expect(lines).toEqual([
+        {
+          productId: oidHex("p1"),
+          purchaseId: newer,
+          purchasedAt: SHARED.toISOString(),
+          vendor: "Costco",
+          units: 24,
+          totalCostCents: 5088,
+          packId: oidHex("k1"),
+        },
+        {
+          productId: oidHex("p1"),
+          purchaseId: newer,
+          purchasedAt: SHARED.toISOString(),
+          vendor: "Costco",
+          units: 2,
+          totalCostCents: 500,
+          packId: null,
+        },
+        {
+          productId: oidHex("p1"),
+          purchaseId: older,
+          purchasedAt: OLDER.toISOString(),
+          vendor: "Sam's",
+          units: 12,
+          totalCostCents: 2496,
+          packId: null,
+        },
+      ]);
+    });
+
+    it("skips deleted purchases and other orgs", async () => {
+      await seedLines(SHARED, "Costco", [{ productId: oidHex("p1"), units: 1, totalCostCents: 100 }], {
+        deletedAt: new Date(),
+      });
+      await seedLines(SHARED, "Costco", [{ productId: oidHex("p1"), units: 1, totalCostCents: 100 }], {
+        orgId: "org_2",
+      });
+
+      expect(await repo.findLinesByProduct(ORG, oidHex("p1"))).toEqual([]);
+    });
+
+    it("is served by the multikey lines.productId index", async () => {
+      await seedLines(SHARED, "Costco", [{ productId: oidHex("p1"), units: 1, totalCostCents: 100 }]);
+      const explained = (await PurchaseModel.find({
+        orgId: ORG,
+        deletedAt: null,
+        "lines.productId": new mongoose.Types.ObjectId(oidHex("p1")),
+      }).explain("queryPlanner")) as unknown as { queryPlanner: { winningPlan: unknown } };
+
+      expect(JSON.stringify(explained.queryPlanner.winningPlan)).toContain(
+        '"indexName":"orgId_1_lines.productId_1"',
+      );
+    });
+  });
+
   // The only way to catch a future index regression: without {orgId,
   // purchasedAt, _id} the planner has to insert a blocking SORT over the whole
   // org's purchases on every page.

@@ -17,6 +17,7 @@ import type {
   ProductRepository,
   Purchase,
   PurchaseDateRange,
+  ProductPurchaseLine,
   PurchaseInput,
   PurchaseListQuery,
   PurchasePage,
@@ -488,6 +489,27 @@ export class FakePurchaseRepository implements PurchaseRepository {
           purchasedAt: r.purchasedAt,
           vendor: r.vendor,
         })),
+      );
+  }
+  async findLinesByProduct(
+    orgId: string,
+    productId: string,
+  ): Promise<ProductPurchaseLine[]> {
+    return this.rows
+      .filter((r) => r.orgId === orgId && !r.deleted)
+      .sort(byNewestThenId)
+      .flatMap((r) =>
+        r.lines
+          .filter((line) => line.productId === productId)
+          .map((line) => ({
+            productId,
+            purchaseId: r.id,
+            purchasedAt: r.purchasedAt,
+            vendor: r.vendor,
+            units: line.units,
+            totalCostCents: line.totalCostCents,
+            packId: line.packId,
+          })),
       );
   }
   async findByClientRequestId(

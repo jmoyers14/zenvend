@@ -2,6 +2,7 @@ import type { CostBasisLine, ReplacementCostLine } from "@zenvend/domain";
 import type {
   Purchase,
   PurchaseDateRange,
+  ProductPurchaseLine,
   PurchaseInput,
   PurchaseListQuery,
   PurchasePage,
@@ -40,6 +41,11 @@ export interface PurchaseRepository {
    * findCostBasisLines, so the P&L read path keeps its narrow projection.
    */
   findReplacementCostLines(orgId: string): Promise<ReplacementCostLine[]>;
+  /**
+   * Every live line of one product, newest purchase first. A purchase with two
+   * lines of the product (loose and in a pack) returns both.
+   */
+  findLinesByProduct(orgId: string, productId: string): Promise<ProductPurchaseLine[]>;
   /**
    * The idempotency read, for clients that submit a key (the phone). Returns
    * null for the web's keyless purchases — a null key matches nothing.

@@ -67,6 +67,8 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
     emptyDraft: EMPTY_PRODUCT_DRAFT,
     draftFor,
     listPath: "/products",
+    // An edit goes back to the product it came from; a new product to the list.
+    savedLanding: productId ? { to: "/products/$productId", params: { productId } } : undefined,
     savedQueryKey: trpc.products.pathKey(),
   });
   const { draft, errors, editDraft, isEditing } = form;
@@ -122,9 +124,15 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
           }
           meta={meta || undefined}
           aside={
-            <Link to="/products" className={pageLinkClass}>
-              ← Back to products
-            </Link>
+            productId ? (
+              <Link to="/products/$productId" params={{ productId }} className={pageLinkClass}>
+                ← Back to product
+              </Link>
+            ) : (
+              <Link to="/products" className={pageLinkClass}>
+                ← Back to products
+              </Link>
+            )
           }
         />
 

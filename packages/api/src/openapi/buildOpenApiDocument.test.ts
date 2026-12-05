@@ -20,6 +20,7 @@ const EXPECTED_PATHS = [
   "/products",
   "/products/pricing",
   "/products/{id}/barcode",
+  "/products/{id}/detail",
   "/purchases",
   "/visits",
   "/visits/latest",
@@ -136,6 +137,7 @@ describe("the shapes a Swift client has to decode", () => {
         "Machine",
         "Product",
         "ProductPricing",
+        "ProductDetail",
         "Pack",
         "Planogram",
         "Visit",
@@ -301,6 +303,9 @@ describe("the shapes a Swift client has to decode", () => {
       schemas.ProductPricing.properties.lastPurchase.properties.totalCostCents,
       schemas.ProductPricing.properties.machinePrices.items.properties.priceCents,
       schemas.ProductPricing.properties.priceRange.properties.machineCount,
+      schemas.ProductDetail.properties.machines.items.properties.slots.items.properties.priceCents,
+      schemas.ProductDetail.properties.purchases.items.properties.units,
+      schemas.ProductDetail.properties.purchases.items.properties.totalCostCents,
     ];
 
     for (const property of moneyAndCounts) {
@@ -320,6 +325,20 @@ describe("the shapes a Swift client has to decode", () => {
       "integer",
       "null",
     ]);
+  });
+
+  it("spells what product detail does not know as null, never 0, so Swift reads optionals", () => {
+    const { properties } = document.components.schemas.ProductDetail;
+    const machine = properties.machines.items.properties;
+    const slot = machine.slots.items.properties;
+
+    expect(properties.product.$ref).toBe("#/components/schemas/Product");
+    expect(properties.cost.properties.lastPurchase.type).toEqual(["object", "null"]);
+    expect(machine.lastVisitAt.type).toEqual(["string", "null"]);
+    expect(machine.unitsLeft.type).toEqual(["integer", "null"]);
+    expect(machine.locationName.type).toEqual(["string", "null"]);
+    expect(slot.unitsLeft.type).toEqual(["integer", "null"]);
+    expect(properties.purchases.items.properties.unitCostCents.type).toEqual(["integer", "null"]);
   });
 
   it("spells a product with no cost or no machine as null objects, which Swift reads as optionals", () => {

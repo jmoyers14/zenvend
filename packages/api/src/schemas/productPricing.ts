@@ -4,7 +4,7 @@ import type { Assert, Equal } from "./exactly.ts";
 
 const cents = z.number().int();
 
-const lastPurchase = z
+export const lastPurchase = z
   .object({
     units: z.number().int(),
     totalCostCents: cents,

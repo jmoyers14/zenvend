@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { orgProtectedProcedure, router } from "../trpc.ts";
 import { ANALYTICS_EVENTS } from "../analytics/events.ts";
-import { productDto, productPricingDto } from "../schemas/index.ts";
+import { productDetailDto, productDto, productPricingDto } from "../schemas/index.ts";
 import { objectId } from "./validators.ts";
 
 const productInput = z.object({
@@ -58,6 +58,29 @@ export const productsRouter = router({
     .input(z.void())
     .output(z.array(productPricingDto))
     .query(({ ctx }) => ctx.services.pricingService.list(ctx.auth.orgId)),
+
+  detail: orgProtectedProcedure
+    .meta({
+      openapi: {
+        method: "GET",
+        path: "/products/{id}/detail",
+        tags: ["products"],
+        protect: true,
+        operationId: "getProductDetail",
+        summary: "One product's cost, the machines it is in with units left, and every purchase of it",
+        errorResponses: {
+          400: "Invalid input data",
+          401: "Authorization not provided",
+          403: "Insufficient access",
+          404: "No such product",
+          426: "This build is below the supported floor; the client must update.",
+          500: "Internal server error",
+        },
+      },
+    })
+    .input(z.object({ id: objectId() }))
+    .output(productDetailDto)
+    .query(({ ctx, input }) => ctx.services.productDetailService.get(ctx.auth.orgId, input.id)),
 
   get: orgProtectedProcedure
     .input(z.object({ id: objectId() }))

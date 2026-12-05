@@ -39,6 +39,8 @@ const purchaseSchema = new Schema(
 );
 
 purchaseSchema.index({ orgId: 1, purchasedAt: -1 });
+// Multikey: a product's purchase history matches on any of a purchase's lines.
+purchaseSchema.index({ orgId: 1, "lines.productId": 1 });
 // Keyset pagination reads in (purchasedAt desc, _id desc) order and compares on
 // the pair, because purchasedAt is not unique — several supply runs share a
 // date. _id has to be IN the index: Mongo orders equal-purchasedAt entries by

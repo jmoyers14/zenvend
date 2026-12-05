@@ -1,3 +1,5 @@
+import type { ReplacementCostLine } from "@zenvend/domain";
+
 /**
  * Purchase entity — one stock-buying run. Lines store the TOTAL cost, not a
  * unit cost: $14.99 / 30 doesn't divide evenly, and the total is what the
@@ -23,6 +25,11 @@ export interface Purchase {
   clientRequestId: string;
   createdAt: string;
   updatedAt: string;
+}
+
+/** One purchase line of one product, with its purchase's id, date and vendor: a product's purchase history. */
+export interface ProductPurchaseLine extends ReplacementCostLine {
+  readonly packId: string | null;
 }
 
 export type PurchaseInput = Omit<Purchase, "id" | "createdAt" | "updatedAt">;

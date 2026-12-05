@@ -5,6 +5,7 @@ import {
   machineDto,
   packDto,
   planogramDto,
+  productDetailDto,
   productDto,
   purchaseDto,
   visitDto,
@@ -14,6 +15,7 @@ describe("output schemas", () => {
   it("each registers a component id, so the spec emits named schemas", () => {
     expect(machineDto.meta()?.id).toBe("Machine");
     expect(productDto.meta()?.id).toBe("Product");
+    expect(productDetailDto.meta()?.id).toBe("ProductDetail");
     expect(packDto.meta()?.id).toBe("Pack");
     expect(planogramDto.meta()?.id).toBe("Planogram");
     expect(visitDto.meta()?.id).toBe("Visit");

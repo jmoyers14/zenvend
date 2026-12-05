@@ -485,6 +485,47 @@ paths:
         "500":
           description: Internal server error
           content: *a4
+  /products/{id}/detail:
+    get:
+      operationId: getProductDetail
+      summary: One product's cost, the machines it is in with units left, and every
+        purchase of it
+      tags:
+        - products
+      security:
+        - bearer: []
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{24}$
+          required: true
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductDetail"
+        "400":
+          description: Invalid input data
+          content: *a5
+        "401":
+          description: Authorization not provided
+          content: *a1
+        "403":
+          description: Insufficient access
+          content: *a2
+        "404":
+          description: No such product
+          content: *a7
+        "426":
+          description: This build is below the supported floor; the client must update.
+          content: *a3
+        "500":
+          description: Internal server error
+          content: *a4
   /products/{id}/barcode:
     put:
       operationId: attachProductBarcode
@@ -1620,6 +1661,194 @@ components:
         - suggestedPriceCents
         - priceRange
         - machinePrices
+    ProductDetail:
+      type: object
+      properties:
+        product:
+          $ref: "#/components/schemas/Product"
+        cost:
+          type: object
+          properties:
+            lastPurchase:
+              description: "The latest purchase line. Null when the product has never been
+                bought: no cost yet, never $0."
+              type:
+                - object
+                - "null"
+              properties:
+                units:
+                  type: integer
+                  minimum: -9007199254740991
+                  maximum: 9007199254740991
+                totalCostCents:
+                  type: integer
+                  minimum: -9007199254740991
+                  maximum: 9007199254740991
+                unitCostCents:
+                  type: integer
+                  minimum: -9007199254740991
+                  maximum: 9007199254740991
+                  description: "Display only: total ÷ units, rounded. Never multiply it by a
+                    count."
+                purchasedAt:
+                  type: string
+                  format: date-time
+                vendor:
+                  type: string
+              required:
+                - units
+                - totalCostCents
+                - unitCostCents
+                - purchasedAt
+                - vendor
+            averageUnitCostCents:
+              description: All-time weighted-average unit cost, display only. Null with no
+                cost yet.
+              type:
+                - integer
+                - "null"
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            suggestedPriceCents:
+              description: 2.25x the last price paid, up to the next quarter. Null with no
+                cost yet or a free product.
+              type:
+                - integer
+                - "null"
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+          required:
+            - lastPurchase
+            - averageUnitCostCents
+            - suggestedPriceCents
+        machines:
+          type: array
+          items:
+            type: object
+            properties:
+              machineId:
+                type: string
+              machineName:
+                type: string
+              locationId:
+                type: string
+              locationName:
+                description: Null when the machine's location has been deleted.
+                type:
+                  - string
+                  - "null"
+              lastVisitAt:
+                description: When the machine was last counted. Null when it has never been
+                  visited.
+                type:
+                  - string
+                  - "null"
+                format: date-time
+              unitsLeft:
+                description: Summed over the slots counted at the last visit. Null when none was
+                  counted.
+                type:
+                  - integer
+                  - "null"
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              slots:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    slotCode:
+                      type: string
+                    priceCents:
+                      type: integer
+                      minimum: -9007199254740991
+                      maximum: 9007199254740991
+                    marginFraction:
+                      description: Gross margin at this price over the last price paid, as a fraction.
+                        Null with no cost yet.
+                      type:
+                        - number
+                        - "null"
+                    isUnderTargetMarkup:
+                      type: boolean
+                    isShared:
+                      type: boolean
+                      description: Another product is in this slot too. unitsLeft is still only this
+                        product's.
+                    unitsLeft:
+                      description: Units of this product left when the machine's last visit walked
+                        away. Null when that visit did not count it here, never
+                        0.
+                      type:
+                        - integer
+                        - "null"
+                      minimum: -9007199254740991
+                      maximum: 9007199254740991
+                  required:
+                    - slotCode
+                    - priceCents
+                    - marginFraction
+                    - isUnderTargetMarkup
+                    - isShared
+                    - unitsLeft
+                description: Slots holding the product in the current planogram.
+            required:
+              - machineId
+              - machineName
+              - locationId
+              - locationName
+              - lastVisitAt
+              - unitsLeft
+              - slots
+          description: Active machines whose current planogram holds the product, by
+            machine name.
+        purchases:
+          type: array
+          items:
+            type: object
+            properties:
+              purchaseId:
+                type: string
+              purchasedAt:
+                type: string
+                format: date-time
+              vendor:
+                type: string
+              units:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+                description: This product's units in the purchase, loose and from packs.
+              totalCostCents:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              unitCostCents:
+                description: "Display only: total ÷ units, rounded. Null when units is 0."
+                type:
+                  - integer
+                  - "null"
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              packNames:
+                type: array
+                items:
+                  type: string
+                description: Packs the units came in. Empty when bought loose.
+            required:
+              - purchaseId
+              - purchasedAt
+              - vendor
+              - units
+              - totalCostCents
+              - unitCostCents
+              - packNames
+          description: Every purchase that included the product, newest first.
+      required:
+        - product
+        - cost
+        - machines
+        - purchases
     Purchase:
       type: object
       properties:

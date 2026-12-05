@@ -10,6 +10,7 @@ import type { MachineService } from "./services/MachineService/MachineService.ts
 import type { MachineTemplateService } from "./services/MachineTemplateService/MachineTemplateService.ts";
 import type { ProductService } from "./services/ProductService/ProductService.ts";
 import type { PricingService } from "./services/PricingService/PricingService.ts";
+import type { ProductDetailService } from "./services/ProductDetailService/ProductDetailService.ts";
 import type { ProductDataService } from "./services/ProductDataService/ProductDataService.ts";
 import type { BarcodeResolverService } from "./services/BarcodeResolverService/BarcodeResolverService.ts";
 import type { PlanogramService } from "./services/PlanogramService/PlanogramService.ts";
@@ -56,6 +57,7 @@ export interface Context {
     machineTemplateService: MachineTemplateService;
     productService: ProductService;
     pricingService: PricingService;
+    productDetailService: ProductDetailService;
     productDataService: ProductDataService;
     barcodeResolverService: BarcodeResolverService;
     planogramService: PlanogramService;

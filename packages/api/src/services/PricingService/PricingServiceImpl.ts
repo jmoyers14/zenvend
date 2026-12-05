@@ -31,6 +31,7 @@ import type {
   PricingService,
   ProductPricing,
 } from "./PricingService.ts";
+import { buildSellingSlots } from "../sellingSlots.ts";
 
 /** The slots in one machine that charge one price for a product: a MachinePrice before its margin. */
 type PriceGroup = Omit<MachinePrice, "marginFraction" | "isUnderTargetMarkup">;
@@ -75,39 +76,27 @@ export class PricingServiceImpl implements PricingService {
     );
   }
 
-  /**
-   * Keyed by machine and price, so one machine charging two prices shows both.
-   * Retired machines are skipped because nothing sells at their prices.
-   */
+  /** Keyed by machine and price, so one machine charging two prices shows both. */
   private buildPriceGroups(
     planograms: readonly Planogram[],
     machines: readonly Machine[],
   ): Map<string, PriceGroup[]> {
-    const sellingById = new Map(
-      machines.filter((machine) => machine.active).map((machine) => [machine.id, machine]),
-    );
     const groups = new Map<string, Map<string, PriceGroup>>();
 
-    for (const planogram of planograms) {
-      const machine = sellingById.get(planogram.machineId);
-      if (!machine) {
-        continue;
+    for (const { machine, slot } of buildSellingSlots(planograms, machines)) {
+      const forProduct = groups.get(slot.productId) ?? new Map<string, PriceGroup>();
+      const key = `${machine.id}\u0000${slot.priceCents}`;
+      const group = forProduct.get(key) ?? {
+        machineId: machine.id,
+        machineName: machine.name,
+        priceCents: slot.priceCents,
+        slotCodes: [],
+      };
+      if (!group.slotCodes.includes(slot.slotCode)) {
+        group.slotCodes.push(slot.slotCode);
       }
-      for (const slot of planogram.slots) {
-        const forProduct = groups.get(slot.productId) ?? new Map<string, PriceGroup>();
-        const key = `${machine.id}\u0000${slot.priceCents}`;
-        const group = forProduct.get(key) ?? {
-          machineId: machine.id,
-          machineName: machine.name,
-          priceCents: slot.priceCents,
-          slotCodes: [],
-        };
-        if (!group.slotCodes.includes(slot.slotCode)) {
-          group.slotCodes.push(slot.slotCode);
-        }
-        forProduct.set(key, group);
-        groups.set(slot.productId, forProduct);
-      }
+      forProduct.set(key, group);
+      groups.set(slot.productId, forProduct);
     }
 
     const byProduct = new Map<string, PriceGroup[]>();

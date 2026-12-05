@@ -14,7 +14,7 @@ The test is **what the phone does with it offline**.
 | Tier | What belongs here | Today | Stored as | Stale means |
 |---|---|---|---|---|
 | **Mirror** | Data the phone *captures against* offline: anything a visit or purchase needs, and every id the outbox sends back | Location · Machine · Planogram · Product · Pack · LatestVisit | One SwiftData `@Model` per entity, filled by `MirrorRefresher` | Wrong counts or a rejected submit, so it is refreshed in full and must be complete |
-| **Cache** | Read-only views the server *computes* and the phone only displays | Nothing yet. Planned: product pricing, purchase history per product | The last response per screen, shown with "as of <time>" | An older number on screen, nothing worse |
+| **Cache** | Read-only views the server *computes* and the phone only displays | Nothing yet. Planned: `GET /products/pricing` as one snapshot (`productPricing`) for the Products list, and `GET /products/{id}/detail` per product (`productDetail:<id>`): cost, machines with units left, purchase history | The last response per screen, shown with "as of <time>" | An older number on screen, nothing worse |
 | **Live** | Answers that are harmful when stale | Outbox submit results, the forced-update check, barcode-ownership conflicts | Not stored | Shown as unavailable offline, never as an old answer |
 
 **Promote only when the phone must act on it offline.** A cached view becomes
@@ -22,6 +22,12 @@ mirrored when something captured on the phone has to be checked or built
 against it without a network, for example if price changes were ever captured
 on the phone and sent through the outbox. A computed view never becomes a
 mirror just to work offline; the cache already covers that.
+
+**Units left come from the server, not the mirror.** The phone mirrors the
+latest visits and planograms, so it could work out units left itself, but
+that would copy `levelAfter` and the mixed-slot and not-counted rules into
+Swift. Product detail returns them computed; offline, they are as old as the
+cached response.
 
 **The cache still goes through the store.** Views read with `@Query` and never
 touch the network (`ios/ARCHITECTURE.md`), so a cached response is a row in the
