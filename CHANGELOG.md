@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/jmoyers14/zenvend/compare/v1.1.1...v1.2.0) (2026-12-05)
+
+
+### Features
+
+* product detail with machines and purchase history ([#107](https://github.com/jmoyers14/zenvend/issues/107)) ([2255230](https://github.com/jmoyers14/zenvend/commit/22552301469d84576e4a5b48ad422b497310c273))
+
 ## [1.1.1](https://github.com/jmoyers14/zenvend/compare/v1.1.0...v1.1.1) (2026-12-04)
 
 
