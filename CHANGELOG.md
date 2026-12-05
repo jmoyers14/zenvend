@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.1](https://github.com/jmoyers14/zenvend/compare/v1.1.0...v1.1.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **api:** read a YYYY-MM-DD range as whole local days ([#104](https://github.com/jmoyers14/zenvend/issues/104)) ([8dac722](https://github.com/jmoyers14/zenvend/commit/8dac7227514da2c14828d3df0aea31a401648811))
+* **api:** tell sold 0 apart from not measured in machine_pnl ([#105](https://github.com/jmoyers14/zenvend/issues/105)) ([abe2932](https://github.com/jmoyers14/zenvend/commit/abe293239a9736c37299ff625a2cf292c84aae7e))
+
 ## [1.1.0](https://github.com/jmoyers14/zenvend/compare/v1.0.0...v1.1.0) (2026-12-03)
 
 
