@@ -83,6 +83,12 @@ export interface VisitListFilter {
   limit?: number | null;
 }
 
+/** A machine's newest visit and the one before it, for reads that need both. */
+export interface LatestVisitPair {
+  latest: Visit;
+  previous: Visit | null;
+}
+
 /** The window a P&L read asks for. */
 export interface VisitRange {
   from?: string | null;

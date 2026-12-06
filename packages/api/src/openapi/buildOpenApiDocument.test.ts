@@ -11,6 +11,7 @@ const COMMITTED = path.join(import.meta.dir, "../../../../openapi/zenvend.yaml")
 const EXPECTED_PATHS = [
   "/barcode-candidate",
   "/client-support",
+  "/inventory/value",
   "/locations",
   "/machines",
   "/me",

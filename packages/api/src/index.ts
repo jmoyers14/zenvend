@@ -12,6 +12,7 @@ import {
   MOBILE_CLIENT_SUPPORT_SERVICE_TOKEN,
   PRODUCT_SERVICE_TOKEN,
   PNL_SERVICE_TOKEN,
+  INVENTORY_SERVICE_TOKEN,
   PURCHASE_SERVICE_TOKEN,
   VISIT_SERVICE_TOKEN,
 } from "./services/index.ts";
@@ -31,6 +32,7 @@ import type { ProductService } from "./services/ProductService/ProductService.ts
 import type { PurchaseService } from "./services/PurchaseService/PurchaseService.ts";
 import type { VisitService } from "./services/VisitService/VisitService.ts";
 import type { PnlService } from "./services/PnlService/PnlService.ts";
+import type { InventoryService } from "./services/InventoryService/InventoryService.ts";
 import type { BarcodeResolverService } from "./services/BarcodeResolverService/BarcodeResolverService.ts";
 import { ANALYTICS_CLIENT_TOKEN, APP_CONFIG_TOKEN } from "@zenvend/platform";
 import type { AnalyticsClient, AppConfig, Logger } from "@zenvend/platform";
@@ -159,6 +161,7 @@ function resolveAgentServices(): AgentServices {
     purchaseService: container.resolve<PurchaseService>(PURCHASE_SERVICE_TOKEN),
     visitService: container.resolve<VisitService>(VISIT_SERVICE_TOKEN),
     pnlService: container.resolve<PnlService>(PNL_SERVICE_TOKEN),
+    inventoryService: container.resolve<InventoryService>(INVENTORY_SERVICE_TOKEN),
     barcodeResolverService: container.resolve<BarcodeResolverService>(
       BARCODE_RESOLVER_SERVICE_TOKEN,
     ),

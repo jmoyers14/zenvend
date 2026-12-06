@@ -1,6 +1,10 @@
-import { calendarDateAfter } from "@zenvend/domain";
+import {
+  businessDayToday,
+  type CalendarDate,
+  endOfBusinessDay,
+  startOfBusinessDay,
+} from "@zenvend/domain";
 import { AgentToolError } from "./AgentTool.ts";
-import { zoneOffsetMsAt } from "./businessTime.ts";
 
 /** The `from`/`to` description every dated tool shares. */
 export const FROM_DESCRIPTION =
@@ -17,16 +21,6 @@ const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 // The zone is required: without one, the server reads the time in UTC.
 const ISO_INSTANT =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
-
-/**
- * Midnight is never inside a DST jump in this zone (they happen at 2am), so
- * one correction after the first guess lands exactly.
- */
-const startOfLocalDayMs = (date: string): number => {
-  const midnightUtc = Date.parse(`${date}T00:00:00Z`);
-  const guess = midnightUtc - zoneOffsetMsAt(midnightUtc);
-  return midnightUtc - zoneOffsetMsAt(guess);
-};
 
 const isCalendarDate = (value: string): boolean => CALENDAR_DATE.test(value);
 
@@ -55,7 +49,7 @@ const instantFrom = (from: string | undefined): string | null => {
     return from;
   }
   assertRealDate(from);
-  return new Date(startOfLocalDayMs(from)).toISOString();
+  return startOfBusinessDay(from);
 };
 
 const instantTo = (to: string | undefined): string | null => {
@@ -67,13 +61,12 @@ const instantTo = (to: string | undefined): string | null => {
     return to;
   }
   assertRealDate(to);
-  const nextDayStart = startOfLocalDayMs(calendarDateAfter(to, 1));
-  return new Date(nextDayStart - 1).toISOString();
+  return endOfBusinessDay(to);
 };
 
 /**
  * A tool's `from`/`to` as the inclusive instants the repositories filter on.
- * A YYYY-MM-DD is a whole local day in BUSINESS_TIME_ZONE; anything else, such
+ * A YYYY-MM-DD is a whole business day (San Diego); anything else, such
  * as a full ISO instant, passes through as given.
  */
 export const instantRangeFor = (input: {
@@ -92,4 +85,20 @@ export const instantRangeFor = (input: {
     );
   }
   return range;
+};
+
+/** The `asOf`/`date` description for tools that take one day. */
+export const DAY_DESCRIPTION =
+  "One local calendar day in the business's time zone, as YYYY-MM-DD.";
+
+/** A day a tool can read: YYYY-MM-DD, real, and not after today in the business's zone. */
+export const pastBusinessDayFrom = (value: string): CalendarDate => {
+  if (!isCalendarDate(value)) {
+    throw new AgentToolError(`"${value}" is not a day. Use YYYY-MM-DD, such as 2026-11-30.`);
+  }
+  assertRealDate(value);
+  if (value > businessDayToday()) {
+    throw new AgentToolError(`${value} hasn't happened yet. Pick today or an earlier day.`);
+  }
+  return value;
 };

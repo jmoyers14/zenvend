@@ -27,6 +27,7 @@ import type {
   Pack,
   PackInput,
   PackRepository,
+  LatestVisitPair,
   Visit,
   VisitInput,
   VisitListFilter,
@@ -751,6 +752,23 @@ export class FakeVisitRepository implements VisitRepository {
       byMachine.set(row.machineId, row);
     }
     return [...byMachine.values()];
+  }
+
+  async findLatestPairsByOrg(
+    orgId: string,
+    countedAtOrBefore: string,
+  ): Promise<LatestVisitPair[]> {
+    const byMachine = new Map<string, Visit[]>();
+    const counted = this.live(orgId)
+      .filter((r) => Date.parse(r.countedAt) <= Date.parse(countedAtOrBefore))
+      .sort(byVisitOrder);
+    for (const row of counted) {
+      byMachine.set(row.machineId, [...(byMachine.get(row.machineId) ?? []), row]);
+    }
+    return [...byMachine.values()].map((ofMachine) => ({
+      latest: ofMachine[ofMachine.length - 1],
+      previous: ofMachine[ofMachine.length - 2] ?? null,
+    }));
   }
 
   async findLatestByMachine(
