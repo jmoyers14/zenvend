@@ -70,6 +70,7 @@ struct PurchaseLogView: View {
             footer
         }
         .navigationTitle(purchaseSummary)
+        .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
         .task {
             if let api { model.configure(api: api) }

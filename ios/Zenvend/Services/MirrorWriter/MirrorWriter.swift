@@ -108,6 +108,7 @@ final class MirrorWriter {
         try deleteEvery(StoredPack.self)
         try deleteEvery(StoredPlanogram.self)
         try deleteEvery(StoredLatestVisit.self)
+        try deleteEvery(CachedResponse.self)
     }
 
     /// Per instance, not `context.delete(model:)`: individual deletes are

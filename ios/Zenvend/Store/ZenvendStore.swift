@@ -16,6 +16,7 @@ enum ZenvendStore {
         StoreMetadata.self,
         OutboxItem.self,
         VisitDraft.self,
+        CachedResponse.self,
     ])
 
     /// The on-disk container the app runs against.

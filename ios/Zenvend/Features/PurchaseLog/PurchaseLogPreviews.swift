@@ -49,25 +49,6 @@ private enum PurchasePreviewData {
     }
 }
 
-/// Every call fails the way a phone with no signal does.
-private struct OfflineZenvendAPI: ZenvendAPI {
-    private var offline: URLError { URLError(.notConnectedToInternet) }
-
-    func fetchClientSupport(build: Int) async throws -> RemoteClientSupport { throw offline }
-    func fetchIdentity() async throws -> RemoteIdentity { throw offline }
-    func fetchLocations() async throws -> [RemoteLocation] { throw offline }
-    func fetchMachines() async throws -> [RemoteMachine] { throw offline }
-    func fetchProducts() async throws -> [RemoteProduct] { throw offline }
-    func fetchPacks() async throws -> [RemotePack] { throw offline }
-    func fetchCurrentPlanograms() async throws -> [RemotePlanogram] { throw offline }
-    func fetchLatestVisits() async throws -> [RemoteVisit] { throw offline }
-    func fetchBarcodeCandidate(code: String) async throws -> RemoteCandidate? { throw offline }
-    func createProduct(_ draft: RemoteProductDraft) async throws -> RemoteProduct { throw offline }
-    func createPack(_ draft: RemotePackDraft) async throws -> RemotePack { throw offline }
-    func attachProductBarcode(productId: String, code: String) async throws -> RemoteProduct { throw offline }
-    func attachPackBarcode(packId: String, code: String) async throws -> RemotePack { throw offline }
-}
-
 private struct PurchasePreview<Content: View>: View {
     let container = PurchasePreviewData.makeContainer()
     @ViewBuilder let content: () -> Content
@@ -76,7 +57,7 @@ private struct PurchasePreview<Content: View>: View {
         NavigationStack {
             content()
         }
-        .environment(MirrorRefresher(api: OfflineZenvendAPI(), writer: MirrorWriter(context: container.mainContext)))
+        .environment(MirrorRefresher(api: PreviewZenvendAPI(), writer: MirrorWriter(context: container.mainContext)))
         .modelContainer(container)
     }
 }

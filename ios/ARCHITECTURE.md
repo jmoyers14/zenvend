@@ -92,9 +92,10 @@ closely, but a protocol with exactly one implementation is ceremony.
 ```
 ZenvendApp
  └─ LocalLockGate              ← biometric / passcode: the ONLY gate
-     └─ RootView
-         ├─ LocationList → MachineList → MachineFace   (never checks auth)
-         └─ AccountView                                 (sign-in lives here)
+     └─ RootView → tabs
+         ├─ Machines: LocationList → MachineList → MachineFace   (never checks auth)
+         ├─ Products: ProductList → ProductDetail                 (cached, never checks auth)
+         └─ AccountView                          (sign-in lives here, from either tab)
 ```
 
 **Not** `if clerk.user == nil { SignInView } else { RootView }`, which is what
@@ -129,7 +130,7 @@ app target go back to a MainActor default without the conflict.
 
 **Why it's safe today:** every stateful or UI-facing type already carries an
 explicit `@MainActor` — `ClerkSession`, `LocalLock`, `ClientSupport`,
-`MirrorWriter`, `MirrorRefresher`, `DevFixtureLoader` — `ZenvendApp` and the
+`MirrorWriter`, `MirrorRefresher`, `ProductCache`, `DevFixtureLoader` — `ZenvendApp` and the
 views inherit main-actor isolation from SwiftUI's `App` and `View`
 conformances, and the app's only `ModelContext` (`container.mainContext`) is
 consumed exclusively inside that annotated path. `ModelContext` is not `Sendable`; the default

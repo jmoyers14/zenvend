@@ -9,6 +9,7 @@ struct ZenvendApp: App {
     @State private var lock = LocalLock()
     @State private var refresher: MirrorRefresher
     @State private var submitter: OutboxSubmitter
+    @State private var productCache: ProductCache
     private let container: ModelContainer
     /// Handed to feature screens through `\.zenvendAPI` — `PurchaseLogView`
     /// is the first to need the raw client rather than a service built on it.
@@ -35,6 +36,9 @@ struct ZenvendApp: App {
                 writer: MirrorWriter(context: container.mainContext)
             )
         )
+        _productCache = State(
+            initialValue: ProductCache(api: api, context: container.mainContext)
+        )
         _submitter = State(
             initialValue: OutboxSubmitter(
                 api: api,
@@ -51,6 +55,7 @@ struct ZenvendApp: App {
             .environment(clientSupport)
             .environment(refresher)
             .environment(submitter)
+            .environment(productCache)
             .environment(\.zenvendAPI, api)
             .modelContainer(container)
             .task {

@@ -14,7 +14,7 @@ The test is **what the phone does with it offline**.
 | Tier | What belongs here | Today | Stored as | Stale means |
 |---|---|---|---|---|
 | **Mirror** | Data the phone *captures against* offline: anything a visit or purchase needs, and every id the outbox sends back | Location · Machine · Planogram · Product · Pack · LatestVisit | One SwiftData `@Model` per entity, filled by `MirrorRefresher` | Wrong counts or a rejected submit, so it is refreshed in full and must be complete |
-| **Cache** | Read-only views the server *computes* and the phone only displays | Nothing yet. Planned: `GET /products/pricing` as one snapshot (`productPricing`) for the Products list, and `GET /products/{id}/detail` per product (`productDetail:<id>`): cost, machines with units left, purchase history | The last response per screen, shown with "as of <time>" | An older number on screen, nothing worse |
+| **Cache** | Read-only views the server *computes* and the phone only displays | `GET /products/pricing` as one snapshot (`productPricing`) for the Products list, and `GET /products/{id}/detail` per product (`productDetail:<id>`): cost, machines with units left, purchase history | One `CachedResponse` row per key (JSON payload, `fetchedAt`), written by `ProductCache`, shown with "As of <time>" | An older number on screen, nothing worse |
 | **Live** | Answers that are harmful when stale | Outbox submit results, the forced-update check, barcode-ownership conflicts | Not stored | Shown as unavailable offline, never as an old answer |
 
 **Promote only when the phone must act on it offline.** A cached view becomes

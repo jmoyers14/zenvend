@@ -48,6 +48,7 @@ struct NewCaseView: View {
                 .disabled(!draft.isReadyForContents)
         }
         .navigationTitle("New case")
+        .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $isAddingContents) {
             CaseContentsView(purchase: purchase)

@@ -64,6 +64,7 @@ struct CaseContentsView: View {
             .disabled(isWorking)
         }
         .navigationTitle("Case contents")
+        .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: destination) { pushed in
             switch pushed {
@@ -166,6 +167,7 @@ private struct CaseContentSearch: View {
             }
         }
         .navigationTitle("Add to the case")
+        .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: blankCreateBinding) {
             if let inner = resolver.contentResolver {
