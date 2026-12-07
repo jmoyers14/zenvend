@@ -12,7 +12,7 @@ export interface InventoryLine {
 /** Where a place's units were read from. */
 export type InventorySource =
   | { kind: "visit"; visitId: string; countedAt: string }
-  | { kind: "storageCount"; storageCountId: string; countedAt: string };
+  | { kind: "storageCount"; storageCountId: string; countedOn: CalendarDate };
 
 /** A machine, or storage. */
 export interface InventoryPlace {
@@ -65,13 +65,16 @@ export interface InventoryValue {
   /** Machines by name then location, storage last. */
   places: InventoryPlace[];
   warnings: InventoryWarning[];
+  /** A draft count on or before `asOf`, newer than any count used. Not in the value until it's complete. */
+  unusedStorageDraft: { storageCountId: string; countedOn: CalendarDate } | null;
 }
 
 export interface InventoryService {
   /**
    * What the stock was worth at cost at the end of `asOf`, a business calendar
-   * day: each machine as its last visit left it, plus storage. Valued at the
-   * same average cost the P&L uses, so it moves as purchases are logged.
+   * day: each machine as its last visit left it, plus the latest complete
+   * storage count on or before it. Valued at the same average cost the P&L
+   * uses, so it moves as purchases are logged.
    */
   value(orgId: string, asOf: CalendarDate): Promise<InventoryValue>;
 }

@@ -4,6 +4,7 @@ import type { Assert, Equal } from "./exactly.ts";
 
 const cents = z.number().int();
 const isoInstant = z.string().meta({ format: "date-time" });
+const calendarDay = z.string().describe("A business calendar day, YYYY-MM-DD.");
 
 const inventoryLine = z.object({
   productId: z.string(),
@@ -17,7 +18,7 @@ const inventoryLine = z.object({
 const inventorySource = z
   .discriminatedUnion("kind", [
     z.object({ kind: z.literal("visit"), visitId: z.string(), countedAt: isoInstant }),
-    z.object({ kind: z.literal("storageCount"), storageCountId: z.string(), countedAt: isoInstant }),
+    z.object({ kind: z.literal("storageCount"), storageCountId: z.string(), countedOn: calendarDay }),
   ]);
 
 const inventoryPlace = z.object({
@@ -76,6 +77,10 @@ export const inventoryValueDto = z
     totals: z.object({ valueCents: cents, units: z.number().int(), noCostUnits: z.number().int() }),
     places: z.array(inventoryPlace).describe("Machines by name then location, storage last."),
     warnings: z.array(inventoryWarning),
+    unusedStorageDraft: z
+      .object({ storageCountId: z.string(), countedOn: calendarDay })
+      .nullable()
+      .describe("A draft count on or before asOf, newer than any count used. Not in the value until it's complete."),
   })
   .meta({ id: "InventoryValue" });
 
