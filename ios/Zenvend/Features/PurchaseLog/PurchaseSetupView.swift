@@ -74,8 +74,6 @@ struct PurchaseSetupView: View {
         .lagoonBackground()
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Log Purchase")
-        // Capture screens have their own footer actions; the tab bar would
-        // crowd them and invite leaving mid-capture.
         .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

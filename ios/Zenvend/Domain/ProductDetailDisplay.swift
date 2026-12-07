@@ -1,9 +1,9 @@
 import Foundation
 
-/// The figures above the Machines and Purchases tabs. Ported from the web's
-/// `buildDetailSummary`.
+/// The tiles above the Machines and Purchases tabs, as the web's
+/// `buildDetailSummary` computes them.
 nonisolated struct ProductDetailSummary: Equatable, Sendable {
-    /// Across every slot of every machine. `nil` when the product is in none.
+    /// `nil` when the product is in no machine.
     let priceRangeText: String?
     /// `nil` when no machine's last visit counted the product: unknown, not 0.
     let unitsLeft: Int?
@@ -22,18 +22,11 @@ nonisolated struct ProductDetailSummary: Equatable, Sendable {
         unvisitedMachineCount = machines.filter { $0.lastVisitAt == nil }.count
     }
 
-    /// The sentence under the summary: where the last price came from, the
-    /// suggested price, and why units left may be short.
-    static func costNote(
-        cost: RemoteProductCost,
-        unvisitedMachineCount: Int,
-        now: Date,
-        timeZone: TimeZone = .current
-    ) -> String {
+    /// The sentence under the tiles.
+    func costNote(for cost: RemoteProductCost, dates: ShortDateFormat) -> String {
         var sentences: [String] = []
         if let last = cost.lastPurchase {
-            let date = DisplayFormat.shortDate(last.purchasedAt, now: now, timeZone: timeZone)
-            sentences.append("Last bought at \(last.vendor), \(date): \(last.units) for \(Money.formatCents(last.totalCostCents)).")
+            sentences.append("Last bought at \(last.vendor), \(dates.format(last.purchasedAt)): \(last.units) for \(Money.formatCents(last.totalCostCents)).")
         } else {
             sentences.append("No purchases yet.")
         }
@@ -49,9 +42,9 @@ nonisolated struct ProductDetailSummary: Equatable, Sendable {
     }
 }
 
-/// One machine card on the Machines tab. Price and margin are at the cheapest
-/// slot, the worst case, as the web's `buildMachineDisplay` has them.
-nonisolated struct MachineDisplay: Equatable, Sendable {
+/// One machine card. Price and margin are at the cheapest slot, the worst
+/// case, as the web's `buildMachineDisplay` has them.
+nonisolated struct ProductMachineDisplay: Equatable, Sendable {
     let priceText: String
     /// "54% margin", or "No cost yet".
     let marginText: String
@@ -85,16 +78,16 @@ nonisolated struct MachineDisplay: Equatable, Sendable {
     }
 
     /// "11 left after Dec 3", "Not counted on Dec 3", or "No visit yet".
-    func unitsLeftText(now: Date, timeZone: TimeZone = .current) -> String {
+    func unitsLeftText(dates: ShortDateFormat) -> String {
         guard let lastVisitAt else { return "No visit yet" }
-        let date = DisplayFormat.shortDate(lastVisitAt, now: now, timeZone: timeZone)
+        let date = dates.format(lastVisitAt)
         guard let unitsLeft else { return "Not counted on \(date)" }
         return "\(unitsLeft) left after \(date)"
     }
 }
 
 /// One row on the Purchases tab.
-nonisolated struct PurchaseDisplay: Equatable, Sendable {
+nonisolated struct ProductPurchaseDisplay: Equatable, Sendable {
     let unitCostText: String
     /// "Nov 28 · 36 units".
     let dateAndUnitsText: String
@@ -102,16 +95,10 @@ nonisolated struct PurchaseDisplay: Equatable, Sendable {
     /// `nil` when bought loose.
     let packsText: String?
 
-    init(purchase: RemoteProductPurchase, now: Date, timeZone: TimeZone = .current) {
+    init(purchase: RemoteProductPurchase, dates: ShortDateFormat) {
         unitCostText = purchase.unitCostCents.map(Money.formatCents) ?? Money.unknownAmount
-        let date = DisplayFormat.shortDate(purchase.purchasedAt, now: now, timeZone: timeZone)
-        dateAndUnitsText = "\(date) · \(DisplayFormat.units(purchase.units))"
+        dateAndUnitsText = "\(dates.format(purchase.purchasedAt)) · \(DisplayFormat.units(purchase.units))"
         totalText = Money.formatCents(purchase.totalCostCents)
         packsText = purchase.packNames.isEmpty ? nil : purchase.packNames.joined(separator: ", ")
     }
-}
-
-extension Money {
-    /// The web's `UNKNOWN_AMOUNT`: a figure we don't have, never 0.
-    static let unknownAmount = "—"
 }

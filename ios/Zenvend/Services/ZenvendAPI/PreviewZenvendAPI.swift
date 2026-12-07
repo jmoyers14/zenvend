@@ -1,9 +1,8 @@
 #if DEBUG
 import Foundation
 
-/// The network for Xcode's canvas. Every call fails the way a phone with no
-/// signal does, except the product reads it is given answers for, so a
-/// preview never reaches for Clerk.
+/// Fails every call as a phone with no signal does, except the product reads
+/// it is given answers for.
 struct PreviewZenvendAPI: ZenvendAPI {
     var productPricing: [RemoteProductPricing]?
     var productDetails: [String: RemoteProductDetail] = [:]

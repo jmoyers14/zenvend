@@ -4,9 +4,6 @@ import XCTest
 
 @testable import Zenvend
 
-/// The two cached product reads through the generated client: every nullable
-/// field arriving as `null` and as a value, and the 404 the cache tells apart
-/// from no signal.
 @MainActor
 final class ZenvendAPIClientProductTests: XCTestCase {
     private let productId = String(repeating: "a", count: 24)
@@ -22,7 +19,7 @@ final class ZenvendAPIClientProductTests: XCTestCase {
 
     // MARK: - Pricing
 
-    func testPricingMapsEveryField() async throws {
+    func testPricingKeepsTheLastPurchase_andIgnoresTheMachineFieldsTheListDoesNotShow() async throws {
         let client = makeClient(status: 200, json: """
         [{"productId":"p-1",
           "lastPurchase":{"units":36,"totalCostCents":2079,"unitCostCents":58,
@@ -41,21 +38,12 @@ final class ZenvendAPIClientProductTests: XCTestCase {
                 lastPurchase: RemoteLastPurchase(
                     units: 36, totalCostCents: 2079, unitCostCents: 58,
                     purchasedAt: Date(timeIntervalSince1970: 1_795_888_800), vendor: "Costco"
-                ),
-                averageUnitCostCents: 59,
-                suggestedPriceCents: 150,
-                priceRange: RemotePriceRange(minPriceCents: 125, maxPriceCents: 150, machineCount: 2),
-                machinePrices: [
-                    RemoteMachinePrice(
-                        machineId: "m-1", machineName: "Kisco Break Room", priceCents: 125,
-                        slotCodes: ["A4", "B2"], marginFraction: 0.538, isUnderTargetMarkup: true
-                    ),
-                ]
+                )
             ),
         ])
     }
 
-    func testPricingForANeverBoughtProductInNoMachine() async throws {
+    func testPricingForANeverBoughtProduct() async throws {
         let client = makeClient(status: 200, json: """
         [{"productId":"p-1","lastPurchase":null,"averageUnitCostCents":null,
           "suggestedPriceCents":null,"priceRange":null,"machinePrices":[]}]
@@ -63,12 +51,7 @@ final class ZenvendAPIClientProductTests: XCTestCase {
 
         let pricing = try await client.fetchProductPricing()
 
-        XCTAssertEqual(pricing, [
-            RemoteProductPricing(
-                productId: "p-1", lastPurchase: nil, averageUnitCostCents: nil,
-                suggestedPriceCents: nil, priceRange: nil, machinePrices: []
-            ),
-        ])
+        XCTAssertEqual(pricing, [RemoteProductPricing(productId: "p-1", lastPurchase: nil)])
     }
 
     // MARK: - Detail
@@ -119,9 +102,7 @@ final class ZenvendAPIClientProductTests: XCTestCase {
         ])
     }
 
-    /// Every null the server documents: no cost, a deleted location, a machine
-    /// never visited, a slot not counted, a zero-unit line.
-    func testDetailKeepsEveryNullAsUnknown() async throws {
+    func testDetailKeepsEveryNullAsUnknown_noCostDeletedLocationNeverVisitedNotCountedZeroUnits() async throws {
         let client = makeClient(status: 200, json: """
         {"product":\(productJson),
          "cost":{"lastPurchase":null,"averageUnitCostCents":null,"suggestedPriceCents":null},

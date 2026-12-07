@@ -1,27 +1,31 @@
 import Foundation
 
-/// The line under a cached screen: shown whenever what is on screen may not be
-/// current, and never once a refresh has just succeeded.
+/// The line under a screen showing saved data: present whenever what is on
+/// screen may not be current.
 nonisolated enum CacheFreshness {
-    static func footerText(fetchedAt: Date?, state: CacheRefreshState, now: Date) -> String? {
+    /// Younger than this, a copy reads as current.
+    static let freshFor: TimeInterval = 5 * 60
+
+    static func footerText(fetchedAt: Date?, state: ProductCacheState, now: Date) -> String? {
         guard let fetchedAt else {
             switch state {
             case .refreshing: return "Loading…"
-            case .failed(let message): return "Not saved on this phone yet · \(message)"
-            case .idle, .refreshed, .notFound: return nil
+            case .failed(let failure): return "Nothing saved on this phone yet · \(failure.message)"
+            case .idle, .synced, .notFound: return nil
             }
         }
 
         let age = relativeAge(of: fetchedAt, now: now)
         switch state {
-        case .idle: return "As of \(age)"
-        case .refreshing: return "Updating · as of \(age)"
-        case .failed(let message): return "As of \(age) · \(message)"
-        case .refreshed, .notFound: return nil
+        case .refreshing:
+            return "Updating · as of \(age)"
+        case .failed(let failure):
+            return "As of \(age) · \(failure.message)"
+        case .idle, .synced, .notFound:
+            return now.timeIntervalSince(fetchedAt) < freshFor ? nil : "As of \(age)"
         }
     }
 
-    /// "2 hours ago", the same wording as the Locations badge.
     private static func relativeAge(of date: Date, now: Date) -> String {
         let formatter = RelativeDateTimeFormatter()
         formatter.locale = Locale(identifier: "en_US")
