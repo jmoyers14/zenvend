@@ -105,7 +105,7 @@ export class InventoryServiceImpl implements InventoryService {
 
     const readings = valued
       .map((machine) =>
-        this.readMachine({
+        this.machineReadingFor({
           machine,
           lastTwoVisits: lastTwoVisitsByMachine.get(machine.id) ?? null,
           costBasis,
@@ -138,7 +138,7 @@ export class InventoryServiceImpl implements InventoryService {
    * summed per product. Lines below zero, and slots the last visit skipped,
    * are left out and reported instead of guessed at.
    */
-  private readMachine({
+  private machineReadingFor({
     machine,
     lastTwoVisits,
     costBasis,
@@ -151,7 +151,7 @@ export class InventoryServiceImpl implements InventoryService {
     productNames: Names;
     locationNames: Names;
   }): MachineReading {
-    const header = {
+    const machineFields = {
       kind: "machine" as const,
       machineId: machine.id,
       name: machine.name,
@@ -159,7 +159,7 @@ export class InventoryServiceImpl implements InventoryService {
       isActive: machine.active,
     };
     if (!lastTwoVisits) {
-      return { place: { ...header, source: null, lines: [], ...sumOf([]) }, warnings: [] };
+      return { place: { ...machineFields, source: null, lines: [], ...sumOf([]) }, warnings: [] };
     }
 
     const { latest, previous } = lastTwoVisits;
@@ -189,12 +189,12 @@ export class InventoryServiceImpl implements InventoryService {
 
     const lines = [...unitsByProduct]
       .filter(([, units]) => units > 0)
-      .map(([productId, units]) => this.valueLine({ productId, productName: nameOf(productId), units, costBasis }))
+      .map(([productId, units]) => this.inventoryLineFor({ productId, productName: nameOf(productId), units, costBasis }))
       .sort((a, b) => a.productName.localeCompare(b.productName));
 
     return {
       place: {
-        ...header,
+        ...machineFields,
         source: { kind: "visit", visitId: latest.id, countedAt: latest.countedAt },
         lines,
         ...sumOf(lines),
@@ -203,11 +203,7 @@ export class InventoryServiceImpl implements InventoryService {
     };
   }
 
-  /**
-   * The same rule the P&L uses for a missing line (`diffVisits`): a slot the
-   * previous visit left stock in, with no line now. Units are the previous
-   * visit's level, which is all that is known of them.
-   */
+  /** Slots the previous visit left stock in that the last visit has no line for, by the P&L's rule (`diffVisits`). */
   private uncountedSlotsOf(
     machineId: string,
     previous: Visit,
@@ -238,7 +234,7 @@ export class InventoryServiceImpl implements InventoryService {
   }
 
   /** `cogsForUnits` rounds once, from the summed cost, exactly as the P&L does. */
-  private valueLine({
+  private inventoryLineFor({
     productId,
     productName,
     units,

@@ -1,7 +1,8 @@
+import { businessDayOf } from "@zenvend/domain";
 import { z } from "zod";
 import { BUSINESS_PARAM, defineTool } from "./AgentTool.ts";
 import { FROM_DESCRIPTION, instantRangeFor, TO_DESCRIPTION } from "./dateRange.ts";
-import { formatDay, formatMoney, pluralize } from "./format.ts";
+import { formatMoney, pluralize } from "./format.ts";
 import { buildProductNames, nameOr } from "./lookups.ts";
 
 const DEFAULT_LIMIT = 20;
@@ -81,7 +82,7 @@ export const recentPurchases = defineTool({
           ? `\n    (receipt says ${formatMoney(row.receiptTotalCents)}, lines add to ${formatMoney(row.lineTotalCents)})`
           : "";
       const notes = row.notes === null ? "" : `\n    note: ${row.notes}`;
-      return `- ${formatDay(row.purchasedAt)} — ${row.vendor}, ${formatMoney(row.lineTotalCents)}\n${lines.join("\n")}${mismatch}${notes}`;
+      return `- ${businessDayOf(row.purchasedAt)} — ${row.vendor}, ${formatMoney(row.lineTotalCents)}\n${lines.join("\n")}${mismatch}${notes}`;
     });
 
     const more =

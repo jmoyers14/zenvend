@@ -1,7 +1,8 @@
+import { businessDayOf } from "@zenvend/domain";
 import { z } from "zod";
 import { BUSINESS_PARAM, defineTool } from "./AgentTool.ts";
 import { FROM_DESCRIPTION, instantRangeFor, TO_DESCRIPTION } from "./dateRange.ts";
-import { formatDay, pluralize } from "./format.ts";
+import { pluralize } from "./format.ts";
 import {
   buildLocationNames,
   buildProductNames,
@@ -98,7 +99,7 @@ export const recentVisits = defineTool({
 
     const lines = rows.map((row) => {
       const parts = [
-        `${formatDay(row.countedAt)} — ${row.machineName} at ${row.locationName}`,
+        `${businessDayOf(row.countedAt)} — ${row.machineName} at ${row.locationName}`,
         `${pluralize(row.slotsCounted, "slot")} counted`,
         `${row.unitsAdded} added`,
       ];

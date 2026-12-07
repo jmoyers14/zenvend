@@ -42,6 +42,11 @@ describe("businessDayOf", () => {
   it("reads the first local minute as the new day", () => {
     expect(businessDayOf("2026-12-01T08:00:00.000Z")).toBe("2026-12-01");
   });
+
+  // The web and iOS apps store a purchase at local midday.
+  it("keeps a purchase stored at local midday on its own day", () => {
+    expect(businessDayOf("2026-11-30T20:00:00.000Z")).toBe("2026-11-30");
+  });
 });
 
 describe("businessDayToday", () => {

@@ -1,3 +1,4 @@
+import { isCalendarDate } from "@zenvend/domain";
 import { z } from "zod";
 
 /**
@@ -19,15 +20,9 @@ export const objectId = () =>
  *  which an ISO-8601 formatter may well emit. */
 export const instant = () => z.string().datetime({ offset: true });
 
-/** A calendar day, "YYYY-MM-DD", that exists: 2026-02-30 survives a regex but not a round trip. */
+/** A calendar day, "YYYY-MM-DD", that exists. The regex is there for the OpenAPI pattern. */
 export const calendarDate = () =>
   z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "must be YYYY-MM-DD")
-    .refine(
-      (date) => {
-        const midnightUtc = Date.parse(`${date}T00:00:00Z`);
-        return !Number.isNaN(midnightUtc) && new Date(midnightUtc).toISOString().startsWith(date);
-      },
-      { message: "must be a real date" },
-    );
+    .refine(isCalendarDate, { message: "must be a real date" });

@@ -64,7 +64,7 @@ const warningLineFor = (warning: InventoryWarning, machineLabels: Map<string, st
   return `- ${where}: ${warning.productName} went to ${warning.units} at the last visit (more pulled than was there), so the line is left out.`;
 };
 
-const narrate = (value: InventoryValue, orgName: string): string => {
+const narrationFor = (value: InventoryValue, orgName: string): string => {
   const machines = value.places.filter((place) => place.kind === "machine");
   const storage = value.places.find((place) => place.kind === "storage");
   const machineCents = machines.reduce((sum, place) => sum + place.valueCents, 0);
@@ -124,7 +124,7 @@ export const inventoryValue = defineTool({
     const asOf = pastBusinessDayFrom(input.asOf);
     const value = await scope.services.inventoryService.value(scope.orgId, asOf);
     return {
-      text: narrate(value, scope.orgName),
+      text: narrationFor(value, scope.orgName),
       data: { business: scope.orgName, ...value },
     };
   },

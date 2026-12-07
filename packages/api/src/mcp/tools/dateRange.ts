@@ -2,6 +2,7 @@ import {
   businessDayToday,
   type CalendarDate,
   endOfBusinessDay,
+  isCalendarDate,
   startOfBusinessDay,
 } from "@zenvend/domain";
 import { AgentToolError } from "./AgentTool.ts";
@@ -22,7 +23,8 @@ const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_INSTANT =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
-const isCalendarDate = (value: string): boolean => CALENDAR_DATE.test(value);
+/** The shape alone: it decides date versus instant, then `assertRealDate` checks the day exists. */
+const hasCalendarDateShape = (value: string): boolean => CALENDAR_DATE.test(value);
 
 const assertIsoInstant = (value: string): void => {
   if (!ISO_INSTANT.test(value) || Number.isNaN(Date.parse(value))) {
@@ -32,10 +34,8 @@ const assertIsoInstant = (value: string): void => {
   }
 };
 
-/** 2026-02-30 either fails to parse or rolls over to March; a real date survives the trip. */
 const assertRealDate = (date: string): void => {
-  const midnightUtc = Date.parse(`${date}T00:00:00Z`);
-  if (Number.isNaN(midnightUtc) || new Date(midnightUtc).toISOString().slice(0, 10) !== date) {
+  if (!isCalendarDate(date)) {
     throw new AgentToolError(`${date} is not a real date. Use YYYY-MM-DD.`);
   }
 };
@@ -44,7 +44,7 @@ const instantFrom = (from: string | undefined): string | null => {
   if (from === undefined) {
     return null;
   }
-  if (!isCalendarDate(from)) {
+  if (!hasCalendarDateShape(from)) {
     assertIsoInstant(from);
     return from;
   }
@@ -56,7 +56,7 @@ const instantTo = (to: string | undefined): string | null => {
   if (to === undefined) {
     return null;
   }
-  if (!isCalendarDate(to)) {
+  if (!hasCalendarDateShape(to)) {
     assertIsoInstant(to);
     return to;
   }
@@ -93,7 +93,7 @@ export const DAY_DESCRIPTION =
 
 /** A day a tool can read: YYYY-MM-DD, real, and not after today in the business's zone. */
 export const pastBusinessDayFrom = (value: string): CalendarDate => {
-  if (!isCalendarDate(value)) {
+  if (!hasCalendarDateShape(value)) {
     throw new AgentToolError(`"${value}" is not a day. Use YYYY-MM-DD, such as 2026-11-30.`);
   }
   assertRealDate(value);

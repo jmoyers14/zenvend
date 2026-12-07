@@ -22,6 +22,7 @@ describe("the @zenvend/domain barrel", () => {
     "calendarDateToday",
     "calendarDateAfter",
     "calendarDaysUntil",
+    "isCalendarDate",
     "startOfBusinessDay",
     "endOfBusinessDay",
     "businessDayOf",
