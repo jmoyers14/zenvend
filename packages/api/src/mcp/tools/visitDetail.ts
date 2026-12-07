@@ -1,4 +1,5 @@
 import {
+  BUSINESS_TIME_ZONE,
   businessDayOf,
   endOfBusinessDay,
   levelAfter,
@@ -19,6 +20,12 @@ import {
 
 const READING_NOTE =
   "Found is what was in the slot on arrival; Left is what the visit walked away with (found − pulled + added). Units sold aren't part of one visit: use machine_pnl for sales.";
+
+const localTime = new Intl.DateTimeFormat("en-US", {
+  timeZone: BUSINESS_TIME_ZONE,
+  hour: "numeric",
+  minute: "2-digit",
+});
 
 /** The visit asked for, by id or as the machine's one visit on a day. */
 const findVisit = async (
@@ -52,7 +59,7 @@ const findVisit = async (
   if (visits.length > 1) {
     throw new AgentToolError(
       `${machine.name} at ${machine.locationName} had ${visits.length} visits on ${date}. Pass one of these visit ids:\n${visits
-        .map((visit) => `- ${visit.id}, counted ${visit.countedAt}`)
+        .map((visit) => `- ${visit.id}, counted at ${localTime.format(Date.parse(visit.countedAt))}`)
         .join("\n")}`,
       { visits: visits.map((visit) => ({ id: visit.id, countedAt: visit.countedAt })) },
     );

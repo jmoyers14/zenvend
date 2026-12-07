@@ -315,6 +315,8 @@ describe("visit_detail", () => {
 
     expect(error).toBeInstanceOf(AgentToolError);
     expect((error as AgentToolError).data.visits).toHaveLength(2);
+    // 2pm in San Diego, not UTC's 22:00, so the model can't relay a wrong time.
+    expect((error as AgentToolError).message).toContain("- visit_second, counted at 2:00 PM");
   });
 
   it("needs a visit id, or a machine and a date", async () => {
