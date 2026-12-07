@@ -1,17 +1,15 @@
 import SwiftData
 import SwiftUI
 
-/// One product: the four numbers looked at first, then which machines it is in
-/// and every purchase of it. The phone's version of the web's
-/// `/products/$productId`.
-///
-/// Shows the last saved copy of `GET /products/{id}/detail` and refreshes it
-/// on open, so a product opened once with signal still answers without it.
+/// Shows the saved copy and refreshes it on open, so a product opened once
+/// with signal still answers without it.
 struct ProductDetailView: View {
     let product: StoredProduct
+    private let key: String
 
     @Query private var detailRows: [CachedResponse]
     @Environment(ProductCache.self) private var cache
+    @Environment(\.scenePhase) private var scenePhase
     @State private var tab = DetailTab.machines
 
     private enum DetailTab: Hashable {
@@ -21,21 +19,18 @@ struct ProductDetailView: View {
 
     init(product: StoredProduct) {
         self.product = product
-        _detailRows = Query(filter: CachedResponse.keyed(CachedResponse.productDetailKey(for: product.id)))
+        let key = CachedResponse.productDetailKey(for: product.id)
+        self.key = key
+        _detailRows = Query(filter: CachedResponse.predicate(forKey: key))
     }
 
-    private var key: String { CachedResponse.productDetailKey(for: product.id) }
     private var detailRow: CachedResponse? { detailRows.first }
-    private var detail: RemoteProductDetail? { detailRow?.decoded(as: RemoteProductDetail.self) }
-
-    private var footerText: String? {
-        CacheFreshness.footerText(fetchedAt: detailRow?.fetchedAt, state: cache.state(for: key), now: Date())
-    }
 
     var body: some View {
+        let detail = detailRow?.decoded(as: RemoteProductDetail.self)
         List {
             if let detail {
-                content(detail, now: Date())
+                content(detail, dates: .current)
             } else {
                 placeholder
             }
@@ -45,15 +40,20 @@ struct ProductDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await cache.refreshDetail(productId: product.id) }
         .refreshable { await cache.refreshDetail(productId: product.id) }
-        .safeAreaInset(edge: .bottom) {
-            if let footerText {
-                FreshnessFooter(text: footerText)
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task { await cache.refreshDetail(productId: product.id) }
+        }
+        // With no readable copy the placeholder already says what is wrong.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if detail != nil {
+                FreshnessFooter(fetchedAt: detailRow?.fetchedAt, state: cache.state(for: key))
             }
         }
     }
 
     @ViewBuilder
-    private func content(_ detail: RemoteProductDetail, now: Date) -> some View {
+    private func content(_ detail: RemoteProductDetail, dates: ShortDateFormat) -> some View {
         let summary = ProductDetailSummary(machines: detail.machines)
 
         Section {
@@ -66,9 +66,7 @@ struct ProductDetailView: View {
                 .foregroundStyle(.secondaryText)
                 .textCase(nil)
         } footer: {
-            Text(ProductDetailSummary.costNote(
-                cost: detail.cost, unvisitedMachineCount: summary.unvisitedMachineCount, now: now
-            ))
+            Text(summary.costNote(for: detail.cost, dates: dates))
             .font(.footnote)
             .foregroundStyle(.secondaryText)
         }
@@ -95,7 +93,7 @@ struct ProductDetailView: View {
                 }
             } else {
                 ForEach(detail.machines, id: \.machineId) { machine in
-                    MachineCard(display: MachineDisplay(machine: machine), name: machine.machineName, now: now)
+                    MachineCard(display: ProductMachineDisplay(machine: machine), name: machine.machineName, dates: dates)
                 }
             }
         case .purchases:
@@ -110,7 +108,7 @@ struct ProductDetailView: View {
                     ForEach(detail.purchases, id: \.purchaseId) { purchase in
                         PurchaseHistoryRow(
                             vendor: purchase.vendor,
-                            display: PurchaseDisplay(purchase: purchase, now: now)
+                            display: ProductPurchaseDisplay(purchase: purchase, dates: dates)
                         )
                     }
                 }
@@ -118,12 +116,12 @@ struct ProductDetailView: View {
         }
     }
 
-    /// Nothing saved for this product yet.
+    /// No readable copy of this product on the phone.
     @ViewBuilder
     private var placeholder: some View {
         Section {
             switch cache.state(for: key) {
-            case .idle, .refreshing, .refreshed:
+            case .idle, .refreshing, .synced:
                 HStack {
                     Spacer()
                     ProgressView()
@@ -136,13 +134,9 @@ struct ProductDetailView: View {
                     title: "Product not found",
                     message: "It may have been deleted on the website."
                 )
-            case .failed:
+            case .failed(let failure):
                 VStack(spacing: 12) {
-                    EmptyStateCard(
-                        systemImage: "wifi.slash",
-                        title: "Not saved on this phone yet",
-                        message: "Open this product once with signal to keep it for offline."
-                    )
+                    failureCard(failure)
                     Button("Try Again") {
                         Task { await cache.refreshDetail(productId: product.id) }
                     }
@@ -152,9 +146,37 @@ struct ProductDetailView: View {
             }
         }
     }
+
+    private func failureCard(_ failure: CacheFailure) -> EmptyStateCard {
+        switch failure {
+        case .offline:
+            EmptyStateCard(
+                systemImage: "wifi.slash",
+                title: "Not saved on this phone yet",
+                message: "Open this product once with signal to keep it for offline."
+            )
+        case .signedOut:
+            EmptyStateCard(
+                systemImage: "person.crop.circle.badge.exclamationmark",
+                title: "Sign in to see this product",
+                message: "Sign in from Account, then try again."
+            )
+        case .noOrganization:
+            EmptyStateCard(
+                systemImage: "person.crop.circle.badge.questionmark",
+                title: "You're not in an organization",
+                message: "Ask to be added on the website, then try again."
+            )
+        case .localStore:
+            EmptyStateCard(
+                systemImage: "externaldrive.badge.exclamationmark",
+                title: "Couldn't save to this phone",
+                message: "Try again. If it keeps failing, restart the app."
+            )
+        }
+    }
 }
 
-/// Last paid, average, machine price and units left, two by two.
 private struct SummaryTiles: View {
     let cost: RemoteProductCost
     let summary: ProductDetailSummary
@@ -195,11 +217,10 @@ private struct SummaryTile: View {
     }
 }
 
-/// Name and price on top; slots and units left at the last visit under them.
 private struct MachineCard: View {
-    let display: MachineDisplay
+    let display: ProductMachineDisplay
     let name: String
-    let now: Date
+    let dates: ShortDateFormat
 
     var body: some View {
         Section {
@@ -226,7 +247,7 @@ private struct MachineCard: View {
                     .foregroundStyle(.secondaryText)
                 Spacer(minLength: 12)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(display.unitsLeftText(now: now))
+                    Text(display.unitsLeftText(dates: dates))
                         .foregroundStyle(.bodyText)
                     if let breakdown = display.slotBreakdownText {
                         Text(breakdown)
@@ -240,10 +261,9 @@ private struct MachineCard: View {
     }
 }
 
-/// Vendor and unit cost on top; packs, then date · units and the total.
 private struct PurchaseHistoryRow: View {
     let vendor: String
-    let display: PurchaseDisplay
+    let display: ProductPurchaseDisplay
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
@@ -278,7 +298,7 @@ private struct PurchaseHistoryRow: View {
     }
 }
 
-/// "54% margin", with an icon as well as the color when it is under target.
+/// Under target gets an icon as well as the color.
 private struct MarginLabel: View {
     let text: String
     let needsAttention: Bool

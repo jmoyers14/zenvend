@@ -1,13 +1,8 @@
 import Foundation
 import SwiftData
 
-/// The last response of a server-computed view, kept so the screen still has
-/// something to show without signal. An opaque snapshot rather than a model per
-/// field, so a new server field needs no migration. See "Mirror, cache, or
-/// live" in `docs/diagrams/phone-sync.md`.
-///
-/// Written only by `ProductCache`. Like the mirror, it carries no `orgId`: an
-/// org change wipes it with everything else.
+/// The last response of a server-computed view, as one opaque row per key so
+/// a new server field needs no migration. Wiped with the mirror on an org change.
 @Model
 final class CachedResponse {
     #Unique<CachedResponse>([\.id])
@@ -34,7 +29,15 @@ extension CachedResponse {
         "productDetail:\(productId)"
     }
 
-    static func keyed(_ key: String) -> Predicate<CachedResponse> {
+    static func predicate(forKey key: String) -> Predicate<CachedResponse> {
         #Predicate { $0.id == key }
+    }
+
+    nonisolated static let encoder = JSONEncoder()
+    nonisolated static let decoder = JSONDecoder()
+
+    /// `nil` when the payload no longer fits `Value`, e.g. one an older build wrote.
+    func decoded<Value: Decodable>(as type: Value.Type) -> Value? {
+        try? Self.decoder.decode(type, from: payload)
     }
 }

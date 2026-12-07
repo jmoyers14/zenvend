@@ -89,4 +89,11 @@ final class MoneyTests: XCTestCase {
             XCTAssertEqual(Money.parseDollarsToCents(String(Double(cents) / 100)), cents)
         }
     }
+
+    // MARK: - formatPriceRange
+
+    func testAPriceRangeCollapsesWhenBothEndsMatch() {
+        XCTAssertEqual(Money.formatPriceRange(minCents: 125, maxCents: 125), "$1.25")
+        XCTAssertEqual(Money.formatPriceRange(minCents: 125, maxCents: 150), "$1.25–$1.50")
+    }
 }

@@ -2,8 +2,8 @@ import Foundation
 
 @testable import Zenvend
 
-/// Builders for the cached product views. Defaults describe Dr. Pepper as the
-/// seed data has it: 36 for $20.79 at Costco, $1.25 in a machine.
+/// Defaults describe Dr. Pepper as the seed data has it: 36 for $20.79 at
+/// Costco, $1.25 in a machine.
 enum ProductInsightsFixtures {
     /// 2026-11-28 18:00 UTC.
     static let lastBoughtAt = Date(timeIntervalSince1970: 1_795_888_800)
@@ -19,38 +19,11 @@ enum ProductInsightsFixtures {
         )
     }
 
-    static func machinePrice(
-        _ machineName: String,
-        priceCents: Int,
-        marginFraction: Double? = 0.54,
-        isUnderTargetMarkup: Bool = false
-    ) -> RemoteMachinePrice {
-        RemoteMachinePrice(
-            machineId: "m-\(machineName)", machineName: machineName, priceCents: priceCents,
-            slotCodes: ["A4"], marginFraction: marginFraction, isUnderTargetMarkup: isUnderTargetMarkup
-        )
-    }
-
     static func pricing(
         productId: String = "p-drpepper",
-        lastPurchase: RemoteLastPurchase? = lastPurchase(),
-        suggestedPriceCents: Int? = 150,
-        machinePrices: [RemoteMachinePrice] = [machinePrice("Kisco Break Room", priceCents: 125)]
+        lastPurchase: RemoteLastPurchase? = lastPurchase()
     ) -> RemoteProductPricing {
-        let prices = machinePrices.map(\.priceCents)
-        return RemoteProductPricing(
-            productId: productId,
-            lastPurchase: lastPurchase,
-            averageUnitCostCents: lastPurchase == nil ? nil : 59,
-            suggestedPriceCents: suggestedPriceCents,
-            priceRange: prices.isEmpty
-                ? nil
-                : RemotePriceRange(
-                    minPriceCents: prices.min()!, maxPriceCents: prices.max()!,
-                    machineCount: Set(machinePrices.map(\.machineId)).count
-                ),
-            machinePrices: machinePrices
-        )
+        RemoteProductPricing(productId: productId, lastPurchase: lastPurchase)
     }
 
     static func slot(

@@ -44,8 +44,6 @@ struct VisitCaptureView: View {
         }
         .navigationTitle(machine.name)
         .navigationBarTitleDisplayMode(.inline)
-        // Capture screens have their own footer actions; the tab bar would
-        // crowd them and invite leaving mid-capture.
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
