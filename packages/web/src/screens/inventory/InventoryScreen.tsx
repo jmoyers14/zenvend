@@ -59,7 +59,7 @@ export function InventoryScreen() {
             start.mutate({ countedOn, lines: [], clientRequestId });
           }}
         >
-          <Field label="Day counted" hint="A day that already has a count opens it." className="w-52">
+          <Field label="Day counted" hint="A day that already has a count opens it." className="w-72">
             <TextInput
               type="date"
               value={countedOn}
