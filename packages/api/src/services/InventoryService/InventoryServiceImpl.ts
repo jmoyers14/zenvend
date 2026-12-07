@@ -4,7 +4,6 @@ import {
   buildCostBasis,
   type CalendarDate,
   cogsForUnits,
-  diffVisits,
   endOfBusinessDay,
   levelAfter,
   type UnitCost,
@@ -17,13 +16,13 @@ import {
   VISIT_REPOSITORY_TOKEN,
 } from "@zenvend/platform";
 import type {
-  LastTwoVisits,
+  LastVisitWithUncountedLines,
   LocationRepository,
   Machine,
   MachineRepository,
   ProductRepository,
   PurchaseRepository,
-  Visit,
+  UncountedLine,
   VisitRepository,
 } from "@zenvend/platform";
 import { ServiceError } from "../errors.ts";
@@ -86,20 +85,20 @@ export class InventoryServiceImpl implements InventoryService {
     }
     const asOfEnd = endOfBusinessDay(asOf);
 
-    const [machines, lastTwoVisits, costBasis] = await Promise.all([
+    const [machines, lastVisits, costBasis] = await Promise.all([
       this.machines.findByOrg(orgId),
-      this.visits.findLastTwoPerMachine(orgId, asOfEnd),
+      this.visits.findLastVisitWithUncountedLines(orgId, asOfEnd),
       this.loadCostBasis(orgId),
     ]);
-    const lastTwoVisitsByMachine = new Map(lastTwoVisits.map((visits) => [visits.latest.machineId, visits]));
+    const lastVisitByMachine = new Map(lastVisits.map((visits) => [visits.latest.machineId, visits]));
     // Stock in a retired machine is still ours; a retired machine never visited is noise.
-    const valued = machines.filter((machine) => machine.active || lastTwoVisitsByMachine.has(machine.id));
+    const valued = machines.filter((machine) => machine.active || lastVisitByMachine.has(machine.id));
 
     const [productNames, locationNames] = await Promise.all([
-      this.loadProductNames(orgId, lastTwoVisits),
+      this.loadProductNames(orgId, lastVisits),
       this.loadLocationNames(
         orgId,
-        valued.map((machine) => lastTwoVisitsByMachine.get(machine.id)?.latest.locationId ?? machine.locationId),
+        valued.map((machine) => lastVisitByMachine.get(machine.id)?.latest.locationId ?? machine.locationId),
       ),
     ]);
 
@@ -107,7 +106,7 @@ export class InventoryServiceImpl implements InventoryService {
       .map((machine) =>
         this.machineReadingFor({
           machine,
-          lastTwoVisits: lastTwoVisitsByMachine.get(machine.id) ?? null,
+          lastVisit: lastVisitByMachine.get(machine.id) ?? null,
           costBasis,
           productNames,
           locationNames,
@@ -140,13 +139,13 @@ export class InventoryServiceImpl implements InventoryService {
    */
   private machineReadingFor({
     machine,
-    lastTwoVisits,
+    lastVisit,
     costBasis,
     productNames,
     locationNames,
   }: {
     machine: Machine;
-    lastTwoVisits: LastTwoVisits | null;
+    lastVisit: LastVisitWithUncountedLines | null;
     costBasis: CostBasis;
     productNames: Names;
     locationNames: Names;
@@ -155,14 +154,14 @@ export class InventoryServiceImpl implements InventoryService {
       kind: "machine" as const,
       machineId: machine.id,
       name: machine.name,
-      locationName: locationNames.get(lastTwoVisits?.latest.locationId ?? machine.locationId) ?? null,
+      locationName: locationNames.get(lastVisit?.latest.locationId ?? machine.locationId) ?? null,
       isActive: machine.active,
     };
-    if (!lastTwoVisits) {
+    if (!lastVisit) {
       return { place: { ...machineFields, source: null, lines: [], ...sumOf([]) }, warnings: [] };
     }
 
-    const { latest, previous } = lastTwoVisits;
+    const { latest, uncountedLines } = lastVisit;
     const nameOf = (productId: string) => productNames.get(productId) ?? UNKNOWN_PRODUCT;
     const warnings: InventoryWarning[] = [];
     const unitsByProduct = new Map<string, number>();
@@ -183,9 +182,7 @@ export class InventoryServiceImpl implements InventoryService {
       }
       unitsByProduct.set(line.productId, (unitsByProduct.get(line.productId) ?? 0) + units);
     }
-    if (previous) {
-      warnings.push(...this.uncountedSlotsOf(machine.id, previous, latest, nameOf));
-    }
+    warnings.push(...this.uncountedSlotsOf(machine.id, uncountedLines, nameOf));
 
     const lines = [...unitsByProduct]
       .filter(([, units]) => units > 0)
@@ -203,34 +200,24 @@ export class InventoryServiceImpl implements InventoryService {
     };
   }
 
-  /** Slots the previous visit left stock in that the last visit has no line for, by the P&L's rule (`diffVisits`). */
+  /** Units left in a slot by its newest line that the last visit didn't count. A slot closed at 0 is not a gap. */
   private uncountedSlotsOf(
     machineId: string,
-    previous: Visit,
-    latest: Visit,
+    uncountedLines: readonly UncountedLine[],
     nameOf: (productId: string) => string,
   ): InventoryWarning[] {
-    const { anomalies } = diffVisits({ previous, current: latest });
-    return anomalies.flatMap((anomaly) => {
-      if (anomaly.kind !== "slot-not-counted" && anomaly.kind !== "product-changed") {
-        return [];
-      }
-      const prior = previous.lines.find(
-        (line) => line.slotCode === anomaly.slotCode && line.productId === anomaly.productId,
-      );
-      return [
-        {
-          kind: "uncounted-slot" as const,
-          machineId,
-          slotCode: anomaly.slotCode,
-          productId: anomaly.productId,
-          productName: nameOf(anomaly.productId),
-          units: prior ? levelAfter(prior) : 0,
-          countedVisitId: previous.id,
-          countedAt: previous.countedAt,
-        },
-      ];
-    });
+    return uncountedLines
+      .filter(({ line }) => levelAfter(line) > 0)
+      .map(({ visitId, countedAt, line }) => ({
+        kind: "uncounted-slot" as const,
+        machineId,
+        slotCode: line.slotCode,
+        productId: line.productId,
+        productName: nameOf(line.productId),
+        units: levelAfter(line),
+        countedVisitId: visitId,
+        countedAt,
+      }));
   }
 
   /** `cogsForUnits` rounds once, from the summed cost, exactly as the P&L does. */
@@ -260,10 +247,13 @@ export class InventoryServiceImpl implements InventoryService {
     return buildCostBasis(costLines);
   }
 
-  private async loadProductNames(orgId: string, lastTwoVisits: readonly LastTwoVisits[]): Promise<Names> {
+  private async loadProductNames(
+    orgId: string,
+    lastVisits: readonly LastVisitWithUncountedLines[],
+  ): Promise<Names> {
     const productIds = new Set<string>();
-    for (const { latest, previous } of lastTwoVisits) {
-      for (const line of [...latest.lines, ...(previous?.lines ?? [])]) {
+    for (const { latest, uncountedLines } of lastVisits) {
+      for (const line of [...latest.lines, ...uncountedLines.map((uncounted) => uncounted.line)]) {
         productIds.add(line.productId);
       }
     }

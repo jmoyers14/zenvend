@@ -83,10 +83,17 @@ export interface VisitListFilter {
   limit?: number | null;
 }
 
-/** One machine's last two visits: the newest, and the one before it (null if it has only one). */
-export interface LastTwoVisits {
+/** A slot's newest line, from a visit before the machine's last one. */
+export interface UncountedLine {
+  visitId: string;
+  countedAt: string;
+  line: VisitLine;
+}
+
+/** A machine's last visit, and the newest line of every (slot, product) that visit has no line for. */
+export interface LastVisitWithUncountedLines {
   latest: Visit;
-  previous: Visit | null;
+  uncountedLines: UncountedLine[];
 }
 
 /** The window a P&L read asks for. */

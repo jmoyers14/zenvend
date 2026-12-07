@@ -27,7 +27,7 @@ import type {
   Pack,
   PackInput,
   PackRepository,
-  LastTwoVisits,
+  LastVisitWithUncountedLines,
   Visit,
   VisitInput,
   VisitListFilter,
@@ -754,10 +754,10 @@ export class FakeVisitRepository implements VisitRepository {
     return [...byMachine.values()];
   }
 
-  async findLastTwoPerMachine(
+  async findLastVisitWithUncountedLines(
     orgId: string,
     countedAtOrBefore: string,
-  ): Promise<LastTwoVisits[]> {
+  ): Promise<LastVisitWithUncountedLines[]> {
     const byMachine = new Map<string, Visit[]>();
     const counted = this.live(orgId)
       .filter((r) => Date.parse(r.countedAt) <= Date.parse(countedAtOrBefore))
@@ -765,10 +765,22 @@ export class FakeVisitRepository implements VisitRepository {
     for (const row of counted) {
       byMachine.set(row.machineId, [...(byMachine.get(row.machineId) ?? []), row]);
     }
-    return [...byMachine.values()].map((ofMachine) => ({
-      latest: ofMachine[ofMachine.length - 1],
-      previous: ofMachine[ofMachine.length - 2] ?? null,
-    }));
+    return [...byMachine.values()].map((ofMachine) => {
+      const latest = ofMachine[ofMachine.length - 1];
+      // Oldest first, so a later visit's line overwrites an earlier one's.
+      const newestByKey = new Map<string, { visit: Visit; line: Visit["lines"][number] }>();
+      for (const visit of ofMachine) {
+        for (const line of visit.lines) {
+          newestByKey.set(`${line.slotCode}|${line.productId}`, { visit, line });
+        }
+      }
+      return {
+        latest,
+        uncountedLines: [...newestByKey.values()]
+          .filter(({ visit }) => visit.id !== latest.id)
+          .map(({ visit, line }) => ({ visitId: visit.id, countedAt: visit.countedAt, line })),
+      };
+    });
   }
 
   async findLatestByMachine(

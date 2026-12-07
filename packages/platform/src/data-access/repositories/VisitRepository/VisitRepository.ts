@@ -1,5 +1,5 @@
 import type {
-  LastTwoVisits,
+  LastVisitWithUncountedLines,
   Visit,
   VisitInput,
   VisitListFilter,
@@ -39,13 +39,13 @@ export interface VisitRepository {
   findLatestByMachine(orgId: string, machineId: string): Promise<Visit | null>;
   /**
    * Each machine's newest visit counted at or before `countedAtOrBefore` (an
-   * inclusive ISO instant), with the visit before it. One pass; a machine with
-   * no visit by then is absent.
+   * inclusive ISO instant), with every (slot, product) whose newest line by
+   * then is on an earlier visit. A machine with no visit by then is absent.
    */
-  findLastTwoPerMachine(
+  findLastVisitWithUncountedLines(
     orgId: string,
     countedAtOrBefore: string,
-  ): Promise<LastTwoVisits[]>;
+  ): Promise<LastVisitWithUncountedLines[]>;
   findById(orgId: string, id: string): Promise<Visit | null>;
   /**
    * The idempotency read. A client that retries a submit it never saw the
