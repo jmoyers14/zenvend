@@ -1,5 +1,5 @@
 import type {
-  LatestVisitPair,
+  LastTwoVisits,
   Visit,
   VisitInput,
   VisitListFilter,
@@ -42,10 +42,10 @@ export interface VisitRepository {
    * inclusive ISO instant), with the visit before it. One pass; a machine with
    * no visit by then is absent.
    */
-  findLatestPairsByOrg(
+  findLastTwoPerMachine(
     orgId: string,
     countedAtOrBefore: string,
-  ): Promise<LatestVisitPair[]>;
+  ): Promise<LastTwoVisits[]>;
   findById(orgId: string, id: string): Promise<Visit | null>;
   /**
    * The idempotency read. A client that retries a submit it never saw the

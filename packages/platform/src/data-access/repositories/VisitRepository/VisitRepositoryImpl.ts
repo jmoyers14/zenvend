@@ -5,7 +5,7 @@ import { VisitModel } from "../../models/Visit.ts";
 import { toId } from "../../utils/ids.ts";
 import { instantBounds } from "../../utils/ranges.ts";
 import type {
-  LatestVisitPair,
+  LastTwoVisits,
   Visit,
   VisitInput,
   VisitListFilter,
@@ -162,10 +162,10 @@ export class VisitRepositoryImpl implements VisitRepository {
     return docs.map(toVisit);
   }
 
-  async findLatestPairsByOrg(
+  async findLastTwoPerMachine(
     orgId: string,
     countedAtOrBefore: string,
-  ): Promise<LatestVisitPair[]> {
+  ): Promise<LastTwoVisits[]> {
     const groups = await VisitModel.aggregate<{ docs: VisitDoc[] }>([
       {
         $match: {

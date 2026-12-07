@@ -17,7 +17,7 @@ import {
   VISIT_REPOSITORY_TOKEN,
 } from "@zenvend/platform";
 import type {
-  LatestVisitPair,
+  LastTwoVisits,
   LocationRepository,
   Machine,
   MachineRepository,
@@ -86,20 +86,20 @@ export class InventoryServiceImpl implements InventoryService {
     }
     const asOfEnd = endOfBusinessDay(asOf);
 
-    const [machines, pairs, costBasis] = await Promise.all([
+    const [machines, lastTwoVisits, costBasis] = await Promise.all([
       this.machines.findByOrg(orgId),
-      this.visits.findLatestPairsByOrg(orgId, asOfEnd),
+      this.visits.findLastTwoPerMachine(orgId, asOfEnd),
       this.loadCostBasis(orgId),
     ]);
-    const pairByMachine = new Map(pairs.map((pair) => [pair.latest.machineId, pair]));
+    const lastTwoVisitsByMachine = new Map(lastTwoVisits.map((visits) => [visits.latest.machineId, visits]));
     // Stock in a retired machine is still ours; a retired machine never visited is noise.
-    const valued = machines.filter((machine) => machine.active || pairByMachine.has(machine.id));
+    const valued = machines.filter((machine) => machine.active || lastTwoVisitsByMachine.has(machine.id));
 
     const [productNames, locationNames] = await Promise.all([
-      this.loadProductNames(orgId, pairs),
+      this.loadProductNames(orgId, lastTwoVisits),
       this.loadLocationNames(
         orgId,
-        valued.map((machine) => pairByMachine.get(machine.id)?.latest.locationId ?? machine.locationId),
+        valued.map((machine) => lastTwoVisitsByMachine.get(machine.id)?.latest.locationId ?? machine.locationId),
       ),
     ]);
 
@@ -107,7 +107,7 @@ export class InventoryServiceImpl implements InventoryService {
       .map((machine) =>
         this.readMachine({
           machine,
-          pair: pairByMachine.get(machine.id) ?? null,
+          lastTwoVisits: lastTwoVisitsByMachine.get(machine.id) ?? null,
           costBasis,
           productNames,
           locationNames,
@@ -140,13 +140,13 @@ export class InventoryServiceImpl implements InventoryService {
    */
   private readMachine({
     machine,
-    pair,
+    lastTwoVisits,
     costBasis,
     productNames,
     locationNames,
   }: {
     machine: Machine;
-    pair: LatestVisitPair | null;
+    lastTwoVisits: LastTwoVisits | null;
     costBasis: CostBasis;
     productNames: Names;
     locationNames: Names;
@@ -155,14 +155,14 @@ export class InventoryServiceImpl implements InventoryService {
       kind: "machine" as const,
       machineId: machine.id,
       name: machine.name,
-      locationName: locationNames.get(pair?.latest.locationId ?? machine.locationId) ?? null,
+      locationName: locationNames.get(lastTwoVisits?.latest.locationId ?? machine.locationId) ?? null,
       isActive: machine.active,
     };
-    if (!pair) {
+    if (!lastTwoVisits) {
       return { place: { ...header, source: null, lines: [], ...sumOf([]) }, warnings: [] };
     }
 
-    const { latest, previous } = pair;
+    const { latest, previous } = lastTwoVisits;
     const nameOf = (productId: string) => productNames.get(productId) ?? UNKNOWN_PRODUCT;
     const warnings: InventoryWarning[] = [];
     const unitsByProduct = new Map<string, number>();
@@ -264,9 +264,9 @@ export class InventoryServiceImpl implements InventoryService {
     return buildCostBasis(costLines);
   }
 
-  private async loadProductNames(orgId: string, pairs: readonly LatestVisitPair[]): Promise<Names> {
+  private async loadProductNames(orgId: string, lastTwoVisits: readonly LastTwoVisits[]): Promise<Names> {
     const productIds = new Set<string>();
-    for (const { latest, previous } of pairs) {
+    for (const { latest, previous } of lastTwoVisits) {
       for (const line of [...latest.lines, ...(previous?.lines ?? [])]) {
         productIds.add(line.productId);
       }

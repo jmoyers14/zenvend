@@ -27,7 +27,7 @@ import type {
   Pack,
   PackInput,
   PackRepository,
-  LatestVisitPair,
+  LastTwoVisits,
   Visit,
   VisitInput,
   VisitListFilter,
@@ -754,10 +754,10 @@ export class FakeVisitRepository implements VisitRepository {
     return [...byMachine.values()];
   }
 
-  async findLatestPairsByOrg(
+  async findLastTwoPerMachine(
     orgId: string,
     countedAtOrBefore: string,
-  ): Promise<LatestVisitPair[]> {
+  ): Promise<LastTwoVisits[]> {
     const byMachine = new Map<string, Visit[]>();
     const counted = this.live(orgId)
       .filter((r) => Date.parse(r.countedAt) <= Date.parse(countedAtOrBefore))

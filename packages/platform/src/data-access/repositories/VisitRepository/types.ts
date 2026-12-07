@@ -83,8 +83,8 @@ export interface VisitListFilter {
   limit?: number | null;
 }
 
-/** A machine's newest visit and the one before it, for reads that need both. */
-export interface LatestVisitPair {
+/** One machine's last two visits: the newest, and the one before it (null if it has only one). */
+export interface LastTwoVisits {
   latest: Visit;
   previous: Visit | null;
 }
