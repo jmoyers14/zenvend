@@ -1,3 +1,4 @@
+import { isCalendarDate } from "@zenvend/domain";
 import { z } from "zod";
 
 /**
@@ -18,3 +19,10 @@ export const objectId = () =>
 /** An ISO instant. `offset: true` because zod's default rejects "+00:00",
  *  which an ISO-8601 formatter may well emit. */
 export const instant = () => z.string().datetime({ offset: true });
+
+/** A calendar day, "YYYY-MM-DD", that exists. The regex is there for the OpenAPI pattern. */
+export const calendarDate = () =>
+  z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "must be YYYY-MM-DD")
+    .refine(isCalendarDate, { message: "must be a real date" });

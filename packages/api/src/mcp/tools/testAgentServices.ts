@@ -12,6 +12,7 @@ import type {
   VisitRange,
 } from "../../services/VisitService/VisitService.ts";
 import type { MachinePnl } from "../../services/PnlService/PnlService.ts";
+import type { InventoryValue } from "../../services/InventoryService/InventoryService.ts";
 import type { AgentServices } from "./AgentTool.ts";
 
 /** Anything a tool must never reach. Calling one is a test failure, loudly. */
@@ -31,6 +32,9 @@ export interface AgentWorld {
   barcode: BarcodeResolution | null;
   /** Every range `pnlService.byMachine` was asked for, pushed as it is called. */
   pnlRanges: VisitRange[];
+  inventory: InventoryValue | null;
+  /** Every day `inventoryService.value` was asked for. */
+  inventoryDays: string[];
 }
 
 /** The repositories' inclusive `$gte`/`$lte` on an instant, minus Mongo. */
@@ -124,6 +128,15 @@ export const buildTestAgentServices = (
         return world.pnl;
       },
       sheet: unused("pnlService.sheet"),
+    },
+    inventoryService: {
+      value: async (_orgId, asOf): Promise<InventoryValue> => {
+        world.inventoryDays?.push(asOf);
+        if (world.inventory === null || world.inventory === undefined) {
+          throw new Error("this test did not stub an inventory value");
+        }
+        return { ...world.inventory, asOf };
+      },
     },
     barcodeResolverService: {
       resolve: async (): Promise<BarcodeResolution> => {

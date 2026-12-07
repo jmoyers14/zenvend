@@ -1,6 +1,7 @@
+import { businessDayOf } from "@zenvend/domain";
 import { z } from "zod";
 import { BUSINESS_PARAM, defineTool } from "./AgentTool.ts";
-import { formatDay, formatMoney, pluralize } from "./format.ts";
+import { formatMoney, pluralize } from "./format.ts";
 import {
   buildProductNames,
   MACHINE_DESCRIPTION,
@@ -119,7 +120,7 @@ export const machineDetail = defineTool({
     );
 
     return {
-      text: `${header.join("\n")}\n\nAs of the last visit (${formatDay(lastVisit.countedAt)}):\n${slotLines.join("\n")}`,
+      text: `${header.join("\n")}\n\nAs of the last visit (${businessDayOf(lastVisit.countedAt)}):\n${slotLines.join("\n")}`,
       data,
     };
   },

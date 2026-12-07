@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { objectId } from "./validators.ts";
+import { calendarDate, objectId } from "./validators.ts";
 
 describe("objectId", () => {
   it("accepts a 24-hex id", () => {
@@ -34,5 +34,22 @@ describe("objectId", () => {
 
   it("rejects an empty string, which z.string().min(1) also caught", () => {
     expect(() => objectId().parse("")).toThrow();
+  });
+});
+
+describe("calendarDate", () => {
+  it("accepts a real YYYY-MM-DD day", () => {
+    expect(calendarDate().parse("2026-11-30")).toBe("2026-11-30");
+    expect(calendarDate().parse("2028-02-29")).toBe("2028-02-29");
+  });
+
+  it("rejects a day that doesn't exist", () => {
+    expect(() => calendarDate().parse("2026-02-30")).toThrow();
+    expect(() => calendarDate().parse("2026-13-01")).toThrow();
+  });
+
+  it("rejects an instant or a loose format", () => {
+    expect(() => calendarDate().parse("2026-11-30T00:00:00Z")).toThrow();
+    expect(() => calendarDate().parse("2026-1-5")).toThrow();
   });
 });

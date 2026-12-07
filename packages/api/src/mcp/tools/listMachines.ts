@@ -1,6 +1,7 @@
+import { businessDayOf } from "@zenvend/domain";
 import { z } from "zod";
 import { BUSINESS_PARAM, defineTool } from "./AgentTool.ts";
-import { formatDay, pluralize } from "./format.ts";
+import { pluralize } from "./format.ts";
 import { buildLocationNames } from "./lookups.ts";
 
 /**
@@ -60,7 +61,7 @@ export const listMachines = defineTool({
       const visited =
         row.lastVisitAt === null
           ? "never visited"
-          : `last visit ${formatDay(row.lastVisitAt)}`;
+          : `last visit ${businessDayOf(row.lastVisitAt)}`;
       const retired = row.active ? "" : ", RETIRED";
       return `- ${row.name} (${row.kind}) at ${row.locationName} — ${visited}, ${pluralize(row.slotCount, "slot")}${retired}`;
     });

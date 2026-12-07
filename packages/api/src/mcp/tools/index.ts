@@ -2,6 +2,7 @@ import type { AgentIdentity } from "../../services/AuthService/AuthService.ts";
 import type { AgentScope, AgentServices, AgentTool } from "./AgentTool.ts";
 import { expiringStock } from "./expiringStock.ts";
 import { findProduct } from "./findProduct.ts";
+import { inventoryValue } from "./inventoryValue.ts";
 import { listMachines } from "./listMachines.ts";
 import { lookupBarcode } from "./lookupBarcode.ts";
 import { machineDetail } from "./machineDetail.ts";
@@ -9,6 +10,7 @@ import { machinePnl } from "./machinePnl.ts";
 import { recentPurchases } from "./recentPurchases.ts";
 import { recentVisits } from "./recentVisits.ts";
 import { resolveBusiness } from "./resolveBusiness.ts";
+import { visitDetail } from "./visitDetail.ts";
 
 export type {
   AgentScope,
@@ -27,7 +29,9 @@ export const AGENT_READ_TOOLS: AgentTool[] = [
   listMachines,
   machineDetail,
   recentVisits,
+  visitDetail,
   machinePnl,
+  inventoryValue,
   recentPurchases,
   findProduct,
   lookupBarcode,

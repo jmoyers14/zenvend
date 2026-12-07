@@ -11,6 +11,7 @@ export {
   upgradeRequiredDto,
 } from "./clientSupport.ts";
 export { identityDto } from "./identity.ts";
+export { inventoryValueDto } from "./inventory.ts";
 export { locationDto } from "./location.ts";
 export { machineDto } from "./machine.ts";
 export { packDto } from "./pack.ts";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { calendarDateAfter, calendarDaysUntil } from "./calendar.ts";
+import { calendarDateAfter, calendarDaysUntil, isCalendarDate } from "./calendar.ts";
 
 describe("calendarDateAfter", () => {
   it("crosses a month end", () => {
@@ -37,5 +37,23 @@ describe("calendarDaysUntil", () => {
 
   it("goes negative once expired", () => {
     expect(calendarDaysUntil("2026-10-15", "2026-10-17")).toBe(-2);
+  });
+});
+
+describe("isCalendarDate", () => {
+  it("accepts a real YYYY-MM-DD day", () => {
+    expect(isCalendarDate("2026-11-30")).toBe(true);
+    expect(isCalendarDate("2028-02-29")).toBe(true);
+  });
+
+  it("refuses a day that doesn't exist, rather than rolling it over", () => {
+    expect(isCalendarDate("2026-02-30")).toBe(false);
+    expect(isCalendarDate("2026-13-01")).toBe(false);
+  });
+
+  it("refuses anything that isn't exactly YYYY-MM-DD", () => {
+    for (const value of ["Nov 30", "2026-11-30T12:00:00Z", "2026-1-3", ""]) {
+      expect(isCalendarDate(value)).toBe(false);
+    }
   });
 });

@@ -167,6 +167,52 @@ describe.skipIf(!ENABLED)("VisitRepositoryImpl against MongoDB", () => {
     });
   });
 
+  describe("findLastTwoPerMachine", () => {
+    const END_OF_NOV_30 = "2026-12-01T07:59:59.999Z";
+
+    it("returns each machine's newest visit at or before the cutoff, with the one before it", async () => {
+      await repo.create(ORG, input({ countedAt: "2026-11-10T17:00:00.000Z", clientRequestId: "m1-a" }));
+      await repo.create(ORG, input({ countedAt: "2026-11-20T17:00:00.000Z", clientRequestId: "m1-b" }));
+      await repo.create(ORG, input({ countedAt: "2026-11-28T17:00:00.000Z", clientRequestId: "m1-c" }));
+      await repo.create(ORG, input({ countedAt: "2026-12-02T17:00:00.000Z", clientRequestId: "m1-after" }));
+      await repo.create(ORG, input({ machineId: oidHex("m_2"), countedAt: "2026-11-15T17:00:00.000Z", clientRequestId: "m2-only" }));
+
+      const lastTwoVisits = await repo.findLastTwoPerMachine(ORG, END_OF_NOV_30);
+
+      const byMachine = new Map(lastTwoVisits.map((visits) => [visits.latest.machineId, visits]));
+      expect(byMachine.get(MACHINE)?.latest.clientRequestId).toBe("m1-c");
+      expect(byMachine.get(MACHINE)?.previous?.clientRequestId).toBe("m1-b");
+      expect(byMachine.get(oidHex("m_2"))?.latest.clientRequestId).toBe("m2-only");
+      expect(byMachine.get(oidHex("m_2"))?.previous).toBeNull();
+    });
+
+    it("includes a visit counted at the cutoff's exact millisecond", async () => {
+      await repo.create(ORG, input({ countedAt: END_OF_NOV_30, clientRequestId: "edge" }));
+
+      const lastTwoVisits = await repo.findLastTwoPerMachine(ORG, END_OF_NOV_30);
+
+      expect(lastTwoVisits.map((visits) => visits.latest.clientRequestId)).toEqual(["edge"]);
+    });
+
+    it("breaks a countedAt tie by createdAt, the engine's order", async () => {
+      await repo.create(ORG, input({ countedAt: "2026-11-28T17:00:00.000Z", clientRequestId: "first" }));
+      await repo.create(ORG, input({ countedAt: "2026-11-28T17:00:00.000Z", clientRequestId: "second" }));
+
+      const [lastTwoVisits] = await repo.findLastTwoPerMachine(ORG, END_OF_NOV_30);
+
+      expect(lastTwoVisits.latest.clientRequestId).toBe("second");
+      expect(lastTwoVisits.previous?.clientRequestId).toBe("first");
+    });
+
+    it("skips soft-deleted visits and other orgs", async () => {
+      const deleted = await repo.create(ORG, input({ countedAt: "2026-11-28T17:00:00.000Z", clientRequestId: "gone" }));
+      await repo.softDelete(ORG, deleted.id);
+      await repo.create("org_2", input({ clientRequestId: "theirs" }));
+
+      expect(await repo.findLastTwoPerMachine(ORG, END_OF_NOV_30)).toEqual([]);
+    });
+  });
+
   describe("findLatestByOrg", () => {
     it("returns the newest visit of every machine, one each", async () => {
       await repo.create(ORG, input({ countedAt: "2026-09-10T17:00:00.000Z", clientRequestId: "m1-old" }));

@@ -99,6 +99,51 @@ paths:
         "500":
           description: Internal server error
           content: *a4
+  /inventory/value:
+    get:
+      operationId: getInventoryValue
+      summary: What stock was worth at cost at the end of a day
+      description: Each machine as its last visit on or before the day left it, plus
+        storage, at the average cost the P&L uses. The figure moves as purchases
+        are logged.
+      tags:
+        - inventory
+      security:
+        - bearer: []
+      parameters:
+        - in: query
+          name: asOf
+          schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}$
+            description: A San Diego calendar day, YYYY-MM-DD, inclusive to its end.
+          required: true
+          description: A San Diego calendar day, YYYY-MM-DD, inclusive to its end.
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryValue"
+        "400":
+          description: Invalid date, or a day that hasn't happened yet
+          content: &a5
+            application/json:
+              schema:
+                $ref: "#/components/schemas/error.BAD_REQUEST"
+        "401":
+          description: Authorization not provided
+          content: *a1
+        "403":
+          description: Insufficient access
+          content: *a2
+        "426":
+          description: This build is below the supported floor; the client must update.
+          content: *a3
+        "500":
+          description: Internal server error
+          content: *a4
   /locations:
     get:
       operationId: listLocations
@@ -241,10 +286,7 @@ paths:
                 $ref: "#/components/schemas/Pack"
         "400":
           description: Invalid input data
-          content: &a5
-            application/json:
-              schema:
-                $ref: "#/components/schemas/error.BAD_REQUEST"
+          content: *a5
         "401":
           description: Authorization not provided
           content: *a1
@@ -1132,6 +1174,197 @@ components:
         - name
         - brand
         - imageUrl
+    InventoryValue:
+      type: object
+      properties:
+        asOf:
+          type: string
+          description: The business calendar day, YYYY-MM-DD, inclusive to its end.
+        asOfEnd:
+          type: string
+          format: date-time
+          description: The last instant of asOf in San Diego time.
+        totals:
+          type: object
+          properties:
+            valueCents:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            units:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+            noCostUnits:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+          required:
+            - valueCents
+            - units
+            - noCostUnits
+        places:
+          type: array
+          items:
+            type: object
+            properties:
+              kind:
+                type: string
+                description: "Known values: machine, storage. Expect others."
+              machineId:
+                type:
+                  - string
+                  - "null"
+              name:
+                type: string
+              locationName:
+                description: Where the machine stood at the visit used. Null for storage.
+                type:
+                  - string
+                  - "null"
+              isActive:
+                description: Null for storage. An inactive machine's stock still counts.
+                type:
+                  - boolean
+                  - "null"
+              source:
+                description: What the units were read from. Null when nothing was counted by the
+                  as-of date.
+                type:
+                  - object
+                  - "null"
+                properties:
+                  kind:
+                    type: string
+                    description: "Known values: visit, storageCount. Expect others."
+                  visitId:
+                    type: string
+                  countedAt:
+                    type: string
+                    format: date-time
+                  storageCountId:
+                    type: string
+                required:
+                  - kind
+              units:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              valueCents:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+                description: Excludes lines with no cost.
+              noCostUnits:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              lines:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    productId:
+                      type: string
+                    productName:
+                      type: string
+                    units:
+                      type: integer
+                      minimum: -9007199254740991
+                      maximum: 9007199254740991
+                    valueCents:
+                      description: "Units at the average cost the P&L uses. Null when the product has
+                        no purchase cost: unknown, never $0."
+                      type:
+                        - integer
+                        - "null"
+                      minimum: -9007199254740991
+                      maximum: 9007199254740991
+                  required:
+                    - productId
+                    - productName
+                    - units
+                    - valueCents
+            required:
+              - kind
+              - machineId
+              - name
+              - locationName
+              - isActive
+              - source
+              - units
+              - valueCents
+              - noCostUnits
+              - lines
+          description: Machines by name then location, storage last.
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/InventoryWarning"
+      required:
+        - asOf
+        - asOfEnd
+        - totals
+        - places
+        - warnings
+    InventoryWarning:
+      type: object
+      properties:
+        kind:
+          type: string
+          description: "Known values: uncounted-slot, negative-level. Expect others."
+        machineId:
+          type: string
+        slotCode:
+          type: string
+        productId:
+          type: string
+        productName:
+          type: string
+        units:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        countedVisitId:
+          type: string
+        countedAt:
+          type: string
+          format: date-time
+        visitId:
+          type: string
+      required:
+        - kind
+    error.BAD_REQUEST:
+      type: object
+      properties:
+        message:
+          type: string
+          description: The error message
+          example: Invalid date, or a day that hasn't happened yet
+        code:
+          type: string
+          description: The error code
+          example: BAD_REQUEST
+        issues:
+          description: An array of issues that were responsible for the error
+          example: []
+          type: array
+          items:
+            type: object
+            properties:
+              message:
+                type: string
+            required:
+              - message
+      required:
+        - message
+        - code
+      title: Invalid date, or a day that hasn't happened yet error (400)
+      description: The error information
+      example:
+        code: BAD_REQUEST
+        message: Invalid date, or a day that hasn't happened yet
+        issues: []
     Location:
       type: object
       properties:
@@ -1357,37 +1590,6 @@ components:
         - active
         - createdAt
         - updatedAt
-    error.BAD_REQUEST:
-      type: object
-      properties:
-        message:
-          type: string
-          description: The error message
-          example: Invalid input data
-        code:
-          type: string
-          description: The error code
-          example: BAD_REQUEST
-        issues:
-          description: An array of issues that were responsible for the error
-          example: []
-          type: array
-          items:
-            type: object
-            properties:
-              message:
-                type: string
-            required:
-              - message
-      required:
-        - message
-        - code
-      title: Invalid input data error (400)
-      description: The error information
-      example:
-        code: BAD_REQUEST
-        message: Invalid input data
-        issues: []
     error.CONFLICT:
       type: object
       properties:

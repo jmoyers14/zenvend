@@ -5,6 +5,7 @@ import { VisitModel } from "../../models/Visit.ts";
 import { toId } from "../../utils/ids.ts";
 import { instantBounds } from "../../utils/ranges.ts";
 import type {
+  LastTwoVisits,
   Visit,
   VisitInput,
   VisitListFilter,
@@ -159,6 +160,31 @@ export class VisitRepositoryImpl implements VisitRepository {
       { $replaceRoot: { newRoot: "$doc" } },
     ]);
     return docs.map(toVisit);
+  }
+
+  async findLastTwoPerMachine(
+    orgId: string,
+    countedAtOrBefore: string,
+  ): Promise<LastTwoVisits[]> {
+    const groups = await VisitModel.aggregate<{ docs: VisitDoc[] }>([
+      {
+        $match: {
+          orgId,
+          deletedAt: null,
+          countedAt: { $lte: new Date(countedAtOrBefore) },
+        },
+      },
+      {
+        $group: {
+          _id: "$machineId",
+          docs: { $topN: { n: 2, sortBy: DESCENDING, output: "$$ROOT" } },
+        },
+      },
+    ]);
+    return groups.map(({ docs: [latest, previous] }) => ({
+      latest: toVisit(latest),
+      previous: previous ? toVisit(previous) : null,
+    }));
   }
 
   async findLatestByMachine(

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import type { PnlTotals, SlotInterval } from "@zenvend/domain";
 import type { AgentIdentity } from "../../services/AuthService/AuthService.ts";
-import type { Visit } from "../../services/VisitService/VisitService.ts";
 import type { MachinePnl } from "../../services/PnlService/PnlService.ts";
-import { AgentToolError, type AgentServices } from "./AgentTool.ts";
-import { formatDay, formatMoney, formatMoneyOrUnknown } from "./format.ts";
-import { buildAgentScope } from "./index.ts";
+import type { Visit } from "../../services/VisitService/VisitService.ts";
+import { type AgentServices, AgentToolError } from "./AgentTool.ts";
 import { expiringStock } from "./expiringStock.ts";
 import { findProduct } from "./findProduct.ts";
+import { formatMoney, formatMoneyOrUnknown } from "./format.ts";
+import { buildAgentScope } from "./index.ts";
 import { listMachines } from "./listMachines.ts";
 import { lookupBarcode } from "./lookupBarcode.ts";
 import { machinePnl } from "./machinePnl.ts";
@@ -98,18 +98,6 @@ describe("formatMoney", () => {
   it("never renders an unknown as a zero", () => {
     expect(formatMoneyOrUnknown(null)).toBe("unknown");
     expect(formatMoneyOrUnknown(0)).toBe("$0.00");
-  });
-});
-
-describe("formatDay", () => {
-  // 4:20pm on Nov 30 in San Diego is already Dec 1 in UTC.
-  it("gives the business's calendar day, not UTC's", () => {
-    expect(formatDay("2026-12-01T00:20:00.000Z")).toBe("2026-11-30");
-  });
-
-  // The web and iOS apps store a purchase at local midday.
-  it("keeps a purchase stored at local midday on its own day", () => {
-    expect(formatDay("2026-11-30T20:00:00.000Z")).toBe("2026-11-30");
   });
 });
 

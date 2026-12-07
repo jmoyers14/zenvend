@@ -1,11 +1,12 @@
 import {
   buildPnlTotals,
+  businessDayOf,
   type IntervalPnlRow,
   type PnlRows,
   type SlotInterval,
   type VisitAnomaly,
 } from "@zenvend/domain";
-import { formatDay, formatMoney, formatMoneyOrUnknown, pluralize } from "./format.ts";
+import { formatMoney, formatMoneyOrUnknown, pluralize } from "./format.ts";
 import { nameOr } from "./lookups.ts";
 
 /**
@@ -219,7 +220,7 @@ export const unmeasuredLinesFor = (
   productNames: Map<string, string>,
 ): string[] => {
   const intervals = rows.map((row) => row.interval);
-  const dayOf = new Map(intervals.map((each) => [each, formatDay(each.to)]));
+  const dayOf = new Map(intervals.map((each) => [each, businessDayOf(each.to)]));
   const daysWithAMeasurement = new Set(
     intervals.filter((each) => unknownReasonOf(each) === null).map((each) => dayOf.get(each)),
   );
@@ -293,7 +294,7 @@ export const buildDataQuality = ({
     slotProductKey,
   ).map(([, group]): DataQualityEntry => {
     const [{ slotCode, productId }] = group;
-    const dates = group.map((removal) => formatDay(removal.countedAt));
+    const dates = group.map((removal) => businessDayOf(removal.countedAt));
     const units = group.reduce((sum, removal) => sum + removal.units, 0);
     return {
       kind: "unknown-removal-reason",
@@ -347,8 +348,8 @@ const unknownCostsOf = (
 
 const negativeEntryFor = (anomaly: NegativeSold, productName: string): DataQualityEntry => {
   const { slotCode, productId, units, from, to, opening, closingFound } = anomaly;
-  const fromDay = formatDay(from);
-  const toDay = formatDay(to);
+  const fromDay = businessDayOf(from);
+  const toDay = businessDayOf(to);
   const openingCounts = [
     `found ${opening.found}`,
     opening.removed > 0 ? `pulled ${opening.removed}` : null,

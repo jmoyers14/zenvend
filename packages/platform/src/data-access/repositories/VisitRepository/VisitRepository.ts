@@ -1,4 +1,10 @@
-import type { Visit, VisitInput, VisitListFilter, VisitRange } from "./types.ts";
+import type {
+  LastTwoVisits,
+  Visit,
+  VisitInput,
+  VisitListFilter,
+  VisitRange,
+} from "./types.ts";
 
 export * from "./types.ts";
 
@@ -31,6 +37,15 @@ export interface VisitRepository {
   /** The newest visit of EVERY machine in the org, in one pass. */
   findLatestByOrg(orgId: string): Promise<Visit[]>;
   findLatestByMachine(orgId: string, machineId: string): Promise<Visit | null>;
+  /**
+   * Each machine's newest visit counted at or before `countedAtOrBefore` (an
+   * inclusive ISO instant), with the visit before it. One pass; a machine with
+   * no visit by then is absent.
+   */
+  findLastTwoPerMachine(
+    orgId: string,
+    countedAtOrBefore: string,
+  ): Promise<LastTwoVisits[]>;
   findById(orgId: string, id: string): Promise<Visit | null>;
   /**
    * The idempotency read. A client that retries a submit it never saw the
