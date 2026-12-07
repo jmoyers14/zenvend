@@ -18,6 +18,8 @@ final class StubZenvendAPI: ZenvendAPI, @unchecked Sendable {
     var packs: @Sendable () async throws -> [RemotePack] = { [] }
     var planograms: @Sendable () async throws -> [RemotePlanogram] = { [] }
     var latestVisits: @Sendable () async throws -> [RemoteVisit] = { [] }
+    var productPricing: @Sendable () async throws -> [RemoteProductPricing] = { [] }
+    var onFetchProductDetail: @Sendable (String) async throws -> RemoteProductDetail = { _ in throw StubError.unreachable }
     var onFetchBarcodeCandidate: @Sendable (String) async throws -> RemoteCandidate? = { _ in throw StubError.unreachable }
     var onCreateProduct: @Sendable (RemoteProductDraft) async throws -> RemoteProduct = { _ in throw StubError.unreachable }
     var onCreatePack: @Sendable (RemotePackDraft) async throws -> RemotePack = { _ in throw StubError.unreachable }
@@ -64,6 +66,16 @@ final class StubZenvendAPI: ZenvendAPI, @unchecked Sendable {
     func fetchLatestVisits() async throws -> [RemoteVisit] {
         callCount += 1
         return try await latestVisits()
+    }
+
+    func fetchProductPricing() async throws -> [RemoteProductPricing] {
+        callCount += 1
+        return try await productPricing()
+    }
+
+    func fetchProductDetail(productId: String) async throws -> RemoteProductDetail {
+        callCount += 1
+        return try await onFetchProductDetail(productId)
     }
 
     func fetchBarcodeCandidate(code: String) async throws -> RemoteCandidate? {

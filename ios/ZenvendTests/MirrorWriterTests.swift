@@ -95,6 +95,29 @@ final class MirrorWriterTests: XCTestCase {
         XCTAssertEqual(metadata.first?.orgId, "org-b")
     }
 
+    /// Cached prices carry no `orgId` either, so they must go with the rest.
+    func testSwitchingOrgWipesCachedResponsesToo() throws {
+        try setUpStore()
+        try writer.apply(makeRemoteOrg(orgId: "org-a", machineIds: ["a-machine"]), syncedAt: Date(timeIntervalSince1970: 0))
+        context.insert(CachedResponse(id: CachedResponse.productPricingKey, payload: Data("[]".utf8), fetchedAt: Date()))
+        try context.save()
+
+        try writer.apply(makeRemoteOrg(orgId: "org-b", machineIds: ["b-machine"]), syncedAt: Date(timeIntervalSince1970: 0))
+
+        XCTAssertEqual(try fetch(CachedResponse.self).count, 0)
+    }
+
+    func testTheSameOrgKeepsCachedResponses() throws {
+        try setUpStore()
+        try writer.apply(makeRemoteOrg(orgId: "org-a", machineIds: ["a-machine"]), syncedAt: Date(timeIntervalSince1970: 0))
+        context.insert(CachedResponse(id: CachedResponse.productPricingKey, payload: Data("[]".utf8), fetchedAt: Date()))
+        try context.save()
+
+        try writer.apply(makeRemoteOrg(orgId: "org-a", machineIds: ["a-machine"]), syncedAt: Date(timeIntervalSince1970: 0))
+
+        XCTAssertEqual(try fetch(CachedResponse.self).count, 1)
+    }
+
     // MARK: - The transaction boundary
 
     func testStampsTheSyncedAtItWasGivenRatherThanAnythingInThePayload() throws {

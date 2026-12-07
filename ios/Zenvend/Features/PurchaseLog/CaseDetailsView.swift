@@ -18,6 +18,7 @@ struct CaseDetailsView: View {
         .listStyle(.insetGrouped)
         .lagoonBackground()
         .navigationTitle("Case details")
+        .toolbar(.hidden, for: .tabBar)
         .navigationBarTitleDisplayMode(.inline)
     }
 

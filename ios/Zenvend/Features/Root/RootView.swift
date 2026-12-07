@@ -20,7 +20,7 @@ struct RootView: View {
         LocalLockGate(lock: lock, isArmed: hasMirroredOrg) {
             Group {
                 if hasMirroredOrg {
-                    LocationListView()
+                    MainTabs()
                 } else {
                     FirstRunView()
                 }
@@ -32,6 +32,28 @@ struct RootView: View {
         // Lagoon buttons are pills. Set once here, it reaches every screen and
         // sheet below.
         .buttonBorderShape(.capsule)
+    }
+}
+
+/// Machines for the route, Products for pricing and shopping. Each tab keeps
+/// its own navigation stack; the last one used is where the app reopens.
+private struct MainTabs: View {
+    private enum Destination: String {
+        case machines
+        case products
+    }
+
+    @SceneStorage("mainTab") private var selection = Destination.machines
+
+    var body: some View {
+        TabView(selection: $selection) {
+            Tab("Machines", systemImage: "mappin.and.ellipse", value: Destination.machines) {
+                LocationListView()
+            }
+            Tab("Products", systemImage: "tag", value: Destination.products) {
+                ProductListView()
+            }
+        }
     }
 }
 

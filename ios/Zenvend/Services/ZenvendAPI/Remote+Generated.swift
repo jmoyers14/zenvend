@@ -151,6 +151,94 @@ extension RemotePlanogram {
     }
 }
 
+extension RemoteProductPricing {
+    init(_ generated: Components.Schemas.ProductPricing) {
+        self.init(
+            productId: generated.productId,
+            lastPurchase: generated.lastPurchase.map {
+                RemoteLastPurchase(
+                    units: $0.units,
+                    totalCostCents: $0.totalCostCents,
+                    unitCostCents: $0.unitCostCents,
+                    purchasedAt: $0.purchasedAt,
+                    vendor: $0.vendor
+                )
+            },
+            averageUnitCostCents: generated.averageUnitCostCents,
+            suggestedPriceCents: generated.suggestedPriceCents,
+            priceRange: generated.priceRange.map {
+                RemotePriceRange(
+                    minPriceCents: $0.minPriceCents,
+                    maxPriceCents: $0.maxPriceCents,
+                    machineCount: $0.machineCount
+                )
+            },
+            machinePrices: generated.machinePrices.map {
+                RemoteMachinePrice(
+                    machineId: $0.machineId,
+                    machineName: $0.machineName,
+                    priceCents: $0.priceCents,
+                    slotCodes: $0.slotCodes,
+                    marginFraction: $0.marginFraction,
+                    isUnderTargetMarkup: $0.isUnderTargetMarkup
+                )
+            }
+        )
+    }
+}
+
+extension RemoteProductDetail {
+    /// `product` is dropped on purpose: the mirror carries it. See `RemoteProductDetail`.
+    init(_ generated: Components.Schemas.ProductDetail) {
+        self.init(
+            cost: RemoteProductCost(
+                lastPurchase: generated.cost.lastPurchase.map {
+                    RemoteLastPurchase(
+                        units: $0.units,
+                        totalCostCents: $0.totalCostCents,
+                        unitCostCents: $0.unitCostCents,
+                        purchasedAt: $0.purchasedAt,
+                        vendor: $0.vendor
+                    )
+                },
+                averageUnitCostCents: generated.cost.averageUnitCostCents,
+                suggestedPriceCents: generated.cost.suggestedPriceCents
+            ),
+            machines: generated.machines.map { machine in
+                RemoteProductMachine(
+                    machineId: machine.machineId,
+                    machineName: machine.machineName,
+                    locationId: machine.locationId,
+                    locationName: machine.locationName,
+                    lastVisitAt: machine.lastVisitAt,
+                    unitsLeft: machine.unitsLeft,
+                    slots: machine.slots.map {
+                        RemoteProductSlot(
+                            slotCode: $0.slotCode,
+                            priceCents: $0.priceCents,
+                            marginFraction: $0.marginFraction,
+                            isUnderTargetMarkup: $0.isUnderTargetMarkup,
+                            isShared: $0.isShared,
+                            unitsLeft: $0.unitsLeft
+                        )
+                    }
+                )
+            },
+            purchases: generated.purchases.map {
+                RemoteProductPurchase(
+                    purchaseId: $0.purchaseId,
+                    purchasedAt: $0.purchasedAt,
+                    vendor: $0.vendor,
+                    units: $0.units,
+                    totalCostCents: $0.totalCostCents,
+                    unitCostCents: $0.unitCostCents,
+                    packNames: $0.packNames
+                )
+            }
+        )
+    }
+}
+
 extension RemoteCandidate {
     /// The response body is `null` for an unrecognized code; the generated
     /// optional payload already carries that, so the one case worth mapping

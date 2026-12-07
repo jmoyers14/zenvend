@@ -16,6 +16,10 @@ protocol ZenvendAPI: Sendable {
     func fetchPacks() async throws -> [RemotePack]
     func fetchCurrentPlanograms() async throws -> [RemotePlanogram]
     func fetchLatestVisits() async throws -> [RemoteVisit]
+    func fetchProductPricing() async throws -> [RemoteProductPricing]
+    /// Throws a `ZenvendAPIError` with status 404 for a product the server no
+    /// longer has, so the cache can tell that apart from no signal.
+    func fetchProductDetail(productId: String) async throws -> RemoteProductDetail
     func fetchBarcodeCandidate(code: String) async throws -> RemoteCandidate?
     func createProduct(_ draft: RemoteProductDraft) async throws -> RemoteProduct
     func createPack(_ draft: RemotePackDraft) async throws -> RemotePack

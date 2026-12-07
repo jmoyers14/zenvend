@@ -82,6 +82,35 @@ struct ZenvendAPIClient: ZenvendAPI {
         return visits.map(RemoteVisit.init)
     }
 
+    func fetchProductPricing() async throws -> [RemoteProductPricing] {
+        let response = try await client.listProductPricing(.init())
+        let pricing = try response.ok.body.json
+        return pricing.map(RemoteProductPricing.init)
+    }
+
+    func fetchProductDetail(productId: String) async throws -> RemoteProductDetail {
+        let response = try await client.getProductDetail(path: .init(id: productId))
+        switch response {
+        case .ok(let success):
+            let detail = try success.body.json
+            return RemoteProductDetail(detail)
+        case .badRequest(let rejection):
+            throw ZenvendAPIError(statusCode: 400, message: try? rejection.body.json.message)
+        case .unauthorized(let rejection):
+            throw ZenvendAPIError(statusCode: 401, message: try? rejection.body.json.message)
+        case .forbidden(let rejection):
+            throw ZenvendAPIError(statusCode: 403, message: try? rejection.body.json.message)
+        case .notFound(let rejection):
+            throw ZenvendAPIError(statusCode: 404, message: try? rejection.body.json.message)
+        case .upgradeRequired(let rejection):
+            throw ZenvendAPIError(statusCode: 426, message: try? rejection.body.json.message)
+        case .internalServerError(let rejection):
+            throw ZenvendAPIError(statusCode: 500, message: try? rejection.body.json.message)
+        case .undocumented(let statusCode, _):
+            throw ZenvendAPIError(statusCode: statusCode, message: nil)
+        }
+    }
+
     /// The outside guess. Documented failures here are all infrastructure —
     /// the caller treats any of them as "no guess" — but they are switched
     /// exhaustively like the rest so a spec change breaks the build.
