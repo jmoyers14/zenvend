@@ -2341,6 +2341,11 @@ components:
                     type:
                       - string
                       - "null"
+                  change:
+                    type: string
+                    description: "count: units, or the visit or count read from, changed. cost: only
+                      purchases moved the value. Known values: count, cost.
+                      Expect others."
                   frozen:
                     type:
                       - object
@@ -2378,6 +2383,7 @@ components:
                   - machineId
                   - name
                   - locationName
+                  - change
                   - frozen
                   - live
           required:

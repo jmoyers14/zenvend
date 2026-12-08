@@ -37,6 +37,8 @@ import { plural } from "../../utils/text.ts";
 import { buildInventoryCsv, inventoryCsvFileNameFor } from "./inventoryCsv.ts";
 
 type Place = ApiInventoryReportSnapshot["places"][number];
+type Warning = ApiInventoryReportSnapshot["warnings"][number];
+type PlaceChange = NonNullable<ApiInventoryReportReview["drift"]>["changedPlaces"][number];
 type StepId = "machines" | "storage" | "review";
 
 /** Machine · Last visit · Units · Value. */
@@ -57,7 +59,7 @@ const unitCostTextOf = (cents: number | null): string =>
         maximumFractionDigits: 4,
       });
 
-const placeTitleOf = (place: Place): string =>
+const placeTitleOf = (place: Pick<Place, "name" | "locationName">): string =>
   place.locationName === null ? place.name : `${place.name} at ${place.locationName}`;
 
 /** Where the units were read from, and how long before the report's day. */
@@ -70,6 +72,20 @@ const sourceTextOf = (place: Place, asOf: string): string => {
   const age = days === 0 ? "same day" : `${plural(days, { one: "day", many: "days" })} before`;
   const what = place.source.kind === "visit" ? "Visit" : "Count";
   return `${what} ${formatCalendarDay(day)} · ${age}`;
+};
+
+/** "the count changed for A, and only the cost moved for B". */
+const changesTextOf = (places: readonly PlaceChange[]): string => {
+  const namesOf = (change: PlaceChange["change"]) =>
+    places
+      .filter((place) => place.change === change)
+      .map(placeTitleOf)
+      .join(", ");
+  const counted = namesOf("count");
+  const costed = namesOf("cost");
+  return [counted ? `the count changed for ${counted}` : null, costed ? `only the cost moved for ${costed}` : null]
+    .filter((part) => part !== null)
+    .join(", and ");
 };
 
 const downloadCsv = (snapshot: ApiInventoryReportSnapshot) => {
@@ -107,8 +123,16 @@ export function InventoryReportScreen({ reportId }: { reportId: string }) {
   );
 }
 
-function ReportHeader({ report, meta }: { report: ApiInventoryReport; meta: string }) {
+export function ReportStatusBadge({ report }: { report: ApiInventoryReport }) {
   const isFinished = report.snapshot !== null;
+  return (
+    <Badge tone={isFinished ? "success" : "warning"} size="sm">
+      {isFinished ? "Finished" : "Draft"}
+    </Badge>
+  );
+}
+
+function ReportHeader({ report, meta }: { report: ApiInventoryReport; meta: string }) {
   return (
     <PageHeader
       eyebrow={
@@ -120,11 +144,7 @@ function ReportHeader({ report, meta }: { report: ApiInventoryReport; meta: stri
         </>
       }
       title={`Inventory at the end of ${formatCalendarDay(report.asOf)}`}
-      badge={
-        <Badge tone={isFinished ? "success" : "warning"} size="sm">
-          {isFinished ? "Finished" : "Draft"}
-        </Badge>
-      }
+      badge={<ReportStatusBadge report={report} />}
       meta={meta}
     />
   );
@@ -220,7 +240,6 @@ function MachinesStep({
   onNext: () => void;
 }) {
   const machines = review.value.places.filter((place) => place.kind === "machine");
-  const { warnings } = review.value;
   return (
     <section className="grid gap-4">
       <p className="text-body text-ink-soft">
@@ -238,7 +257,19 @@ function MachinesStep({
           {machines.map((place) => (
             <RowTableRow key={place.machineId ?? place.name}>
               <span className="min-w-0 truncate text-label text-ink">{placeTitleOf(place)}</span>
-              <span className="text-body-sm text-ink-soft">{sourceTextOf(place, asOf)}</span>
+              <span className="text-body-sm text-ink-soft">
+                {place.source?.kind === "visit" && place.machineId ? (
+                  <Link
+                    to="/machines/$machineId/visits"
+                    params={{ machineId: place.machineId }}
+                    className={pageLinkClass}
+                  >
+                    {sourceTextOf(place, asOf)}
+                  </Link>
+                ) : (
+                  sourceTextOf(place, asOf)
+                )}
+              </span>
               <span className="text-right font-mono text-mono tabular-nums">
                 <RowTableCellLabel>Units</RowTableCellLabel>
                 {place.units}
@@ -251,20 +282,7 @@ function MachinesStep({
           ))}
         </RowTableBody>
       </RowTable>
-      {warnings.length > 0 ? (
-        <Alert tone="warning" title={`${plural(warnings.length, { one: "slot isn't", many: "slots aren't" })} counted`}>
-          <ul className="list-disc pl-5">
-            {warnings.map((warning) => (
-              <li key={`${warning.machineId}-${warning.slotCode}-${warning.productId}`}>
-                {warning.slotCode}: {warning.productName}, {plural(warning.units, { one: "unit", many: "units" })}
-                {warning.kind === "uncounted-slot"
-                  ? " left by an earlier visit that the last visit has no line for."
-                  : " below zero after the last visit."}
-              </li>
-            ))}
-          </ul>
-        </Alert>
-      ) : null}
+      <WarningsAlert warnings={review.value.warnings} places={review.value.places} />
       <div>
         <Button onClick={onNext}>Next: count storage</Button>
       </div>
@@ -407,7 +425,7 @@ function FinishedReport({
 }) {
   const reopen = useMutation(trpc.inventoryReports.reopen.mutationOptions({ onSuccess: () => invalidateReports() }));
   const drift = review?.drift ?? null;
-  const hasMoved = drift !== null && (drift.valueCents !== 0 || drift.units !== 0 || drift.changedPlaces.length > 0);
+  const hasMoved = drift !== null && drift.changedPlaces.length > 0;
   const reopenButton = (
     <Button variant="secondary" size="sm" onClick={() => reopen.mutate({ id: report.id })} disabled={reopen.isPending}>
       {reopen.isPending ? "Reopening…" : "Reopen"}
@@ -427,9 +445,7 @@ function FinishedReport({
           title={`Worked out now, this would be ${formatCents(snapshot.totals.valueCents + drift.valueCents)} (${formatSignedCents(drift.valueCents)})`}
           action={reopenButton}
         >
-          Changed since it was finished:{" "}
-          {drift.changedPlaces.map((place) => (place.locationName ? `${place.name} at ${place.locationName}` : place.name)).join(", ")}.
-          Reopen and finish again to book the new figure.
+          Since it was finished, {changesTextOf(drift.changedPlaces)}. Reopen and finish again to book the new figure.
         </Alert>
       ) : null}
       <ErrorNote message={reopen.error?.message ?? null} />
@@ -439,12 +455,36 @@ function FinishedReport({
         <Button onClick={() => downloadCsv(snapshot)}>Download CSV</Button>
         {hasMoved ? null : reopenButton}
       </div>
+      <WarningsAlert warnings={snapshot.warnings} places={snapshot.places} />
       <PlacesTable asOf={snapshot.asOf} places={snapshot.places} />
     </Page>
   );
 }
 
 /* ----------------------------------------------------------------- Shared */
+
+/** Slots left out of the value, with the machine each sits in. */
+function WarningsAlert({ warnings, places }: { warnings: readonly Warning[]; places: readonly Place[] }) {
+  if (warnings.length === 0) {
+    return null;
+  }
+  const titleByMachine = new Map(places.map((place) => [place.machineId, placeTitleOf(place)]));
+  return (
+    <Alert tone="warning" title={`${plural(warnings.length, { one: "slot isn't", many: "slots aren't" })} counted`}>
+      <ul className="list-disc pl-5">
+        {warnings.map((warning) => (
+          <li key={`${warning.machineId}-${warning.slotCode}-${warning.productId}`}>
+            {titleByMachine.get(warning.machineId) ?? "Unknown machine"}, slot {warning.slotCode}: {warning.productName},{" "}
+            {plural(warning.units, { one: "unit", many: "units" })}
+            {warning.kind === "uncounted-slot"
+              ? " left by an earlier visit that the last visit has no line for."
+              : " below zero after the last visit."}
+          </li>
+        ))}
+      </ul>
+    </Alert>
+  );
+}
 
 function Totals({ totals }: { totals: ApiInventoryReportSnapshot["totals"] }) {
   return (

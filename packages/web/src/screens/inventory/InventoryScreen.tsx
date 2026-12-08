@@ -23,6 +23,7 @@ import {
 import { dateInputFor, formatCalendarDay, formatShortDate } from "../../utils/dates.ts";
 import { formatCents } from "../../utils/money.ts";
 import { plural } from "../../utils/text.ts";
+import { ReportStatusBadge } from "./InventoryReportScreen.tsx";
 
 /** Day · Status · Products · Units. */
 const COUNT_COLUMNS = "minmax(0,1fr) 120px 112px 112px";
@@ -120,9 +121,7 @@ function ReportRow({ report }: { report: ApiInventoryReport }) {
         {formatCalendarDay(report.asOf)}
       </Link>
       <span>
-        <Badge tone={snapshot ? "success" : "warning"} size="sm">
-          {snapshot ? "Finished" : "Draft"}
-        </Badge>
+        <ReportStatusBadge report={report} />
       </span>
       <span className="text-right font-mono text-mono text-ink tabular-nums max-sm:text-left">
         <RowTableCellLabel>Total</RowTableCellLabel>

@@ -25,11 +25,7 @@ const sourceFieldsOf = (place: Place): [string, string] => {
   return ["", ""];
 };
 
-/**
- * The finished report as a CSV for the books: a row per product line, a
- * subtotal per place, then the total. Built from the snapshot alone, so the
- * file always matches the figures the report froze.
- */
+/** A row per product line, a subtotal per place, then the total. */
 export const buildInventoryCsv = (snapshot: ApiInventoryReportSnapshot): string => {
   const { asOf } = snapshot;
   const rows: string[][] = [HEADER];

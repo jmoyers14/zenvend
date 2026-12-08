@@ -32,6 +32,7 @@ describe("the @zenvend/domain barrel", () => {
     "buildCostBasis",
     "cogsForUnits",
     "unitCostCentsForDisplay",
+    "unroundedUnitCostCents",
     "buildReplacementCosts",
     "replacementCostCentsForDisplay",
     "suggestedPriceCentsFor",

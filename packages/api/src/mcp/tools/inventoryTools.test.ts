@@ -312,14 +312,37 @@ describe("inventory_value", () => {
     });
 
     it("says how far the live figures have moved and how to book them", async () => {
-      const drift: InventoryReportDrift = { valueCents: 312, units: 0, changedPlaces: [] };
+      const drift: InventoryReportDrift = {
+        valueCents: 312,
+        units: 2,
+        changedPlaces: [
+          {
+            kind: "machine",
+            machineId: "machine_1",
+            name: "Snack Machine",
+            locationName: "One Stop",
+            change: "count",
+            frozen: { units: 16, valueCents: 470 },
+            live: { units: 18, valueCents: 564 },
+          },
+          {
+            kind: "storage",
+            machineId: null,
+            name: "Storage",
+            locationName: null,
+            change: "cost",
+            frozen: { units: 30, valueCents: 1410 },
+            live: { units: 30, valueCents: 1628 },
+          },
+        ],
+      };
 
       const { output } = await runWithReport(report({}), drift);
 
       expect(output.text).toContain(
         [
           FINISHED_LINE,
-          "The live figures below are now $834.53 (+$3.12): visits, purchases or the storage count changed after it was finished. To book the new figure, reopen the report in Zenvend and finish it again.",
+          "The live figures below are now $834.53 (+$3.12). Since it was finished, the count changed for Snack Machine at One Stop, and only the cost moved for storage. To book the new figure, reopen the report in Zenvend and finish it again.",
         ].join("\n"),
       );
     });

@@ -8,6 +8,7 @@ import type {
 import type {
   InventoryReport,
   InventoryReportDrift,
+  InventoryReportPlaceChange,
 } from "../../services/InventoryReportService/InventoryReportService.ts";
 import { BUSINESS_PARAM, defineTool } from "./AgentTool.ts";
 import { DAY_DESCRIPTION, pastBusinessDayFrom } from "./dateRange.ts";
@@ -19,7 +20,7 @@ const STALE_DAYS = 7;
 const COST_BASIS_NOTE =
   "Cost basis: each product's average cost over every purchase logged so far, the same basis machine_pnl uses for COGS. Logging another purchase changes this figure, so record it in the books rather than recomputing it later.";
 
-const placeLabel = (place: InventoryPlace): string =>
+const placeLabel = (place: Pick<InventoryPlace, "name" | "locationName">): string =>
   place.locationName === null ? place.name : `${place.name} at ${place.locationName}`;
 
 const ageText = (day: string, asOf: string): string => {
@@ -92,6 +93,22 @@ const warningLineFor = (warning: InventoryWarning, machineLabels: Map<string, st
 
 const signedMoney = (cents: number): string => (cents > 0 ? `+${formatMoney(cents)}` : formatMoney(cents));
 
+const changesText = (places: readonly InventoryReportPlaceChange[]): string => {
+  const namesOf = (change: InventoryReportPlaceChange["change"]) =>
+    places
+      .filter((place) => place.change === change)
+      .map((place) => (place.kind === "storage" ? "storage" : placeLabel(place)))
+      .join(", ");
+  const counted = namesOf("count");
+  const costed = namesOf("cost");
+  return [
+    counted ? `the count changed for ${counted}` : null,
+    costed ? `only the cost moved for ${costed}` : null,
+  ]
+    .filter((part) => part !== null)
+    .join(", and ");
+};
+
 /** Where the day's report stands: the figure to book, or that nothing is booked yet. */
 const reportNoteFor = (report: InventoryReport, drift: InventoryReportDrift | null): string => {
   const { snapshot } = report;
@@ -99,12 +116,11 @@ const reportNoteFor = (report: InventoryReport, drift: InventoryReportDrift | nu
     return `A draft report for ${report.asOf} is open (id ${report.id}). It isn't finished, so nothing is booked for this date yet.`;
   }
   const booked = `Finished report for ${report.asOf}: ${formatMoney(snapshot.totals.valueCents)} (${pluralize(snapshot.totals.units, "unit")}), finished ${businessDayOf(snapshot.finishedAt)}, id ${report.id}. That's the figure to book.`;
-  const hasMoved = drift !== null && (drift.valueCents !== 0 || drift.units !== 0 || drift.changedPlaces.length > 0);
-  if (!hasMoved) {
+  if (drift === null || drift.changedPlaces.length === 0) {
     return `${booked}\nThe live figures below match it.`;
   }
   const liveCents = snapshot.totals.valueCents + drift.valueCents;
-  return `${booked}\nThe live figures below are now ${formatMoney(liveCents)} (${signedMoney(drift.valueCents)}): visits, purchases or the storage count changed after it was finished. To book the new figure, reopen the report in Zenvend and finish it again.`;
+  return `${booked}\nThe live figures below are now ${formatMoney(liveCents)} (${signedMoney(drift.valueCents)}). Since it was finished, ${changesText(drift.changedPlaces)}. To book the new figure, reopen the report in Zenvend and finish it again.`;
 };
 
 const narrationFor = (value: InventoryValue, orgName: string, reportNote: string | null): string => {

@@ -7,7 +7,7 @@ import type { Assert, Equal } from "./exactly.ts";
 import { calendarDay, inventoryPlace, inventoryValueDto, inventoryWarning } from "./inventory.ts";
 import { storageCountDto } from "./storageCount.ts";
 
-const figures = z.object({ units: z.number().int(), valueCents: z.number().int() });
+const placeTotals = z.object({ units: z.number().int(), valueCents: z.number().int() });
 
 const inventoryReportSnapshot = z
   .object({
@@ -50,8 +50,11 @@ export const inventoryReportReviewDto = z
             machineId: z.string().nullable(),
             name: z.string(),
             locationName: z.string().nullable(),
-            frozen: figures.nullable(),
-            live: figures.nullable(),
+            change: z
+              .enum(["count", "cost"])
+              .describe("count: units, or the visit or count read from, changed. cost: only purchases moved the value."),
+            frozen: placeTotals.nullable(),
+            live: placeTotals.nullable(),
           }),
         ),
       })

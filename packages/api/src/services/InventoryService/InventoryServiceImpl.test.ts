@@ -486,6 +486,14 @@ describe("InventoryService.value", () => {
     expect(fromDeleted.places.at(-1)?.source).toBeNull();
   });
 
+  it("counts no storage when told there's no count, even with a complete one on the day", async () => {
+    count("2026-11-28", [{ productId: cheetosId, units: 30 }]);
+
+    const value = await service.value(ORG, NOV_30, { storageCountId: null });
+
+    expect(value.places.at(-1)).toMatchObject({ source: null, units: 0, valueCents: 0 });
+  });
+
   it("refuses a day that hasn't happened yet", async () => {
     const error = await service.value(ORG, "2999-01-01").catch((caught: unknown) => caught);
 

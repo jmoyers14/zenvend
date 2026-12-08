@@ -4,12 +4,8 @@ import type { InventoryReport, InventoryReportInput, InventoryReportSnapshot } f
 export * from "./types.ts";
 
 /**
- * Persistence boundary for inventory reports. Org-scoped; deletes are soft and
- * reads exclude soft-deleted documents. One live report per org and day.
- *
- * Each status change is conditional on the current status, so a Finish racing
- * a Reopen can't leave a draft holding a snapshot. Those methods return null
- * when the report isn't there, was deleted, or isn't in the status they need.
+ * Org-scoped, soft deletes, one live report per day. Status changes apply only
+ * from the status they expect, and return null otherwise.
  */
 export interface InventoryReportRepository {
   /** Live reports, newest day first. */

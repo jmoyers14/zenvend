@@ -7,7 +7,7 @@ import type {
   InventoryReportWarning,
   StorageCount,
 } from "@zenvend/platform";
-import type { InventoryValue } from "../InventoryService/InventoryService.ts";
+import type { InventoryPlace, InventoryValue } from "../InventoryService/InventoryService.ts";
 
 export type {
   InventoryReport,
@@ -24,14 +24,21 @@ export interface InventoryReportDraft {
   clientRequestId: string;
 }
 
-/** A place whose figures differ now from what Finish froze. Null on the side it's missing from. */
-export interface InventoryReportPlaceChange {
-  kind: "machine" | "storage";
-  machineId: string | null;
-  name: string;
-  locationName: string | null;
-  frozen: { units: number; valueCents: number } | null;
-  live: { units: number; valueCents: number } | null;
+export interface PlaceTotals {
+  units: number;
+  valueCents: number;
+}
+
+/**
+ * A place that reads differently now than when Finish froze it. `count` means
+ * its units or the visit or count it reads from changed; `cost` means only its
+ * value moved, because purchases changed the average cost.
+ */
+export interface InventoryReportPlaceChange extends Pick<InventoryPlace, "kind" | "machineId" | "name" | "locationName"> {
+  change: "count" | "cost";
+  /** Null on the side the place is missing from. */
+  frozen: PlaceTotals | null;
+  live: PlaceTotals | null;
 }
 
 /** How a finished report's figures would come out now. Never changes the report. */

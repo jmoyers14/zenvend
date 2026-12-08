@@ -4,6 +4,7 @@ import {
   buildCostBasis,
   type CalendarDate,
   cogsForUnits,
+  unroundedUnitCostCents,
   endOfBusinessDay,
   levelAfter,
   type UnitCost,
@@ -264,10 +265,13 @@ export class InventoryServiceImpl implements InventoryService {
   private async loadStorageCount(
     orgId: string,
     asOf: CalendarDate,
-    storageCountId: string | undefined,
+    storageCountId: string | null | undefined,
   ): Promise<StorageCount | null> {
     if (storageCountId === undefined) {
       return this.storageCounts.findLatestOnOrBefore(orgId, asOf, { status: "complete" });
+    }
+    if (storageCountId === null) {
+      return null;
     }
     const chosen = await this.storageCounts.findById(orgId, storageCountId);
     return chosen?.status === "complete" ? chosen : null;
@@ -287,12 +291,11 @@ export class InventoryServiceImpl implements InventoryService {
   }): InventoryLine {
     const basis = costBasis.get(productId);
     const cost = cogsForUnits(units, basis);
-    const isKnown = cost.status === "known" && basis?.status === "known";
     return {
       productId,
       productName,
       units,
-      unitCostCents: isKnown ? basis.sumCostCents / basis.sumUnits : null,
+      unitCostCents: unroundedUnitCostCents(basis),
       valueCents: cost.status === "known" ? cost.cogsCents : null,
     };
   }

@@ -50,10 +50,7 @@ export type InventoryReportWarning =
       visitId: string;
     };
 
-/**
- * The figures Finish froze. Everything a finished report shows is read from
- * here, so a later visit, purchase or cost-basis change can't move it.
- */
+/** The figures Finish froze. A finished report shows only these. */
 export interface InventoryReportSnapshot {
   asOf: CalendarDate;
   finishedAt: string;

@@ -17,16 +17,34 @@ import type {
   InventoryReportPlaceChange,
   InventoryReportReview,
   InventoryReportService,
+  PlaceTotals,
 } from "./InventoryReportService.ts";
 
-type Figures = { units: number; valueCents: number };
+type ComparablePlace = Pick<InventoryPlace, "kind" | "machineId" | "units" | "valueCents" | "source">;
 
 /** Storage has no machine id; it's the one place of its kind. */
-const placeKeyOf = (place: { kind: string; machineId: string | null }) =>
-  place.kind === "storage" ? "storage" : (place.machineId ?? "");
+const placeKeyOf = (place: ComparablePlace) => (place.kind === "storage" ? "storage" : (place.machineId ?? ""));
 
-const figuresOf = (place: Figures | undefined): Figures | null =>
+const sourceIdOf = (place: ComparablePlace | undefined): string | null => {
+  const source = place?.source ?? null;
+  if (source === null) {
+    return null;
+  }
+  return source.kind === "visit" ? source.visitId : source.storageCountId;
+};
+
+const placeTotalsOf = (place: ComparablePlace | undefined): PlaceTotals | null =>
   place ? { units: place.units, valueCents: place.valueCents } : null;
+
+const changeBetween = (
+  frozen: ComparablePlace | undefined,
+  live: ComparablePlace | undefined,
+): InventoryReportPlaceChange["change"] | null => {
+  if (frozen?.units !== live?.units || sourceIdOf(frozen) !== sourceIdOf(live)) {
+    return "count";
+  }
+  return frozen?.valueCents === live?.valueCents ? null : "cost";
+};
 
 @injectable()
 export class InventoryReportServiceImpl implements InventoryReportService {
@@ -58,11 +76,7 @@ export class InventoryReportServiceImpl implements InventoryReportService {
   async review(orgId: string, id: string): Promise<InventoryReportReview> {
     const report = await this.get(orgId, id);
     const storageCount = await this.loadStorageCount(orgId, report);
-    const value = await this.inventory.value(
-      orgId,
-      report.asOf,
-      storageCount ? { storageCountId: storageCount.id } : {},
-    );
+    const value = await this.inventory.value(orgId, report.asOf, { storageCountId: storageCount?.id ?? null });
     return {
       value,
       storageCount,
@@ -105,7 +119,7 @@ export class InventoryReportServiceImpl implements InventoryReportService {
   }
 
   async setStorageCount(orgId: string, id: string, storageCountId: string): Promise<InventoryReport> {
-    const report = await this.draftOf(orgId, id);
+    const report = await this.loadDraft(orgId, id);
     const storageCount = await this.storageCounts.findById(orgId, storageCountId);
     if (!storageCount) {
       throw new ServiceError("NOT_FOUND", "Storage count not found");
@@ -117,11 +131,11 @@ export class InventoryReportServiceImpl implements InventoryReportService {
       );
     }
     const updated = await this.reports.setStorageCount(orgId, id, storageCountId);
-    return updated ?? this.draftOf(orgId, id);
+    return updated ?? this.loadDraft(orgId, id);
   }
 
   async finish(orgId: string, id: string): Promise<InventoryReport> {
-    const report = await this.draftOf(orgId, id);
+    const report = await this.loadDraft(orgId, id);
     const storageCount = await this.loadStorageCount(orgId, report);
     if (!storageCount) {
       throw new ServiceError("CONFLICT", "Choose a storage count before finishing");
@@ -139,7 +153,7 @@ export class InventoryReportServiceImpl implements InventoryReportService {
       warnings: value.warnings,
     };
     const finished = await this.reports.markFinished(orgId, id, snapshot);
-    return finished ?? this.draftOf(orgId, id);
+    return finished ?? this.loadDraft(orgId, id);
   }
 
   async reopen(orgId: string, id: string): Promise<InventoryReport> {
@@ -161,7 +175,7 @@ export class InventoryReportServiceImpl implements InventoryReportService {
   }
 
   /** The report when it's a draft; CONFLICT once it's finished, NOT_FOUND when it's gone. */
-  private async draftOf(orgId: string, id: string): Promise<InventoryReport> {
+  private async loadDraft(orgId: string, id: string): Promise<InventoryReport> {
     const report = await this.get(orgId, id);
     if (report.status !== "draft") {
       throw new ServiceError("CONFLICT", "This report is finished. Reopen it to change it");
@@ -177,11 +191,11 @@ export class InventoryReportServiceImpl implements InventoryReportService {
     return this.storageCounts.findById(orgId, report.storageCountId);
   }
 
-  /** Live minus frozen, and every place whose units or value moved, matched by machine. */
+  /** Live minus frozen, and every place that changed, matched by machine. */
   private driftOf(
     snapshot: InventoryReportSnapshot,
     livePlaces: readonly InventoryPlace[],
-    liveTotals: Figures,
+    liveTotals: PlaceTotals,
   ): InventoryReportDrift {
     const frozenByKey = new Map(snapshot.places.map((place) => [placeKeyOf(place), place]));
     const liveByKey = new Map(livePlaces.map((place) => [placeKeyOf(place), place]));
@@ -190,9 +204,9 @@ export class InventoryReportServiceImpl implements InventoryReportService {
     const changedPlaces = keys.flatMap((key): InventoryReportPlaceChange[] => {
       const frozen = frozenByKey.get(key);
       const live = liveByKey.get(key);
-      const isSame = frozen?.units === live?.units && frozen?.valueCents === live?.valueCents;
+      const change = changeBetween(frozen, live);
       const place = frozen ?? live;
-      if (isSame || !place) {
+      if (change === null || !place) {
         return [];
       }
       return [
@@ -201,8 +215,9 @@ export class InventoryReportServiceImpl implements InventoryReportService {
           machineId: place.machineId,
           name: place.name,
           locationName: place.locationName,
-          frozen: figuresOf(frozen),
-          live: figuresOf(live),
+          change,
+          frozen: placeTotalsOf(frozen),
+          live: placeTotalsOf(live),
         },
       ];
     });

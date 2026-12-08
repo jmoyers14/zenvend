@@ -230,9 +230,44 @@ describe("InventoryReportService", () => {
       expect(stored.snapshot?.places[0].lines[0].unitCostCents).toBe(47);
       expect(review.value.totals.valueCents).toBe(570 + 1710);
       expect(review.drift).toMatchObject({ valueCents: 400, units: 0 });
-      expect(review.drift?.changedPlaces.map((place) => [place.name, place.frozen, place.live])).toEqual([
-        ["Snack Machine", { units: 16, valueCents: 470 }, { units: 16, valueCents: 570 }],
-        ["Storage", { units: 30, valueCents: 1410 }, { units: 30, valueCents: 1710 }],
+      expect(review.drift?.changedPlaces.map((place) => [place.name, place.change, place.frozen, place.live])).toEqual([
+        ["Snack Machine", "cost", { units: 16, valueCents: 470 }, { units: 16, valueCents: 570 }],
+        ["Storage", "cost", { units: 30, valueCents: 1410 }, { units: 30, valueCents: 1710 }],
+      ]);
+    });
+
+    it("calls a newer visit a count change, even when it leaves the same figures", async () => {
+      const report = await finishedReport();
+      visits.seed(
+        ORG,
+        visitInput({
+          machineId: snackId,
+          locationId: oneStopId,
+          countedAt: "2026-11-29T19:00:00.000Z",
+          clientRequestId: key("visit"),
+          lines: [
+            { slotCode: "A1", productId: cheetosId, remaining: 10, added: 0, removed: 0, removedReason: null, priceCents: 150, par: 10, bestBy: null },
+            { slotCode: "A2", productId: pistachioId, remaining: 6, added: 0, removed: 0, removedReason: null, priceCents: 200, par: 10, bestBy: null },
+          ],
+        }),
+      );
+
+      const review = await service.review(ORG, report.id);
+
+      expect(review.drift).toMatchObject({ valueCents: 0, units: 0 });
+      expect(review.drift?.changedPlaces.map((place) => [place.name, place.change])).toEqual([["Snack Machine", "count"]]);
+    });
+
+    it("counts no storage once a finished report's count is deleted, rather than another count", async () => {
+      const report = await finishedReport();
+      const counted = await service.review(ORG, report.id);
+      await storageCounts.softDelete(ORG, counted.storageCount?.id ?? "");
+      count("2026-11-29", 5);
+
+      const review = await service.review(ORG, report.id);
+
+      expect(review.drift?.changedPlaces.map((place) => [place.name, place.change, place.live])).toEqual([
+        ["Storage", "count", { units: 0, valueCents: 0 }],
       ]);
     });
 
@@ -252,6 +287,17 @@ describe("InventoryReportService", () => {
 
       expect((await service.get(ORG, report.id)).snapshot).toEqual(report.snapshot);
       expect((await service.list(ORG))[0].snapshot).toEqual(report.snapshot);
+    });
+
+    it("values no storage for a draft with no count chosen, even when a complete count exists", async () => {
+      const report = await start();
+      count(NOV_30, 30);
+
+      const review = await service.review(ORG, report.id);
+      const storage = review.value.places.find((place) => place.kind === "storage");
+
+      expect(storage).toMatchObject({ source: null, units: 0, valueCents: 0 });
+      expect(review.value.totals.valueCents).toBe(470);
     });
 
     it("gives a draft's review no drift", async () => {

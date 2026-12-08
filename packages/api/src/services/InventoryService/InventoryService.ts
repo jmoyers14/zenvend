@@ -76,10 +76,10 @@ export interface InventoryValue {
 
 export interface InventoryValueOptions {
   /**
-   * Value storage from this count instead of the latest complete one, as an
-   * inventory report does. A draft or deleted count counts nothing.
+   * Value storage from this count instead of the latest complete one. Null, or
+   * a draft or deleted count, counts no storage.
    */
-  storageCountId?: string;
+  storageCountId?: string | null;
 }
 
 export interface InventoryService {
