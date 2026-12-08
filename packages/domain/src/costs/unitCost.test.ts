@@ -3,6 +3,7 @@ import {
   buildCostBasis,
   cogsForUnits,
   unitCostCentsForDisplay,
+  unroundedUnitCostCents,
 } from "./unitCost.ts";
 import type { CostBasisLine } from "./unitCost.ts";
 
@@ -145,5 +146,23 @@ describe("unitCostCentsForDisplay", () => {
     const basis = basisFor("coke", [purchase("coke", 0, 1199)]);
 
     expect(unitCostCentsForDisplay(basis!)).toBeNull();
+  });
+});
+
+describe("unroundedUnitCostCents", () => {
+  it("divides the summed cost by the summed units, without rounding", () => {
+    const basis = basisFor("coke", [
+      purchase("coke", 24, 1199),
+      purchase("coke", 6, 382),
+    ]);
+
+    expect(unroundedUnitCostCents(basis)).toBe(1581 / 30);
+  });
+
+  it("is null when the cost is unknown or there's no basis", () => {
+    const basis = basisFor("coke", [purchase("coke", 0, 1199)]);
+
+    expect(unroundedUnitCostCents(basis)).toBeNull();
+    expect(unroundedUnitCostCents(undefined)).toBeNull();
   });
 });

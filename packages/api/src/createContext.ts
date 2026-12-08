@@ -17,6 +17,7 @@ import {
   PNL_SERVICE_TOKEN,
   INVENTORY_SERVICE_TOKEN,
   STORAGE_COUNT_SERVICE_TOKEN,
+  INVENTORY_REPORT_SERVICE_TOKEN,
   PACK_SERVICE_TOKEN,
   MOBILE_CLIENT_SUPPORT_SERVICE_TOKEN,
 } from "./services/index.ts";
@@ -42,6 +43,7 @@ import type { VisitService } from "./services/VisitService/VisitService.ts";
 import type { PnlService } from "./services/PnlService/PnlService.ts";
 import type { InventoryService } from "./services/InventoryService/InventoryService.ts";
 import type { StorageCountService } from "./services/StorageCountService/StorageCountService.ts";
+import type { InventoryReportService } from "./services/InventoryReportService/InventoryReportService.ts";
 import type { PackService } from "./services/PackService/PackService.ts";
 import type { MobileClientSupportService } from "./services/MobileClientSupportService/MobileClientSupportService.ts";
 import type { Context } from "./context.ts";
@@ -122,6 +124,7 @@ export async function createContext(
       pnlService: container.resolve<PnlService>(PNL_SERVICE_TOKEN),
       inventoryService: container.resolve<InventoryService>(INVENTORY_SERVICE_TOKEN),
       storageCountService: container.resolve<StorageCountService>(STORAGE_COUNT_SERVICE_TOKEN),
+      inventoryReportService: container.resolve<InventoryReportService>(INVENTORY_REPORT_SERVICE_TOKEN),
       packService: container.resolve<PackService>(PACK_SERVICE_TOKEN),
       mobileClientSupportService: container.resolve<MobileClientSupportService>(
         MOBILE_CLIENT_SUPPORT_SERVICE_TOKEN,

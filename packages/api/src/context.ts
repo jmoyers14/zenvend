@@ -19,6 +19,7 @@ import type { VisitService } from "./services/VisitService/VisitService.ts";
 import type { PnlService } from "./services/PnlService/PnlService.ts";
 import type { InventoryService } from "./services/InventoryService/InventoryService.ts";
 import type { StorageCountService } from "./services/StorageCountService/StorageCountService.ts";
+import type { InventoryReportService } from "./services/InventoryReportService/InventoryReportService.ts";
 import type { PackService } from "./services/PackService/PackService.ts";
 import type { MobileClientSupportService } from "./services/MobileClientSupportService/MobileClientSupportService.ts";
 
@@ -68,6 +69,7 @@ export interface Context {
     pnlService: PnlService;
     inventoryService: InventoryService;
     storageCountService: StorageCountService;
+    inventoryReportService: InventoryReportService;
     packService: PackService;
     mobileClientSupportService: MobileClientSupportService;
   };

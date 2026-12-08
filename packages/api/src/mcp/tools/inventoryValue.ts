@@ -5,6 +5,11 @@ import type {
   InventoryValue,
   InventoryWarning,
 } from "../../services/InventoryService/InventoryService.ts";
+import type {
+  InventoryReport,
+  InventoryReportDrift,
+  InventoryReportPlaceChange,
+} from "../../services/InventoryReportService/InventoryReportService.ts";
 import { BUSINESS_PARAM, defineTool } from "./AgentTool.ts";
 import { DAY_DESCRIPTION, pastBusinessDayFrom } from "./dateRange.ts";
 import { formatMoney, pluralize } from "./format.ts";
@@ -15,7 +20,7 @@ const STALE_DAYS = 7;
 const COST_BASIS_NOTE =
   "Cost basis: each product's average cost over every purchase logged so far, the same basis machine_pnl uses for COGS. Logging another purchase changes this figure, so record it in the books rather than recomputing it later.";
 
-const placeLabel = (place: InventoryPlace): string =>
+const placeLabel = (place: Pick<InventoryPlace, "name" | "locationName">): string =>
   place.locationName === null ? place.name : `${place.name} at ${place.locationName}`;
 
 const ageText = (day: string, asOf: string): string => {
@@ -86,7 +91,39 @@ const warningLineFor = (warning: InventoryWarning, machineLabels: Map<string, st
   return `- ${where}: ${warning.productName} went to ${warning.units} at the last visit (more pulled than was there), so the line is left out.`;
 };
 
-const narrationFor = (value: InventoryValue, orgName: string): string => {
+const signedMoney = (cents: number): string => (cents > 0 ? `+${formatMoney(cents)}` : formatMoney(cents));
+
+const changesText = (places: readonly InventoryReportPlaceChange[]): string => {
+  const namesOf = (change: InventoryReportPlaceChange["change"]) =>
+    places
+      .filter((place) => place.change === change)
+      .map((place) => (place.kind === "storage" ? "storage" : placeLabel(place)))
+      .join(", ");
+  const counted = namesOf("count");
+  const costed = namesOf("cost");
+  return [
+    counted ? `the count changed for ${counted}` : null,
+    costed ? `only the cost moved for ${costed}` : null,
+  ]
+    .filter((part) => part !== null)
+    .join(", and ");
+};
+
+/** Where the day's report stands: the figure to book, or that nothing is booked yet. */
+const reportNoteFor = (report: InventoryReport, drift: InventoryReportDrift | null): string => {
+  const { snapshot } = report;
+  if (!snapshot) {
+    return `A draft report for ${report.asOf} is open (id ${report.id}). It isn't finished, so nothing is booked for this date yet.`;
+  }
+  const booked = `Finished report for ${report.asOf}: ${formatMoney(snapshot.totals.valueCents)} (${pluralize(snapshot.totals.units, "unit")}), finished ${businessDayOf(snapshot.finishedAt)}, id ${report.id}. That's the figure to book.`;
+  if (drift === null || drift.changedPlaces.length === 0) {
+    return `${booked}\nThe live figures below match it.`;
+  }
+  const liveCents = snapshot.totals.valueCents + drift.valueCents;
+  return `${booked}\nThe live figures below are now ${formatMoney(liveCents)} (${signedMoney(drift.valueCents)}). Since it was finished, ${changesText(drift.changedPlaces)}. To book the new figure, reopen the report in Zenvend and finish it again.`;
+};
+
+const narrationFor = (value: InventoryValue, orgName: string, reportNote: string | null): string => {
   const machines = value.places.filter((place) => place.kind === "machine");
   const storage = value.places.find((place) => place.kind === "storage");
   const machineCents = machines.reduce((sum, place) => sum + place.valueCents, 0);
@@ -95,6 +132,7 @@ const narrationFor = (value: InventoryValue, orgName: string): string => {
   const summary = [
     `Inventory at cost for ${orgName} as of ${value.asOf} (the end of that day, San Diego time):`,
     "",
+    ...(reportNote === null ? [] : [reportNote, ""]),
     `Total: ${formatMoney(value.totals.valueCents)} (${pluralize(value.totals.units, "unit")})`,
     `  Machines: ${formatMoney(machineCents)} (${pluralize(machines.length, "machine")}, ${pluralize(machineUnits, "unit")})`,
     storageLineFor(value, storage),
@@ -148,10 +186,20 @@ export const inventoryValue = defineTool({
   },
   execute: async (input, scope) => {
     const asOf = pastBusinessDayFrom(input.asOf);
-    const value = await scope.services.inventoryService.value(scope.orgId, asOf);
+    const { inventoryReportService, inventoryService } = scope.services;
+    const report = await inventoryReportService.findByAsOf(scope.orgId, asOf);
+    if (report?.status === "finished") {
+      // The review values the report's own storage count, so the live figures and the difference agree.
+      const review = await inventoryReportService.review(scope.orgId, report.id);
+      return {
+        text: narrationFor(review.value, scope.orgName, reportNoteFor(report, review.drift)),
+        data: { business: scope.orgName, ...review.value, inventoryReport: { ...report, drift: review.drift } },
+      };
+    }
+    const value = await inventoryService.value(scope.orgId, asOf);
     return {
-      text: narrationFor(value, scope.orgName),
-      data: { business: scope.orgName, ...value },
+      text: narrationFor(value, scope.orgName, report ? reportNoteFor(report, null) : null),
+      data: { business: scope.orgName, ...value, ...(report ? { inventoryReport: report } : {}) },
     };
   },
 });

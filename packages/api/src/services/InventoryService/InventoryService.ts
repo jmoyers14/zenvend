@@ -5,6 +5,11 @@ export interface InventoryLine {
   productId: string;
   productName: string;
   units: number;
+  /**
+   * The average cost per unit that priced the line, unrounded (1581¢ / 30 = 52.7).
+   * Null when the product has no purchase cost.
+   */
+  unitCostCents: number | null;
   /** Null when the product has no purchase cost. Never 0 for "unknown". */
   valueCents: number | null;
 }
@@ -69,6 +74,14 @@ export interface InventoryValue {
   unusedStorageDraft: { storageCountId: string; countedOn: CalendarDate } | null;
 }
 
+export interface InventoryValueOptions {
+  /**
+   * Value storage from this count instead of the latest complete one. Null, or
+   * a draft or deleted count, counts no storage.
+   */
+  storageCountId?: string | null;
+}
+
 export interface InventoryService {
   /**
    * What the stock was worth at cost at the end of `asOf`, a business calendar
@@ -76,5 +89,5 @@ export interface InventoryService {
    * storage count on or before it. Valued at the same average cost the P&L
    * uses, so it moves as purchases are logged.
    */
-  value(orgId: string, asOf: CalendarDate): Promise<InventoryValue>;
+  value(orgId: string, asOf: CalendarDate, options?: InventoryValueOptions): Promise<InventoryValue>;
 }

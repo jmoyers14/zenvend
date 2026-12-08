@@ -62,7 +62,14 @@ const editFrom = (form: CountForm): CountEdit => ({
 
 const invalidateCounts = () => queryClient.invalidateQueries({ queryKey: trpc.storageCounts.pathKey() });
 
-export function StorageCountScreen({ storageCountId }: { storageCountId: string }) {
+export function StorageCountScreen({
+  storageCountId,
+  reportId,
+}: {
+  storageCountId: string;
+  /** The report this count was opened from, if any. */
+  reportId: string | null;
+}) {
   const count = useQuery(trpc.storageCounts.get.queryOptions({ id: storageCountId }));
   const products = useQuery(trpc.products.list.queryOptions());
 
@@ -81,15 +88,17 @@ export function StorageCountScreen({ storageCountId }: { storageCountId: string 
     );
   }
   // Keyed on the id, so opening another count starts from its own saved state.
-  return <CountEditor key={count.data.id} count={count.data} products={products.data} />;
+  return <CountEditor key={count.data.id} count={count.data} products={products.data} reportId={reportId} />;
 }
 
 function CountEditor({
   count,
   products,
+  reportId,
 }: {
   count: ApiStorageCount;
   products: readonly { id: string; name: string }[];
+  reportId: string | null;
 }) {
   const navigate = useNavigate();
   const savedForm = useMemo(
@@ -114,7 +123,14 @@ function CountEditor({
       await autosave.flush();
       return trpcClient.storageCounts.complete.mutate({ id: count.id });
     },
-    onSuccess: () => invalidateCounts(),
+    onSuccess: () => {
+      invalidateCounts();
+      queryClient.invalidateQueries({ queryKey: trpc.inventoryReports.pathKey() });
+      // Counted for a report: the report is the next thing to do.
+      if (reportId !== null) {
+        navigate({ to: "/inventory/$reportId", params: { reportId } });
+      }
+    },
   });
   const remove = useMutation(
     trpc.storageCounts.remove.mutationOptions({
@@ -143,7 +159,16 @@ function CountEditor({
               <Link to="/inventory" className={eyebrowLinkClass}>
                 Inventory
               </Link>{" "}
-              / Storage count
+              /{" "}
+              {reportId === null ? null : (
+                <>
+                  <Link to="/inventory/$reportId" params={{ reportId }} className={eyebrowLinkClass}>
+                    Report
+                  </Link>{" "}
+                  /{" "}
+                </>
+              )}
+              Storage count
             </>
           }
           title={title}

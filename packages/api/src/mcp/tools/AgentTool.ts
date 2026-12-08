@@ -6,6 +6,7 @@ import type { PurchaseService } from "../../services/PurchaseService/PurchaseSer
 import type { VisitService } from "../../services/VisitService/VisitService.ts";
 import type { PnlService } from "../../services/PnlService/PnlService.ts";
 import type { InventoryService } from "../../services/InventoryService/InventoryService.ts";
+import type { InventoryReportService } from "../../services/InventoryReportService/InventoryReportService.ts";
 import type { BarcodeResolverService } from "../../services/BarcodeResolverService/BarcodeResolverService.ts";
 
 /**
@@ -21,6 +22,7 @@ export interface AgentServices {
   visitService: VisitService;
   pnlService: PnlService;
   inventoryService: InventoryService;
+  inventoryReportService: InventoryReportService;
   barcodeResolverService: BarcodeResolverService;
 }
 

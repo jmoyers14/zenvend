@@ -4,12 +4,16 @@ import type { Assert, Equal } from "./exactly.ts";
 
 const cents = z.number().int();
 const isoInstant = z.string().meta({ format: "date-time" });
-const calendarDay = z.string().describe("A business calendar day, YYYY-MM-DD.");
+export const calendarDay = z.string().describe("A business calendar day, YYYY-MM-DD.");
 
-const inventoryLine = z.object({
+export const inventoryLine = z.object({
   productId: z.string(),
   productName: z.string(),
   units: z.number().int(),
+  unitCostCents: z
+    .number()
+    .nullable()
+    .describe("Average cost per unit that priced the line, unrounded (cents, may be fractional). Null when unknown."),
   valueCents: cents
     .nullable()
     .describe("Units at the average cost the P&L uses. Null when the product has no purchase cost: unknown, never $0."),
@@ -21,7 +25,7 @@ const inventorySource = z
     z.object({ kind: z.literal("storageCount"), storageCountId: z.string(), countedOn: calendarDay }),
   ]);
 
-const inventoryPlace = z.object({
+export const inventoryPlace = z.object({
   kind: z.enum(["machine", "storage"]),
   machineId: z.string().nullable(),
   name: z.string(),
@@ -42,7 +46,7 @@ const inventoryPlace = z.object({
   lines: z.array(inventoryLine),
 });
 
-const inventoryWarning = z
+export const inventoryWarning = z
   .discriminatedUnion("kind", [
     z
       .object({

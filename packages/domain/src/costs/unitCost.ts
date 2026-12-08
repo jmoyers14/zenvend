@@ -113,3 +113,14 @@ export const unitCostCentsForDisplay = (basis: UnitCost): Cents | null => {
   }
   return Math.round(basis.sumCostCents / basis.sumUnits);
 };
+
+/**
+ * The exact average a line was priced at, for recording beside its value
+ * (1581¢ / 30 = 52.7). Null when the cost is unknown.
+ */
+export const unroundedUnitCostCents = (basis: UnitCost | undefined): number | null => {
+  if (basis?.status !== "known") {
+    return null;
+  }
+  return basis.sumCostCents / basis.sumUnits;
+};

@@ -4,6 +4,10 @@ import type {
   InventoryPlace,
   InventoryValue,
 } from "../../services/InventoryService/InventoryService.ts";
+import type {
+  InventoryReport,
+  InventoryReportDrift,
+} from "../../services/InventoryReportService/InventoryReportService.ts";
 import type { Visit } from "../../services/VisitService/VisitService.ts";
 import { AgentToolError, type AgentServices } from "./AgentTool.ts";
 import { buildAgentScope } from "./index.ts";
@@ -87,8 +91,8 @@ const NOV_30: InventoryValue = {
       valueCents: 4908,
       noCostUnits: 6,
       lines: [
-        { productId: "p_cheetos", productName: "Cheetos", units: 85, valueCents: 4908 },
-        { productId: "p_pistachio", productName: "Pistachios Sweet Chili", units: 6, valueCents: null },
+        { productId: "p_cheetos", productName: "Cheetos", units: 85, unitCostCents: 57.74, valueCents: 4908 },
+        { productId: "p_pistachio", productName: "Pistachios Sweet Chili", units: 6, unitCostCents: null, valueCents: null },
       ],
     }),
     storage,
@@ -124,8 +128,8 @@ const countedStorage = (countedOn: string): InventoryPlace => ({
   valueCents: 2130,
   noCostUnits: 12,
   lines: [
-    { productId: "p_cheetos", productName: "Cheetos", units: 30, valueCents: 2130 },
-    { productId: "p_pistachio", productName: "Pistachios Sweet Chili", units: 12, valueCents: null },
+    { productId: "p_cheetos", productName: "Cheetos", units: 30, unitCostCents: 71, valueCents: 2130 },
+    { productId: "p_pistachio", productName: "Pistachios Sweet Chili", units: 12, unitCostCents: null, valueCents: null },
   ],
 });
 
@@ -259,6 +263,98 @@ describe("inventory_value", () => {
 
     expect(output.text).toContain("  Storage:  no complete storage count yet, so this total is machines only.");
     expect(output.text).toContain("The draft count of 2026-11-30 (id count_2) isn't used until it's marked complete.");
+  });
+
+  describe("with an inventory report for the day", () => {
+    const report = (over: Partial<InventoryReport>): InventoryReport => ({
+      id: "report_1",
+      asOf: "2026-11-30",
+      status: "finished",
+      storageCountId: "count_1",
+      snapshot: {
+        asOf: "2026-11-30",
+        finishedAt: "2026-12-06T18:42:10.000Z",
+        totals: { valueCents: 83141, units: 1087, noCostUnits: 55 },
+        places: [],
+        warnings: [],
+      },
+      clientRequestId: "req_1",
+      createdAt: "2026-12-06T18:00:00.000Z",
+      updatedAt: "2026-12-06T18:42:10.000Z",
+      ...over,
+    });
+
+    const runWithReport = async (inventoryReport: InventoryReport, inventoryDrift: InventoryReportDrift | null) => {
+      const inventoryDays: string[] = [];
+      const services = buildTestAgentServices({ inventory: NOV_30, inventoryDays, inventoryReport, inventoryDrift });
+      const output = await inventoryValue.execute({ asOf: "2026-11-30" }, scopeFor(services));
+      return { output, inventoryDays };
+    };
+
+    const FINISHED_LINE =
+      "Finished report for 2026-11-30: $831.41 (1087 units), finished 2026-12-06, id report_1. That's the figure to book.";
+
+    it("leads with the booked figure and says the live figures match it", async () => {
+      const { output, inventoryDays } = await runWithReport(report({}), { valueCents: 0, units: 0, changedPlaces: [] });
+
+      expect(output.text).toStartWith(
+        [
+          "Inventory at cost for Moyers Vending as of 2026-11-30 (the end of that day, San Diego time):",
+          "",
+          FINISHED_LINE,
+          "The live figures below match it.",
+          "",
+          "Total: $81.18 (139 units)",
+        ].join("\n"),
+      );
+      // The live figures come from the report's review, so they use the report's own storage count.
+      expect(inventoryDays).toEqual([]);
+    });
+
+    it("says how far the live figures have moved and how to book them", async () => {
+      const drift: InventoryReportDrift = {
+        valueCents: 312,
+        units: 2,
+        changedPlaces: [
+          {
+            kind: "machine",
+            machineId: "machine_1",
+            name: "Snack Machine",
+            locationName: "One Stop",
+            change: "count",
+            frozen: { units: 16, valueCents: 470 },
+            live: { units: 18, valueCents: 564 },
+          },
+          {
+            kind: "storage",
+            machineId: null,
+            name: "Storage",
+            locationName: null,
+            change: "cost",
+            frozen: { units: 30, valueCents: 1410 },
+            live: { units: 30, valueCents: 1628 },
+          },
+        ],
+      };
+
+      const { output } = await runWithReport(report({}), drift);
+
+      expect(output.text).toContain(
+        [
+          FINISHED_LINE,
+          "The live figures below are now $834.53 (+$3.12). Since it was finished, the count changed for Snack Machine at One Stop, and only the cost moved for storage. To book the new figure, reopen the report in Zenvend and finish it again.",
+        ].join("\n"),
+      );
+    });
+
+    it("says a draft report books nothing yet", async () => {
+      const { output, inventoryDays } = await runWithReport(report({ status: "draft", snapshot: null }), null);
+
+      expect(output.text).toContain(
+        "A draft report for 2026-11-30 is open (id report_1). It isn't finished, so nothing is booked for this date yet.",
+      );
+      expect(inventoryDays).toEqual(["2026-11-30"]);
+    });
   });
 
   it("returns the value as data too", async () => {
