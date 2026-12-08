@@ -17,6 +17,7 @@ import { PacksScreen } from "./screens/packs/PacksScreen.tsx";
 import { ProductDetailScreen } from "./screens/products/ProductDetailScreen.tsx";
 import { ProductFormScreen } from "./screens/products/ProductFormScreen.tsx";
 import { ProductsScreen } from "./screens/products/ProductsScreen.tsx";
+import { InventoryReportScreen } from "./screens/inventory/InventoryReportScreen.tsx";
 import { InventoryScreen } from "./screens/inventory/InventoryScreen.tsx";
 import { StorageCountScreen } from "./screens/inventory/StorageCountScreen.tsx";
 import { PurchaseFormScreen } from "./screens/purchases/PurchaseFormScreen.tsx";
@@ -220,12 +221,25 @@ const inventoryRoute = createRoute({
   component: InventoryScreen,
 });
 
+const inventoryReportRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/inventory/$reportId",
+  component: function InventoryReport() {
+    const { reportId } = inventoryReportRoute.useParams();
+    return <InventoryReportScreen reportId={reportId} />;
+  },
+});
+
 const storageCountRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/inventory/storage-counts/$storageCountId",
+  // Set when the count was opened from a report, so the page can lead back to it.
+  validateSearch: (search: Record<string, unknown>): { reportId?: string } =>
+    typeof search.reportId === "string" ? { reportId: search.reportId } : {},
   component: function StorageCount() {
     const { storageCountId } = storageCountRoute.useParams();
-    return <StorageCountScreen storageCountId={storageCountId} />;
+    const { reportId } = storageCountRoute.useSearch();
+    return <StorageCountScreen storageCountId={storageCountId} reportId={reportId ?? null} />;
   },
 });
 
@@ -256,6 +270,7 @@ const routeTree = rootRoute.addChildren([
   newPurchaseRoute,
   editPurchaseRoute,
   inventoryRoute,
+  inventoryReportRoute,
   storageCountRoute,
 ]);
 
