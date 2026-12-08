@@ -26,5 +26,8 @@ export interface StorageCount {
 
 export type StorageCountInput = Omit<StorageCount, "id" | "createdAt" | "updatedAt">;
 
-/** Everything but the idempotency key, which an edit must never rewrite. */
-export type StorageCountUpdate = Omit<StorageCountInput, "clientRequestId">;
+/**
+ * What an edit may rewrite. Not the idempotency key, and not the status: only
+ * `markComplete` changes that, so a save racing it can't put a draft back.
+ */
+export type StorageCountUpdate = Omit<StorageCountInput, "clientRequestId" | "status">;

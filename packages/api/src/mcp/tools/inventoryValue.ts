@@ -33,9 +33,9 @@ const machineLineFor = (place: InventoryPlace, asOf: string): string => {
   return `- ${placeLabel(place)}${inactive}: ${formatMoney(place.valueCents)}, ${pluralize(place.units, "unit")}. Visit ${businessDayOf(countedAt)} (${ageText(businessDayOf(countedAt), asOf)}), id ${visitId}.`;
 };
 
-const storageLineFor = (storage: InventoryPlace | undefined, hasDraft: boolean): string => {
+const storageLineFor = (value: InventoryValue, storage: InventoryPlace | undefined): string => {
   if (storage?.source?.kind !== "storageCount") {
-    const missing = hasDraft ? "no complete storage count yet" : "no storage count yet";
+    const missing = value.unusedStorageDraft ? "no complete storage count yet" : "no storage count yet";
     return `  Storage:  ${missing}, so this total is machines only.`;
   }
   return `  Storage:  ${formatMoney(storage.valueCents)} (count of ${storage.source.countedOn}, ${pluralize(storage.units, "unit")})`;
@@ -97,7 +97,7 @@ const narrationFor = (value: InventoryValue, orgName: string): string => {
     "",
     `Total: ${formatMoney(value.totals.valueCents)} (${pluralize(value.totals.units, "unit")})`,
     `  Machines: ${formatMoney(machineCents)} (${pluralize(machines.length, "machine")}, ${pluralize(machineUnits, "unit")})`,
-    storageLineFor(storage, value.unusedStorageDraft !== null),
+    storageLineFor(value, storage),
   ];
   if (value.totals.noCostUnits > 0) {
     summary.push(

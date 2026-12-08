@@ -13,7 +13,7 @@ import type {
 import { isDuplicateKey, ServiceError } from "../errors.ts";
 import type {
   StorageCountDraft,
-  StorageCountEdit,
+  StorageCountEditDraft,
   StorageCountService,
 } from "./StorageCountService.ts";
 
@@ -42,7 +42,7 @@ export class StorageCountServiceImpl implements StorageCountService {
     // A retry gets its original back verbatim, without re-validating it.
     const replay = await this.counts.findByClientRequestId(orgId, draft.clientRequestId);
     if (replay) {
-      return replay;
+      return this.get(orgId, replay.id);
     }
     const sameDay = await this.counts.findByDay(orgId, draft.countedOn);
     if (sameDay) {
@@ -71,16 +71,17 @@ export class StorageCountServiceImpl implements StorageCountService {
     }
   }
 
-  async update(orgId: string, id: string, edit: StorageCountEdit): Promise<StorageCount> {
-    const existing = await this.get(orgId, id);
+  async update(orgId: string, id: string, edit: StorageCountEditDraft): Promise<StorageCount> {
     const stored = await this.buildStored(orgId, edit);
-    return this.write(orgId, id, { ...stored, status: existing.status });
+    return this.write(orgId, id, stored);
   }
 
   async complete(orgId: string, id: string): Promise<StorageCount> {
-    const existing = await this.get(orgId, id);
-    const { countedOn, lines, notes } = existing;
-    return this.write(orgId, id, { countedOn, lines, notes, status: "complete" });
+    const completed = await this.counts.markComplete(orgId, id);
+    if (!completed) {
+      throw new ServiceError("NOT_FOUND", "Storage count not found");
+    }
+    return completed;
   }
 
   async remove(orgId: string, id: string): Promise<void> {
@@ -105,8 +106,8 @@ export class StorageCountServiceImpl implements StorageCountService {
   /** Validates an edit into the stored fields an edit may write. */
   private async buildStored(
     orgId: string,
-    edit: StorageCountEdit,
-  ): Promise<Omit<StorageCountUpdate, "status">> {
+    edit: StorageCountEditDraft,
+  ): Promise<StorageCountUpdate> {
     if (edit.countedOn > businessDayToday()) {
       throw new ServiceError("BAD_REQUEST", `${edit.countedOn} hasn't happened yet`);
     }

@@ -106,17 +106,24 @@ describe.skipIf(!ENABLED)("StorageCountRepositoryImpl against MongoDB", () => {
     expect(counts.map((count) => count.countedOn)).toEqual(["2026-11-30", "2026-10-31"]);
   });
 
-  it("updates lines and status, but never the idempotency key", async () => {
-    const created = await repo.create(ORG, input({ status: "draft", clientRequestId: "kept" }));
+  it("updates lines, but never the status or the idempotency key", async () => {
+    const created = await repo.create(ORG, input({ status: "complete", clientRequestId: "kept" }));
 
     const updated = await repo.update(ORG, created.id, {
       countedOn: "2026-11-30",
-      status: "complete",
       lines: [{ productId: oidHex("p_2"), units: 6 }],
       notes: null,
     });
 
     expect(updated).toMatchObject({ status: "complete", lines: [{ productId: oidHex("p_2"), units: 6 }], clientRequestId: "kept" });
+  });
+
+  it("marks a count complete without touching its lines", async () => {
+    const created = await repo.create(ORG, input({ status: "draft" }));
+
+    const completed = await repo.markComplete(ORG, created.id);
+
+    expect(completed).toMatchObject({ status: "complete", lines: created.lines });
   });
 
   it("keeps other orgs and deleted counts out of every read", async () => {
@@ -129,7 +136,8 @@ describe.skipIf(!ENABLED)("StorageCountRepositoryImpl against MongoDB", () => {
     expect(await repo.findByDay(ORG, "2026-11-30")).toBeNull();
     expect(await repo.findLatestOnOrBefore(ORG, "2026-11-30")).toBeNull();
     expect(
-      await repo.update(ORG, theirs.id, { countedOn: "2026-11-30", status: "complete", lines: [], notes: null }),
+      await repo.update(ORG, theirs.id, { countedOn: "2026-11-30", lines: [], notes: null }),
     ).toBeNull();
+    expect(await repo.markComplete(ORG, mine.id)).toBeNull();
   });
 });

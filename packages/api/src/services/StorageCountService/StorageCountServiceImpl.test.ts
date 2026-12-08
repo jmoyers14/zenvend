@@ -136,6 +136,30 @@ describe("StorageCountService", () => {
     });
   });
 
+  it("never writes the status on update, so a save racing Mark complete can't undo it", async () => {
+    const created = await service.create(ORG, draft());
+    const written: object[] = [];
+    const update = counts.update.bind(counts);
+    counts.update = (orgId, id, data) => {
+      written.push(data);
+      return update(orgId, id, data);
+    };
+
+    await service.update(ORG, created.id, { countedOn: "2026-11-30", lines: [], notes: null });
+
+    expect(written).toHaveLength(1);
+    expect(written[0]).not.toHaveProperty("status");
+  });
+
+  it("says a retried create's count was deleted rather than returning it", async () => {
+    const created = await service.create(ORG, draft({ clientRequestId: "gone" }));
+    await service.remove(ORG, created.id);
+
+    const error = await errorFrom(service.create(ORG, draft({ clientRequestId: "gone" })));
+
+    expect((error as ServiceError).code).toBe("NOT_FOUND");
+  });
+
   it("refuses to move a count onto a day that already has one", async () => {
     await service.create(ORG, draft({ countedOn: "2026-11-29" }));
     const created = await service.create(ORG, draft({ countedOn: "2026-11-30" }));

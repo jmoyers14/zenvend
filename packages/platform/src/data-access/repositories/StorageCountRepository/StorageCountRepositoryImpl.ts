@@ -77,6 +77,15 @@ export class StorageCountRepositoryImpl implements StorageCountRepository {
     return doc ? toStorageCount(doc) : null;
   }
 
+  async markComplete(orgId: string, id: string): Promise<StorageCount | null> {
+    const doc = await StorageCountModel.findOneAndUpdate(
+      { _id: id, orgId, deletedAt: null },
+      { status: "complete" },
+      { returnDocument: "after" },
+    ).lean<StorageCountDoc | null>();
+    return doc ? toStorageCount(doc) : null;
+  }
+
   async softDelete(orgId: string, id: string): Promise<void> {
     await StorageCountModel.updateOne({ _id: id, orgId, deletedAt: null }, { deletedAt: new Date() });
   }

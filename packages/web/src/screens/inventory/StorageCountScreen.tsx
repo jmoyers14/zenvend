@@ -301,6 +301,7 @@ function useAutosave({
   const saveRef = useRef(save);
   saveRef.current = save;
   const [queue] = useState(() => buildSaveQueue((next: CountEdit) => saveRef.current(next)));
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const send = async (next: CountEdit): Promise<void> => {
     lastSentRef.current = JSON.stringify(next);
@@ -323,14 +324,19 @@ function useAutosave({
     if (!isEnabled || serialized === lastSentRef.current) {
       return;
     }
-    const timer = setTimeout(() => {
+    timerRef.current = setTimeout(() => {
+      // A failure is already on screen through `status`.
       send(latestRef.current).catch(() => undefined);
     }, AUTOSAVE_DELAY_MS);
-    return () => clearTimeout(timer);
+    return () => clearTimeout(timerRef.current);
   }, [serialized, isEnabled]);
 
   return {
     status,
-    flush: () => send(latestRef.current),
+    // The waiting save is cancelled, or it would land after Mark complete.
+    flush: () => {
+      clearTimeout(timerRef.current);
+      return send(latestRef.current);
+    },
   };
 }

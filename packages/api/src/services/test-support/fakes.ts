@@ -484,6 +484,15 @@ export class FakeStorageCountRepository implements StorageCountRepository {
     return row;
   }
 
+  async markComplete(orgId: string, id: string): Promise<StorageCount | null> {
+    const row = this.live(orgId).find((r) => r.id === id);
+    if (!row) {
+      return null;
+    }
+    Object.assign(row, { status: "complete", updatedAt: now() });
+    return row;
+  }
+
   async softDelete(orgId: string, id: string): Promise<void> {
     const row = this.live(orgId).find((r) => r.id === id);
     if (row) {

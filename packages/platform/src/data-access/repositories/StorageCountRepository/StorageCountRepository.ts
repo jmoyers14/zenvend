@@ -27,5 +27,7 @@ export interface StorageCountRepository {
   findByClientRequestId(orgId: string, clientRequestId: string): Promise<StorageCount | null>;
   create(orgId: string, data: StorageCountInput): Promise<StorageCount>;
   update(orgId: string, id: string, data: StorageCountUpdate): Promise<StorageCount | null>;
+  /** Null when the count isn't there or was deleted. */
+  markComplete(orgId: string, id: string): Promise<StorageCount | null>;
   softDelete(orgId: string, id: string): Promise<void>;
 }
