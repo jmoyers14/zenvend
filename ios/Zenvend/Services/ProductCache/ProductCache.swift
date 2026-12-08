@@ -1,30 +1,39 @@
 import Foundation
 import SwiftData
 
+nonisolated enum CacheFailure: Equatable, Sendable {
+    case offline
+    case signedOut
+    case noOrganization
+    case localStore
+
+    /// A lowercase clause: the footer appends it after "As of 2 hours ago · ".
+    var message: String {
+        switch self {
+        case .offline: "couldn't reach the server"
+        case .signedOut: "sign in to update"
+        case .noOrganization: "you're not in an organization"
+        case .localStore: "couldn't save to this phone"
+        }
+    }
+}
+
 /// What the last refresh of one cached response did. Status, never rows.
-///
-/// A `failed` message is a lowercase clause: the footer appends it after
-/// "As of 2 hours ago · ".
-nonisolated enum CacheRefreshState: Equatable, Sendable {
+nonisolated enum ProductCacheState: Equatable, Sendable {
     case idle
     case refreshing
-    case refreshed
-    case failed(message: String)
+    case failed(CacheFailure)
+    case synced
     /// The server no longer has the product. Detail only.
     case notFound
 }
 
-/// Keeps the last pricing and product-detail responses so the Products tab
-/// still answers in a store with no signal.
-///
-/// Writes `CachedResponse` rows and reports status per key; views `@Query`
-/// the rows. A failed fetch writes nothing, so the last good copy stays on
-/// screen. Separate from `MirrorRefresher` so a pricing failure can never fail
-/// the mirror.
+/// Keeps the last pricing and product-detail responses as `CachedResponse`
+/// rows. A failed fetch writes nothing, so the last good copy stays on screen.
 @MainActor
 @Observable
 final class ProductCache {
-    private var states: [String: CacheRefreshState] = [:]
+    private var states: [String: ProductCacheState] = [:]
 
     private let api: any ZenvendAPI
     private let context: ModelContext
@@ -36,7 +45,7 @@ final class ProductCache {
         self.now = now
     }
 
-    func state(for key: String) -> CacheRefreshState {
+    func state(for key: String) -> ProductCacheState {
         states[key] ?? .idle
     }
 
@@ -60,29 +69,58 @@ final class ProductCache {
     ) async {
         guard state(for: key) != .refreshing else { return }
         states[key] = .refreshing
+        let orgId = currentOrgId()
 
         let value: Value
         do {
             value = try await fetch()
         } catch {
-            states[key] = Self.state(after: error)
+            handle(error, key: key)
+            return
+        }
+
+        // The org changed while the request was out: storing it would bring
+        // the previous org's figures back after the wipe.
+        guard currentOrgId() == orgId else {
+            states[key] = .idle
             return
         }
 
         do {
             try store(value, key: key)
-            states[key] = .refreshed
+            states[key] = .synced
         } catch {
             context.rollback()
-            states[key] = .failed(message: "couldn't save to the local store")
+            states[key] = .failed(.localStore)
         }
+    }
+
+    private func handle(_ error: any Error, key: String) {
+        switch (error as? ZenvendAPIError)?.statusCode {
+        case 404:
+            deleteCopy(key: key)
+            states[key] = .notFound
+        case 401:
+            states[key] = .failed(.signedOut)
+        case 403:
+            states[key] = .failed(.noOrganization)
+        default:
+            states[key] = .failed(.offline)
+        }
+    }
+
+    private func currentOrgId() -> String? {
+        try? context.fetch(FetchDescriptor<StoreMetadata>()).first?.orgId
+    }
+
+    private func copy(key: String) throws -> CachedResponse? {
+        try context.fetch(FetchDescriptor(predicate: CachedResponse.predicate(forKey: key))).first
     }
 
     private func store<Value: Encodable>(_ value: Value, key: String) throws {
         let payload = try CachedResponse.encoder.encode(value)
         let fetchedAt = now()
-        let existing = try context.fetch(FetchDescriptor(predicate: CachedResponse.keyed(key))).first
-        if let existing {
+        if let existing = try copy(key: key) {
             existing.payload = payload
             existing.fetchedAt = fetchedAt
         } else {
@@ -91,24 +129,14 @@ final class ProductCache {
         try context.save()
     }
 
-    private static func state(after error: any Error) -> CacheRefreshState {
-        switch (error as? ZenvendAPIError)?.statusCode {
-        case 404: .notFound
-        case 401: .failed(message: "sign in to update")
-        case 403: .failed(message: "you're not in an organization")
-        default: .failed(message: "couldn't reach the server")
+    private func deleteCopy(key: String) {
+        guard let existing = try? copy(key: key) else { return }
+        context.delete(existing)
+        do {
+            try context.save()
+        } catch {
+            context.rollback()
+            print("[product-cache] couldn't delete \(key): \(error)")
         }
-    }
-}
-
-extension CachedResponse {
-    /// One pair for writing and reading, so the date strategy can't disagree.
-    nonisolated static let encoder = JSONEncoder()
-    nonisolated static let decoder = JSONDecoder()
-
-    /// `nil` when the payload no longer fits `Value`, such as one written by an
-    /// older build. The next refresh overwrites it.
-    func decoded<Value: Decodable>(as type: Value.Type) -> Value? {
-        try? Self.decoder.decode(type, from: payload)
     }
 }

@@ -9,8 +9,8 @@ import { BUSINESS_PARAM, defineTool } from "./AgentTool.ts";
 import { DAY_DESCRIPTION, pastBusinessDayFrom } from "./dateRange.ts";
 import { formatMoney, pluralize } from "./format.ts";
 
-/** Past this, a machine's figure is stale enough to say so. */
-const STALE_VISIT_DAYS = 7;
+/** Past this, a visit or count is stale enough to say so. */
+const STALE_DAYS = 7;
 
 const COST_BASIS_NOTE =
   "Cost basis: each product's average cost over every purchase logged so far, the same basis machine_pnl uses for COGS. Logging another purchase changes this figure, so record it in the books rather than recomputing it later.";
@@ -18,10 +18,10 @@ const COST_BASIS_NOTE =
 const placeLabel = (place: InventoryPlace): string =>
   place.locationName === null ? place.name : `${place.name} at ${place.locationName}`;
 
-const ageText = (countedAt: string, asOf: string): string => {
-  const days = calendarDaysUntil(asOf, businessDayOf(countedAt));
+const ageText = (day: string, asOf: string): string => {
+  const days = calendarDaysUntil(asOf, day);
   const age = days === 0 ? "same day" : `${pluralize(days, "day")} before`;
-  return days > STALE_VISIT_DAYS ? `${age}, over a week old` : age;
+  return days > STALE_DAYS ? `${age}, over a week old` : age;
 };
 
 const machineLineFor = (place: InventoryPlace, asOf: string): string => {
@@ -30,14 +30,36 @@ const machineLineFor = (place: InventoryPlace, asOf: string): string => {
     return `- ${placeLabel(place)}${inactive}: no visit on or before ${asOf}, so nothing is counted for it.`;
   }
   const { visitId, countedAt } = place.source;
-  return `- ${placeLabel(place)}${inactive}: ${formatMoney(place.valueCents)}, ${pluralize(place.units, "unit")}. Visit ${businessDayOf(countedAt)} (${ageText(countedAt, asOf)}), id ${visitId}.`;
+  return `- ${placeLabel(place)}${inactive}: ${formatMoney(place.valueCents)}, ${pluralize(place.units, "unit")}. Visit ${businessDayOf(countedAt)} (${ageText(businessDayOf(countedAt), asOf)}), id ${visitId}.`;
 };
 
-const storageLineFor = (storage: InventoryPlace | undefined): string => {
-  if (storage?.source == null) {
-    return "  Storage:  no storage count yet, so this total is machines only.";
+const storageLineFor = (value: InventoryValue, storage: InventoryPlace | undefined): string => {
+  if (storage?.source?.kind !== "storageCount") {
+    const missing = value.unusedStorageDraft ? "no complete storage count yet" : "no storage count yet";
+    return `  Storage:  ${missing}, so this total is machines only.`;
   }
-  return `  Storage:  ${formatMoney(storage.valueCents)} (count of ${businessDayOf(storage.source.countedAt)}, ${pluralize(storage.units, "unit")})`;
+  return `  Storage:  ${formatMoney(storage.valueCents)} (count of ${storage.source.countedOn}, ${pluralize(storage.units, "unit")})`;
+};
+
+/** Storage's own section, when there is a count or a draft to talk about. */
+const storageSectionFor = (value: InventoryValue, storage: InventoryPlace | undefined): string | null => {
+  const draft = value.unusedStorageDraft;
+  if (storage?.source?.kind !== "storageCount" && draft === null) {
+    return null;
+  }
+  const lines = [`Storage (the latest complete count on or before ${value.asOf}):`];
+  if (storage?.source?.kind === "storageCount") {
+    const { countedOn, storageCountId } = storage.source;
+    lines.push(
+      `- Storage: ${formatMoney(storage.valueCents)}, ${pluralize(storage.units, "unit")}. Count ${countedOn} (${ageText(countedOn, value.asOf)}), id ${storageCountId}.`,
+    );
+  } else {
+    lines.push(`- No complete count on or before ${value.asOf}, so nothing is counted for storage.`);
+  }
+  if (draft !== null) {
+    lines.push(`- The draft count of ${draft.countedOn} (id ${draft.storageCountId}) isn't used until it's marked complete.`);
+  }
+  return lines.join("\n");
 };
 
 /** Each no-cost product once, with every place it sits. */
@@ -75,7 +97,7 @@ const narrationFor = (value: InventoryValue, orgName: string): string => {
     "",
     `Total: ${formatMoney(value.totals.valueCents)} (${pluralize(value.totals.units, "unit")})`,
     `  Machines: ${formatMoney(machineCents)} (${pluralize(machines.length, "machine")}, ${pluralize(machineUnits, "unit")})`,
-    storageLineFor(storage),
+    storageLineFor(value, storage),
   ];
   if (value.totals.noCostUnits > 0) {
     summary.push(
@@ -90,6 +112,10 @@ const narrationFor = (value: InventoryValue, orgName: string): string => {
       ...machines.map((place) => machineLineFor(place, value.asOf)),
     ].join("\n"),
   ];
+  const storageSection = storageSectionFor(value, storage);
+  if (storageSection !== null) {
+    sections.push(storageSection);
+  }
   const noCost = noCostLinesFor(value.places);
   if (noCost.length > 0) {
     sections.push(["No purchase cost yet (left out of the total):", ...noCost].join("\n"));

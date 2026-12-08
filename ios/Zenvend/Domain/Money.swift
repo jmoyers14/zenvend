@@ -12,6 +12,15 @@ nonisolated enum Money {
         return formatter.string(from: NSNumber(value: Double(cents) / 100)) ?? "$0.00"
     }
 
+    /// The web's `UNKNOWN_AMOUNT`: a figure we don't have, never 0.
+    static let unknownAmount = "—"
+
+    /// "$1.25" when both ends match, else "$1.25–$1.50".
+    static func formatPriceRange(minCents: Int, maxCents: Int) -> String {
+        guard minCents != maxCents else { return formatCents(minCents) }
+        return "\(formatCents(minCents))–\(formatCents(maxCents))"
+    }
+
     /// "25.98" — no symbol and no grouping, so it fills a cost field and
     /// `parseDollarsToCents` reads it straight back.
     static func formatCentsForEditing(_ cents: Int) -> String {

@@ -20,6 +20,7 @@ const TABS: { to: string; label: string; exact?: boolean }[] = [
   { to: "/products", label: "Products" },
   { to: "/packs", label: "Packs" },
   { to: "/purchases", label: "Purchases" },
+  { to: "/inventory", label: "Inventory" },
   { to: "/settings", label: "Settings" },
 ];
 

@@ -151,56 +151,45 @@ extension RemotePlanogram {
     }
 }
 
+/// The pricing and detail schemas each inline the same last-purchase object,
+/// so the generator emits two identical types.
+protocol GeneratedLastPurchase {
+    var units: Int { get }
+    var totalCostCents: Int { get }
+    var unitCostCents: Int { get }
+    var purchasedAt: Date { get }
+    var vendor: String { get }
+}
+
+extension Components.Schemas.ProductPricing.lastPurchasePayload: GeneratedLastPurchase {}
+extension Components.Schemas.ProductDetail.costPayload.lastPurchasePayload: GeneratedLastPurchase {}
+
+extension RemoteLastPurchase {
+    init(_ generated: some GeneratedLastPurchase) {
+        self.init(
+            units: generated.units,
+            totalCostCents: generated.totalCostCents,
+            unitCostCents: generated.unitCostCents,
+            purchasedAt: generated.purchasedAt,
+            vendor: generated.vendor
+        )
+    }
+}
+
 extension RemoteProductPricing {
     init(_ generated: Components.Schemas.ProductPricing) {
         self.init(
             productId: generated.productId,
-            lastPurchase: generated.lastPurchase.map {
-                RemoteLastPurchase(
-                    units: $0.units,
-                    totalCostCents: $0.totalCostCents,
-                    unitCostCents: $0.unitCostCents,
-                    purchasedAt: $0.purchasedAt,
-                    vendor: $0.vendor
-                )
-            },
-            averageUnitCostCents: generated.averageUnitCostCents,
-            suggestedPriceCents: generated.suggestedPriceCents,
-            priceRange: generated.priceRange.map {
-                RemotePriceRange(
-                    minPriceCents: $0.minPriceCents,
-                    maxPriceCents: $0.maxPriceCents,
-                    machineCount: $0.machineCount
-                )
-            },
-            machinePrices: generated.machinePrices.map {
-                RemoteMachinePrice(
-                    machineId: $0.machineId,
-                    machineName: $0.machineName,
-                    priceCents: $0.priceCents,
-                    slotCodes: $0.slotCodes,
-                    marginFraction: $0.marginFraction,
-                    isUnderTargetMarkup: $0.isUnderTargetMarkup
-                )
-            }
+            lastPurchase: generated.lastPurchase.map(RemoteLastPurchase.init)
         )
     }
 }
 
 extension RemoteProductDetail {
-    /// `product` is dropped on purpose: the mirror carries it. See `RemoteProductDetail`.
     init(_ generated: Components.Schemas.ProductDetail) {
         self.init(
             cost: RemoteProductCost(
-                lastPurchase: generated.cost.lastPurchase.map {
-                    RemoteLastPurchase(
-                        units: $0.units,
-                        totalCostCents: $0.totalCostCents,
-                        unitCostCents: $0.unitCostCents,
-                        purchasedAt: $0.purchasedAt,
-                        vendor: $0.vendor
-                    )
-                },
+                lastPurchase: generated.cost.lastPurchase.map(RemoteLastPurchase.init),
                 averageUnitCostCents: generated.cost.averageUnitCostCents,
                 suggestedPriceCents: generated.cost.suggestedPriceCents
             ),

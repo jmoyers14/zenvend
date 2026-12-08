@@ -23,6 +23,9 @@ const EXPECTED_PATHS = [
   "/products/{id}/barcode",
   "/products/{id}/detail",
   "/purchases",
+  "/storage-counts",
+  "/storage-counts/{id}",
+  "/storage-counts/{id}/complete",
   "/visits",
   "/visits/latest",
 ];

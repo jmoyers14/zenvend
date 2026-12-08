@@ -28,6 +28,11 @@ import type {
   PackInput,
   PackRepository,
   LastVisitWithUncountedLines,
+  StorageCount,
+  StorageCountInput,
+  StorageCountRepository,
+  StorageCountStatus,
+  StorageCountUpdate,
   Visit,
   VisitInput,
   VisitListFilter,
@@ -404,6 +409,97 @@ export class FakePlanogramRepository implements PlanogramRepository {
  */
 const byNewestThenId = (a: Purchase, b: Purchase): number =>
   b.purchasedAt.localeCompare(a.purchasedAt) || b.id.localeCompare(a.id);
+
+export class FakeStorageCountRepository implements StorageCountRepository {
+  rows: Stored<StorageCount>[] = [];
+
+  seed(orgId: string, input: StorageCountInput): StorageCount {
+    rejectDuplicateRequestId(this.rows, orgId, input.clientRequestId);
+    this.rejectSecondCountOn(orgId, input.countedOn, null);
+    const row: Stored<StorageCount> = {
+      ...input,
+      id: newId(),
+      createdAt: now(),
+      updatedAt: now(),
+      orgId,
+      deleted: false,
+    };
+    this.rows.push(row);
+    return row;
+  }
+
+  /** Mirrors the partial unique index: one live count per org and day. */
+  private rejectSecondCountOn(orgId: string, countedOn: string, exceptId: string | null): void {
+    if (this.live(orgId).some((r) => r.countedOn === countedOn && r.id !== exceptId)) {
+      throw Object.assign(new Error("E11000 duplicate key error"), { code: 11000 });
+    }
+  }
+
+  private live(orgId: string): Stored<StorageCount>[] {
+    return this.rows.filter((r) => r.orgId === orgId && !r.deleted);
+  }
+
+  private newestDayFirst(rows: Stored<StorageCount>[]): Stored<StorageCount>[] {
+    return [...rows].sort((a, b) => b.countedOn.localeCompare(a.countedOn) || b.id.localeCompare(a.id));
+  }
+
+  async findByOrg(orgId: string): Promise<StorageCount[]> {
+    return this.newestDayFirst(this.live(orgId));
+  }
+
+  async findById(orgId: string, id: string): Promise<StorageCount | null> {
+    return this.live(orgId).find((r) => r.id === id) ?? null;
+  }
+
+  async findByDay(orgId: string, countedOn: string): Promise<StorageCount | null> {
+    return this.live(orgId).find((r) => r.countedOn === countedOn) ?? null;
+  }
+
+  async findLatestOnOrBefore(
+    orgId: string,
+    day: string,
+    options: { status?: StorageCountStatus } = {},
+  ): Promise<StorageCount | null> {
+    const matching = this.live(orgId)
+      .filter((r) => r.countedOn <= day)
+      .filter((r) => (options.status ? r.status === options.status : true));
+    return this.newestDayFirst(matching)[0] ?? null;
+  }
+
+  async findByClientRequestId(orgId: string, clientRequestId: string): Promise<StorageCount | null> {
+    return this.rows.find((r) => r.orgId === orgId && r.clientRequestId === clientRequestId) ?? null;
+  }
+
+  async create(orgId: string, data: StorageCountInput): Promise<StorageCount> {
+    return this.seed(orgId, data);
+  }
+
+  async update(orgId: string, id: string, data: StorageCountUpdate): Promise<StorageCount | null> {
+    const row = this.live(orgId).find((r) => r.id === id);
+    if (!row) {
+      return null;
+    }
+    this.rejectSecondCountOn(orgId, data.countedOn, id);
+    Object.assign(row, data, { updatedAt: now() });
+    return row;
+  }
+
+  async markComplete(orgId: string, id: string): Promise<StorageCount | null> {
+    const row = this.live(orgId).find((r) => r.id === id);
+    if (!row) {
+      return null;
+    }
+    Object.assign(row, { status: "complete", updatedAt: now() });
+    return row;
+  }
+
+  async softDelete(orgId: string, id: string): Promise<void> {
+    const row = this.live(orgId).find((r) => r.id === id);
+    if (row) {
+      row.deleted = true;
+    }
+  }
+}
 
 export class FakePurchaseRepository implements PurchaseRepository {
   rows: Stored<Purchase>[] = [];

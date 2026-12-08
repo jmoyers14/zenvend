@@ -1,19 +1,17 @@
 import SwiftData
 import SwiftUI
 
-/// The catalog, read for two jobs in the field: what a unit costs us against
-/// what each machine charges, and what we paid last time and where.
-///
-/// Names, categories and barcodes come from the mirror, so the list itself
-/// works offline. The money comes from the cached pricing snapshot.
+/// Names, categories and barcodes come from the mirror, so the list works
+/// offline; the cost comes from the cached pricing snapshot.
 struct ProductListView: View {
     @Query(sort: [SortDescriptor(\StoredProduct.name, comparator: .localizedStandard)])
     private var products: [StoredProduct]
 
-    @Query(filter: CachedResponse.keyed(CachedResponse.productPricingKey))
+    @Query(filter: CachedResponse.predicate(forKey: CachedResponse.productPricingKey))
     private var pricingRows: [CachedResponse]
 
     @Environment(ProductCache.self) private var cache
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var query = ""
     @State private var category: String?
@@ -21,14 +19,6 @@ struct ProductListView: View {
     @State private var pricingByProductId: [String: RemoteProductPricing]?
 
     private var pricingRow: CachedResponse? { pricingRows.first }
-
-    private var footerText: String? {
-        CacheFreshness.footerText(
-            fetchedAt: pricingRow?.fetchedAt,
-            state: cache.state(for: CachedResponse.productPricingKey),
-            now: Date()
-        )
-    }
 
     var body: some View {
         NavigationStack {
@@ -65,15 +55,20 @@ struct ProductListView: View {
             }
             .task { await cache.refreshPricing() }
             .refreshable { await cache.refreshPricing() }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                Task { await cache.refreshPricing() }
+            }
             .onChange(of: pricingRow?.fetchedAt, initial: true) {
                 pricingByProductId = pricingRow?
                     .decoded(as: [RemoteProductPricing].self)
                     .map { Dictionary($0.map { ($0.productId, $0) }) { first, _ in first } }
             }
-            .safeAreaInset(edge: .bottom) {
-                if let footerText {
-                    FreshnessFooter(text: footerText)
-                }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                FreshnessFooter(
+                    fetchedAt: pricingRow?.fetchedAt,
+                    state: cache.state(for: CachedResponse.productPricingKey)
+                )
             }
         }
     }
@@ -97,7 +92,6 @@ struct ProductListView: View {
     }
 }
 
-/// The name and what a unit cost us last time; everything else is one tap away.
 private struct ProductRow: View {
     let product: StoredProduct
     /// `nil` until a pricing snapshot exists on this phone.
@@ -119,7 +113,7 @@ private struct ProductRow: View {
     }
 }
 
-/// All, then one chip per category. Tapping the selected chip again clears it.
+/// Tapping the selected chip again clears it.
 private struct CategoryChips: View {
     let categories: [String]
     @Binding var selection: String?

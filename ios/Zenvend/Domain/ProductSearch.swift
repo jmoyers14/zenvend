@@ -1,11 +1,9 @@
 import Foundation
 
-/// Finding a product on the Products tab. Like the web's Products search,
-/// every term must appear in the name, category or barcodes; filtering never
-/// reorders.
+/// Like the web's Products search: every term must appear in the name,
+/// category or barcodes.
 nonisolated enum ProductSearch {
-    /// Active, undeleted products in `category` (any case; `nil` for all)
-    /// that match every term of `query`.
+    /// `category` matches ignoring case; `nil` means all.
     static func filter(
         _ products: [StoredProduct],
         matching query: String,
@@ -20,8 +18,7 @@ nonisolated enum ProductSearch {
         }
     }
 
-    /// The categories worth a filter chip: distinct ignoring case (the first
-    /// spelling wins), sorted ignoring case.
+    /// Distinct ignoring case; the first spelling wins.
     static func categories(of products: [StoredProduct]) -> [String] {
         var byKey: [String: String] = [:]
         for product in listed(products) {

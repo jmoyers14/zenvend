@@ -35,8 +35,6 @@ struct RootView: View {
     }
 }
 
-/// Machines for the route, Products for pricing and shopping. Each tab keeps
-/// its own navigation stack; the last one used is where the app reopens.
 private struct MainTabs: View {
     private enum Destination: String {
         case machines

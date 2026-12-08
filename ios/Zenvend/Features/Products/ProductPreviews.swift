@@ -2,8 +2,6 @@
 import SwiftData
 import SwiftUI
 
-/// The Products tab on Xcode's canvas, in each state the field hits: fresh,
-/// a saved copy with no signal, and nothing saved with no signal.
 @MainActor
 private enum ProductPreviewData {
     static let now = Date()
@@ -23,38 +21,22 @@ private enum ProductPreviewData {
         id: "p-gum", name: "Trident Spearmint", category: "candy", defaultPriceCents: 0
     )
 
+    static let drPepperLastPurchase = RemoteLastPurchase(
+        units: 36, totalCostCents: 2079, unitCostCents: 58, purchasedAt: daysAgo(7), vendor: "Costco"
+    )
+
     static let pricing: [RemoteProductPricing] = [
-        RemoteProductPricing(
-            productId: drPepper.id,
-            lastPurchase: RemoteLastPurchase(units: 36, totalCostCents: 2079, unitCostCents: 58, purchasedAt: daysAgo(7), vendor: "Costco"),
-            averageUnitCostCents: 59, suggestedPriceCents: 150,
-            priceRange: RemotePriceRange(minPriceCents: 125, maxPriceCents: 150, machineCount: 2),
-            machinePrices: [
-                RemoteMachinePrice(machineId: "m-1", machineName: "Kisco Break Room", priceCents: 125, slotCodes: ["A4"], marginFraction: 0.538, isUnderTargetMarkup: true),
-                RemoteMachinePrice(machineId: "m-2", machineName: "FBM Lobby", priceCents: 150, slotCodes: ["C2"], marginFraction: 0.615, isUnderTargetMarkup: false),
-            ]
-        ),
+        RemoteProductPricing(productId: drPepper.id, lastPurchase: drPepperLastPurchase),
         RemoteProductPricing(
             productId: doritos.id,
-            lastPurchase: RemoteLastPurchase(units: 30, totalCostCents: 1799, unitCostCents: 60, purchasedAt: daysAgo(20), vendor: "Sam's Club"),
-            averageUnitCostCents: 61, suggestedPriceCents: 150,
-            priceRange: RemotePriceRange(minPriceCents: 175, maxPriceCents: 175, machineCount: 1),
-            machinePrices: [
-                RemoteMachinePrice(machineId: "m-1", machineName: "Kisco Break Room", priceCents: 175, slotCodes: ["B1"], marginFraction: 0.657, isUnderTargetMarkup: false),
-            ]
+            lastPurchase: RemoteLastPurchase(units: 30, totalCostCents: 1799, unitCostCents: 60, purchasedAt: daysAgo(20), vendor: "Sam's Club")
         ),
-        RemoteProductPricing(
-            productId: snickers.id, lastPurchase: nil, averageUnitCostCents: nil, suggestedPriceCents: nil,
-            priceRange: RemotePriceRange(minPriceCents: 150, maxPriceCents: 150, machineCount: 1),
-            machinePrices: [
-                RemoteMachinePrice(machineId: "m-2", machineName: "FBM Lobby", priceCents: 150, slotCodes: ["D3"], marginFraction: nil, isUnderTargetMarkup: false),
-            ]
-        ),
+        RemoteProductPricing(productId: snickers.id, lastPurchase: nil),
     ]
 
     static let drPepperDetail = RemoteProductDetail(
         cost: RemoteProductCost(
-            lastPurchase: pricing[0].lastPurchase, averageUnitCostCents: 59, suggestedPriceCents: 150
+            lastPurchase: drPepperLastPurchase, averageUnitCostCents: 59, suggestedPriceCents: 150
         ),
         machines: [
             RemoteProductMachine(
@@ -83,8 +65,6 @@ private enum ProductPreviewData {
         purchases: []
     )
 
-    /// `savedAt` puts a saved copy of the pricing and Dr. Pepper's detail in
-    /// the store, as if fetched then.
     static func makeContainer(savedAt: Date?) -> ModelContainer {
         let container = try! ZenvendStore.makeInMemoryContainer()
         let context = container.mainContext

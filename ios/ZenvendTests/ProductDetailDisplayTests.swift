@@ -2,16 +2,14 @@ import XCTest
 
 @testable import Zenvend
 
-/// The product detail screen's summary, machine cards and purchase rows. The
-/// summary and machine figures follow the web's `productDetail.ts`.
+/// Summary and machine figures follow the web's `productDetail.ts`.
 final class ProductDetailDisplayTests: XCTestCase {
     private typealias F = ProductInsightsFixtures
 
     /// 2026-12-05 20:00 UTC.
-    private let now = Date(timeIntervalSince1970: 1_796_500_800)
+    private let dates = ShortDateFormat(now: Date(timeIntervalSince1970: 1_796_500_800), timeZone: TimeZone(identifier: "UTC")!)
     /// 2026-12-03 17:00 UTC.
     private let dec3 = Date(timeIntervalSince1970: 1_796_317_200)
-    private let utc = TimeZone(identifier: "UTC")!
 
     // MARK: - Summary
 
@@ -39,8 +37,7 @@ final class ProductDetailDisplayTests: XCTestCase {
         XCTAssertEqual(summary.unitsLeft, 34)
     }
 
-    /// Not counted is unknown, never zero.
-    func testNoCountedMachineMeansUnitsLeftAreUnknown() {
+    func testNoCountedMachineMeansUnitsLeftAreUnknown_notZero() {
         let summary = ProductDetailSummary(machines: [F.machine("A", unitsLeft: nil)])
         XCTAssertNil(summary.unitsLeft)
     }
@@ -56,28 +53,28 @@ final class ProductDetailDisplayTests: XCTestCase {
 
     // MARK: - The sentence under the summary
 
+    private func summary(unvisitedMachines count: Int) -> ProductDetailSummary {
+        ProductDetailSummary(machines: Array(repeating: F.machine("Unvisited", lastVisitAt: nil, unitsLeft: nil), count: count))
+    }
+
     func testTheCostNoteSaysWhereWhenAndForHowMuch() {
-        let note = ProductDetailSummary.costNote(
-            cost: F.detail().cost, unvisitedMachineCount: 0, now: now, timeZone: utc
-        )
+        let note = summary(unvisitedMachines: 0).costNote(for: F.detail().cost, dates: dates)
         XCTAssertEqual(note, "Last bought at Costco, Nov 28: 36 for $20.79. Suggested price $1.50.")
     }
 
     func testTheCostNoteForANeverBoughtProduct() {
-        let note = ProductDetailSummary.costNote(
-            cost: F.detail(lastPurchase: nil).cost, unvisitedMachineCount: 0, now: now, timeZone: utc
-        )
+        let note = summary(unvisitedMachines: 0).costNote(for: F.detail(lastPurchase: nil).cost, dates: dates)
         XCTAssertEqual(note, "No purchases yet.")
     }
 
     func testTheCostNoteMentionsMachinesNotYetVisited() {
         let cost = F.detail(lastPurchase: nil).cost
         XCTAssertEqual(
-            ProductDetailSummary.costNote(cost: cost, unvisitedMachineCount: 1, now: now, timeZone: utc),
+            summary(unvisitedMachines: 1).costNote(for: cost, dates: dates),
             "No purchases yet. 1 machine has no visit yet."
         )
         XCTAssertEqual(
-            ProductDetailSummary.costNote(cost: cost, unvisitedMachineCount: 2, now: now, timeZone: utc),
+            summary(unvisitedMachines: 2).costNote(for: cost, dates: dates),
             "No purchases yet. 2 machines have no visit yet."
         )
     }
@@ -85,7 +82,7 @@ final class ProductDetailDisplayTests: XCTestCase {
     // MARK: - A machine card
 
     func testAMachinesPriceAndMarginAreAtItsCheapestSlot() {
-        let machine = MachineDisplay(machine: F.machine("Kisco", slots: [
+        let machine = ProductMachineDisplay(machine: F.machine("Kisco", slots: [
             F.slot("A4", priceCents: 150, marginFraction: 0.61),
             F.slot("B2", priceCents: 125, marginFraction: 0.54, isUnderTargetMarkup: true),
         ]))
@@ -95,40 +92,40 @@ final class ProductDetailDisplayTests: XCTestCase {
     }
 
     func testAMachineWithNoCostYetSaysSo() {
-        let machine = MachineDisplay(machine: F.machine("Kisco", slots: [F.slot("A4", marginFraction: nil)]))
+        let machine = ProductMachineDisplay(machine: F.machine("Kisco", slots: [F.slot("A4", marginFraction: nil)]))
         XCTAssertEqual(machine.marginText, "No cost yet")
     }
 
     func testTheSlotLineMarksASharedSlot() {
-        XCTAssertEqual(MachineDisplay(machine: F.machine("Kisco", slots: [F.slot("A4", isShared: true)])).slotsText, "Slot A4 (shared)")
+        XCTAssertEqual(ProductMachineDisplay(machine: F.machine("Kisco", slots: [F.slot("A4", isShared: true)])).slotsText, "Slot A4 (shared)")
         XCTAssertEqual(
-            MachineDisplay(machine: F.machine("Kisco", slots: [F.slot("A4"), F.slot("B2", isShared: true)])).slotsText,
+            ProductMachineDisplay(machine: F.machine("Kisco", slots: [F.slot("A4"), F.slot("B2", isShared: true)])).slotsText,
             "Slots A4, B2 (shared)"
         )
     }
 
     func testTheLocationOfADeletedLocationReadsAsNone() {
-        XCTAssertEqual(MachineDisplay(machine: F.machine("Kisco", locationName: nil)).locationText, "No location")
+        XCTAssertEqual(ProductMachineDisplay(machine: F.machine("Kisco", locationName: nil)).locationText, "No location")
     }
 
     func testUnitsLeftAfterTheLastVisit() {
-        let machine = MachineDisplay(machine: F.machine("Kisco", lastVisitAt: dec3, unitsLeft: 11))
-        XCTAssertEqual(machine.unitsLeftText(now: now, timeZone: utc), "11 left after Dec 3")
+        let machine = ProductMachineDisplay(machine: F.machine("Kisco", lastVisitAt: dec3, unitsLeft: 11))
+        XCTAssertEqual(machine.unitsLeftText(dates: dates), "11 left after Dec 3")
         XCTAssertNil(machine.slotBreakdownText)
     }
 
     func testAMachineNeverVisited() {
-        let machine = MachineDisplay(machine: F.machine("Kisco", lastVisitAt: nil, unitsLeft: nil))
-        XCTAssertEqual(machine.unitsLeftText(now: now, timeZone: utc), "No visit yet")
+        let machine = ProductMachineDisplay(machine: F.machine("Kisco", lastVisitAt: nil, unitsLeft: nil))
+        XCTAssertEqual(machine.unitsLeftText(dates: dates), "No visit yet")
     }
 
     func testAVisitThatDidNotCountTheProduct() {
-        let machine = MachineDisplay(machine: F.machine("Kisco", lastVisitAt: dec3, unitsLeft: nil))
-        XCTAssertEqual(machine.unitsLeftText(now: now, timeZone: utc), "Not counted on Dec 3")
+        let machine = ProductMachineDisplay(machine: F.machine("Kisco", lastVisitAt: dec3, unitsLeft: nil))
+        XCTAssertEqual(machine.unitsLeftText(dates: dates), "Not counted on Dec 3")
     }
 
     func testSeveralSlotsGetABreakdownWithUnknownsMarked() {
-        let machine = MachineDisplay(machine: F.machine("Kisco", lastVisitAt: dec3, unitsLeft: 6, slots: [
+        let machine = ProductMachineDisplay(machine: F.machine("Kisco", lastVisitAt: dec3, unitsLeft: 6, slots: [
             F.slot("A4", unitsLeft: 6),
             F.slot("B2", unitsLeft: nil),
         ]))
@@ -142,7 +139,7 @@ final class ProductDetailDisplayTests: XCTestCase {
             purchaseId: "u-1", purchasedAt: F.lastBoughtAt, vendor: "Costco", units: 36,
             totalCostCents: 2079, unitCostCents: 58, packNames: ["Dr Pepper 36pk"]
         )
-        let row = PurchaseDisplay(purchase: purchase, now: now, timeZone: utc)
+        let row = ProductPurchaseDisplay(purchase: purchase, dates: dates)
         XCTAssertEqual(row.unitCostText, "$0.58")
         XCTAssertEqual(row.dateAndUnitsText, "Nov 28 · 36 units")
         XCTAssertEqual(row.totalText, "$20.79")
@@ -154,7 +151,7 @@ final class ProductDetailDisplayTests: XCTestCase {
             purchaseId: "u-1", purchasedAt: F.lastBoughtAt, vendor: "Costco", units: 1,
             totalCostCents: 0, unitCostCents: nil, packNames: []
         )
-        let row = PurchaseDisplay(purchase: purchase, now: now, timeZone: utc)
+        let row = ProductPurchaseDisplay(purchase: purchase, dates: dates)
         XCTAssertEqual(row.unitCostText, "—")
         XCTAssertEqual(row.dateAndUnitsText, "Nov 28 · 1 unit")
         XCTAssertNil(row.packsText)

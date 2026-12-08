@@ -13,6 +13,7 @@ import {
   MACHINE_REPOSITORY_TOKEN,
   PRODUCT_REPOSITORY_TOKEN,
   PURCHASE_REPOSITORY_TOKEN,
+  STORAGE_COUNT_REPOSITORY_TOKEN,
   VISIT_REPOSITORY_TOKEN,
 } from "@zenvend/platform";
 import type {
@@ -22,6 +23,8 @@ import type {
   MachineRepository,
   ProductRepository,
   PurchaseRepository,
+  StorageCount,
+  StorageCountRepository,
   UncountedLine,
   VisitRepository,
 } from "@zenvend/platform";
@@ -50,18 +53,13 @@ const sumOf = (lines: readonly InventoryLine[]) => ({
   noCostUnits: lines.reduce((sum, line) => sum + (line.valueCents === null ? line.units : 0), 0),
 });
 
-/** Storage has no counts until storage counts ship; it's listed so callers always see it. */
-const UNCOUNTED_STORAGE: InventoryPlace = {
-  kind: "storage",
+/** Storage is always listed, counted or not, so callers never have to ask whether it was left out. */
+const STORAGE_FIELDS = {
+  kind: "storage" as const,
   machineId: null,
   name: "Storage",
   locationName: null,
   isActive: null,
-  source: null,
-  units: 0,
-  valueCents: 0,
-  noCostUnits: 0,
-  lines: [],
 };
 
 @injectable()
@@ -77,6 +75,8 @@ export class InventoryServiceImpl implements InventoryService {
     private readonly products: ProductRepository,
     @inject(PURCHASE_REPOSITORY_TOKEN)
     private readonly purchases: PurchaseRepository,
+    @inject(STORAGE_COUNT_REPOSITORY_TOKEN)
+    private readonly storageCounts: StorageCountRepository,
   ) {}
 
   async value(orgId: string, asOf: CalendarDate): Promise<InventoryValue> {
@@ -85,17 +85,19 @@ export class InventoryServiceImpl implements InventoryService {
     }
     const asOfEnd = endOfBusinessDay(asOf);
 
-    const [machines, lastVisits, costBasis] = await Promise.all([
+    const [machines, lastVisits, costBasis, storageCount, latestStorageCount] = await Promise.all([
       this.machines.findByOrg(orgId),
       this.visits.findLastVisitWithUncountedLines(orgId, asOfEnd),
       this.loadCostBasis(orgId),
+      this.storageCounts.findLatestOnOrBefore(orgId, asOf, { status: "complete" }),
+      this.storageCounts.findLatestOnOrBefore(orgId, asOf),
     ]);
     const lastVisitByMachine = new Map(lastVisits.map((visits) => [visits.latest.machineId, visits]));
     // Stock in a retired machine is still ours; a retired machine never visited is noise.
     const valued = machines.filter((machine) => machine.active || lastVisitByMachine.has(machine.id));
 
     const [productNames, locationNames] = await Promise.all([
-      this.loadProductNames(orgId, lastVisits),
+      this.loadProductNames(orgId, lastVisits, storageCount),
       this.loadLocationNames(
         orgId,
         valued.map((machine) => lastVisitByMachine.get(machine.id)?.latest.locationId ?? machine.locationId),
@@ -118,7 +120,8 @@ export class InventoryServiceImpl implements InventoryService {
           (a.place.locationName ?? "").localeCompare(b.place.locationName ?? ""),
       );
 
-    const places = [...readings.map((reading) => reading.place), UNCOUNTED_STORAGE];
+    const storage = this.storagePlaceFor({ storageCount, costBasis, productNames });
+    const places = [...readings.map((reading) => reading.place), storage];
     return {
       asOf,
       asOfEnd,
@@ -129,6 +132,42 @@ export class InventoryServiceImpl implements InventoryService {
       },
       places,
       warnings: readings.flatMap((reading) => reading.warnings),
+      unusedStorageDraft:
+        latestStorageCount?.status === "draft"
+          ? { storageCountId: latestStorageCount.id, countedOn: latestStorageCount.countedOn }
+          : null,
+    };
+  }
+
+  /** Storage holds what its count says, valued like a machine's lines. A product counted as 0 has no line. */
+  private storagePlaceFor({
+    storageCount,
+    costBasis,
+    productNames,
+  }: {
+    storageCount: StorageCount | null;
+    costBasis: CostBasis;
+    productNames: Names;
+  }): InventoryPlace {
+    if (!storageCount) {
+      return { ...STORAGE_FIELDS, source: null, lines: [], ...sumOf([]) };
+    }
+    const lines = storageCount.lines
+      .filter((line) => line.units > 0)
+      .map((line) =>
+        this.inventoryLineFor({
+          productId: line.productId,
+          productName: productNames.get(line.productId) ?? UNKNOWN_PRODUCT,
+          units: line.units,
+          costBasis,
+        }),
+      )
+      .sort((a, b) => a.productName.localeCompare(b.productName));
+    return {
+      ...STORAGE_FIELDS,
+      source: { kind: "storageCount", storageCountId: storageCount.id, countedOn: storageCount.countedOn },
+      lines,
+      ...sumOf(lines),
     };
   }
 
@@ -250,8 +289,9 @@ export class InventoryServiceImpl implements InventoryService {
   private async loadProductNames(
     orgId: string,
     lastVisits: readonly LastVisitWithUncountedLines[],
+    storageCount: StorageCount | null,
   ): Promise<Names> {
-    const productIds = new Set<string>();
+    const productIds = new Set<string>(storageCount?.lines.map((line) => line.productId) ?? []);
     for (const { latest, uncountedLines } of lastVisits) {
       for (const line of [...latest.lines, ...uncountedLines.map((uncounted) => uncounted.line)]) {
         productIds.add(line.productId);
