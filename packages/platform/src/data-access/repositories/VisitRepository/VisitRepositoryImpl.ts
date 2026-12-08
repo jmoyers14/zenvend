@@ -5,7 +5,8 @@ import { VisitModel } from "../../models/Visit.ts";
 import { toId } from "../../utils/ids.ts";
 import { instantBounds } from "../../utils/ranges.ts";
 import type {
-  LastTwoVisits,
+  LastVisitWithUncountedLines,
+  VisitLine,
   Visit,
   VisitInput,
   VisitListFilter,
@@ -162,29 +163,54 @@ export class VisitRepositoryImpl implements VisitRepository {
     return docs.map(toVisit);
   }
 
-  async findLastTwoPerMachine(
+  async findLastVisitWithUncountedLines(
     orgId: string,
     countedAtOrBefore: string,
-  ): Promise<LastTwoVisits[]> {
-    const groups = await VisitModel.aggregate<{ docs: VisitDoc[] }>([
-      {
-        $match: {
-          orgId,
-          deletedAt: null,
-          countedAt: { $lte: new Date(countedAtOrBefore) },
+  ): Promise<LastVisitWithUncountedLines[]> {
+    const counted = {
+      $match: { orgId, deletedAt: null, countedAt: { $lte: new Date(countedAtOrBefore) } },
+    };
+    const [latestDocs, newestLines] = await Promise.all([
+      VisitModel.aggregate<{ doc: VisitDoc }>([
+        counted,
+        { $group: { _id: "$machineId", doc: { $top: { sortBy: DESCENDING, output: "$$ROOT" } } } },
+      ]),
+      VisitModel.aggregate<{ newest: NewestLineDoc }>([
+        counted,
+        { $unwind: "$lines" },
+        {
+          $group: {
+            _id: { machineId: "$machineId", slotCode: "$lines.slotCode", productId: "$lines.productId" },
+            newest: {
+              $top: {
+                sortBy: DESCENDING,
+                output: { visitId: "$_id", machineId: "$machineId", countedAt: "$countedAt", line: "$lines" },
+              },
+            },
+          },
         },
-      },
-      {
-        $group: {
-          _id: "$machineId",
-          docs: { $topN: { n: 2, sortBy: DESCENDING, output: "$$ROOT" } },
-        },
-      },
+      ]),
     ]);
-    return groups.map(({ docs: [latest, previous] }) => ({
-      latest: toVisit(latest),
-      previous: previous ? toVisit(previous) : null,
-    }));
+
+    const latestIdByMachine = new Map(latestDocs.map(({ doc }) => [toId(doc.machineId), toId(doc._id)]));
+    // The last visit is the newest visit, so a slot it has a line for always comes back from it.
+    const uncounted = newestLines
+      .map(({ newest }) => newest)
+      .filter((newest) => latestIdByMachine.get(toId(newest.machineId)) !== toId(newest.visitId));
+
+    return latestDocs.map(({ doc }) => {
+      const latest = toVisit(doc);
+      return {
+        latest,
+        uncountedLines: uncounted
+          .filter((newest) => toId(newest.machineId) === latest.machineId)
+          .map((newest) => ({
+            visitId: toId(newest.visitId),
+            countedAt: newest.countedAt.toISOString(),
+            line: toVisitLine(newest.line),
+          })),
+      };
+    });
   }
 
   async findLatestByMachine(
@@ -244,20 +270,34 @@ export function toVisit(doc: VisitDoc): Visit {
     planogramId: toId(doc.planogramId),
     countedAt: doc.countedAt.toISOString(),
     recordedByUserId: doc.recordedByUserId,
-    lines: doc.lines.map((line) => ({
-      slotCode: line.slotCode,
-      productId: toId(line.productId),
-      remaining: line.remaining,
-      added: line.added,
-      removed: line.removed ?? 0,
-      removedReason: line.removedReason ?? null,
-      priceCents: line.priceCents,
-      par: line.par ?? null,
-      bestBy: line.bestBy ?? null,
-    })),
+    lines: doc.lines.map(toVisitLine),
     notes: doc.notes ?? null,
     clientRequestId: doc.clientRequestId,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
+  };
+}
+
+type VisitLineDoc = VisitDoc["lines"][number];
+
+/** One newest line per (machine, slot, product), as the aggregation shapes it. */
+interface NewestLineDoc {
+  visitId: VisitDoc["_id"];
+  machineId: VisitDoc["machineId"];
+  countedAt: Date;
+  line: VisitLineDoc;
+}
+
+function toVisitLine(line: VisitLineDoc): VisitLine {
+  return {
+    slotCode: line.slotCode,
+    productId: toId(line.productId),
+    remaining: line.remaining,
+    added: line.added,
+    removed: line.removed ?? 0,
+    removedReason: line.removedReason ?? null,
+    priceCents: line.priceCents,
+    par: line.par ?? null,
+    bestBy: line.bestBy ?? null,
   };
 }

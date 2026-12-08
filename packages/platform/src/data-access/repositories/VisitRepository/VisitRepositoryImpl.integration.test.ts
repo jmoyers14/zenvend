@@ -167,41 +167,88 @@ describe.skipIf(!ENABLED)("VisitRepositoryImpl against MongoDB", () => {
     });
   });
 
-  describe("findLastTwoPerMachine", () => {
+  describe("findLastVisitWithUncountedLines", () => {
     const END_OF_NOV_30 = "2026-12-01T07:59:59.999Z";
+    const P_2 = oidHex("p_2");
+    const lineAt = (slotCode: string, productId: string, remaining: number) => ({
+      slotCode,
+      productId,
+      remaining,
+      added: 0,
+      removed: 0,
+      removedReason: null,
+      priceCents: 175,
+      par: 10,
+      bestBy: null,
+    });
 
-    it("returns each machine's newest visit at or before the cutoff, with the one before it", async () => {
-      await repo.create(ORG, input({ countedAt: "2026-11-10T17:00:00.000Z", clientRequestId: "m1-a" }));
+    it("returns each machine's newest visit at or before the cutoff", async () => {
       await repo.create(ORG, input({ countedAt: "2026-11-20T17:00:00.000Z", clientRequestId: "m1-b" }));
       await repo.create(ORG, input({ countedAt: "2026-11-28T17:00:00.000Z", clientRequestId: "m1-c" }));
       await repo.create(ORG, input({ countedAt: "2026-12-02T17:00:00.000Z", clientRequestId: "m1-after" }));
       await repo.create(ORG, input({ machineId: oidHex("m_2"), countedAt: "2026-11-15T17:00:00.000Z", clientRequestId: "m2-only" }));
 
-      const lastTwoVisits = await repo.findLastTwoPerMachine(ORG, END_OF_NOV_30);
+      const machines = await repo.findLastVisitWithUncountedLines(ORG, END_OF_NOV_30);
 
-      const byMachine = new Map(lastTwoVisits.map((visits) => [visits.latest.machineId, visits]));
+      const byMachine = new Map(machines.map((machine) => [machine.latest.machineId, machine]));
       expect(byMachine.get(MACHINE)?.latest.clientRequestId).toBe("m1-c");
-      expect(byMachine.get(MACHINE)?.previous?.clientRequestId).toBe("m1-b");
+      expect(byMachine.get(MACHINE)?.uncountedLines).toEqual([]);
       expect(byMachine.get(oidHex("m_2"))?.latest.clientRequestId).toBe("m2-only");
-      expect(byMachine.get(oidHex("m_2"))?.previous).toBeNull();
+    });
+
+    it("lists the newest line of each slot the last visit has no line for, with its visit", async () => {
+      await repo.create(ORG, input({
+        countedAt: "2026-11-10T17:00:00.000Z",
+        clientRequestId: "first",
+        lines: [lineAt("A1", oidHex("p_1"), 9), lineAt("A2", P_2, 4), lineAt("A3", P_2, 7)],
+      }));
+      const middle = await repo.create(ORG, input({
+        countedAt: "2026-11-20T17:00:00.000Z",
+        clientRequestId: "middle",
+        lines: [lineAt("A1", oidHex("p_1"), 8), lineAt("A3", P_2, 2)],
+      }));
+      await repo.create(ORG, input({
+        countedAt: "2026-11-28T17:00:00.000Z",
+        clientRequestId: "last",
+        lines: [lineAt("A1", oidHex("p_1"), 6)],
+      }));
+
+      const [machine] = await repo.findLastVisitWithUncountedLines(ORG, END_OF_NOV_30);
+
+      const bySlot = new Map(machine.uncountedLines.map((uncounted) => [uncounted.line.slotCode, uncounted]));
+      expect([...bySlot.keys()].sort()).toEqual(["A2", "A3"]);
+      expect(bySlot.get("A2")).toMatchObject({
+        countedAt: "2026-11-10T17:00:00.000Z",
+        line: { productId: P_2, remaining: 4, removed: 0 },
+      });
+      expect(bySlot.get("A3")).toMatchObject({ visitId: middle.id, line: { remaining: 2 } });
+    });
+
+    it("keys a slot by its product, so a swapped-out product is listed", async () => {
+      await repo.create(ORG, input({ countedAt: "2026-11-20T17:00:00.000Z", clientRequestId: "before", lines: [lineAt("A1", oidHex("p_1"), 5)] }));
+      await repo.create(ORG, input({ countedAt: "2026-11-28T17:00:00.000Z", clientRequestId: "after", lines: [lineAt("A1", P_2, 8)] }));
+
+      const [machine] = await repo.findLastVisitWithUncountedLines(ORG, END_OF_NOV_30);
+
+      expect(machine.uncountedLines.map((uncounted) => uncounted.line.productId)).toEqual([oidHex("p_1")]);
     });
 
     it("includes a visit counted at the cutoff's exact millisecond", async () => {
       await repo.create(ORG, input({ countedAt: END_OF_NOV_30, clientRequestId: "edge" }));
 
-      const lastTwoVisits = await repo.findLastTwoPerMachine(ORG, END_OF_NOV_30);
+      const machines = await repo.findLastVisitWithUncountedLines(ORG, END_OF_NOV_30);
 
-      expect(lastTwoVisits.map((visits) => visits.latest.clientRequestId)).toEqual(["edge"]);
+      expect(machines.map((machine) => machine.latest.clientRequestId)).toEqual(["edge"]);
     });
 
     it("breaks a countedAt tie by createdAt, the engine's order", async () => {
-      await repo.create(ORG, input({ countedAt: "2026-11-28T17:00:00.000Z", clientRequestId: "first" }));
+      await repo.create(ORG, input({ countedAt: "2026-11-28T17:00:00.000Z", clientRequestId: "first", lines: [lineAt("A2", P_2, 3)] }));
       await repo.create(ORG, input({ countedAt: "2026-11-28T17:00:00.000Z", clientRequestId: "second" }));
 
-      const [lastTwoVisits] = await repo.findLastTwoPerMachine(ORG, END_OF_NOV_30);
+      const [machine] = await repo.findLastVisitWithUncountedLines(ORG, END_OF_NOV_30);
 
-      expect(lastTwoVisits.latest.clientRequestId).toBe("second");
-      expect(lastTwoVisits.previous?.clientRequestId).toBe("first");
+      expect(machine.latest.clientRequestId).toBe("second");
+      expect(machine.uncountedLines.map((uncounted) => uncounted.line.slotCode)).toEqual(["A2"]);
     });
 
     it("skips soft-deleted visits and other orgs", async () => {
@@ -209,7 +256,7 @@ describe.skipIf(!ENABLED)("VisitRepositoryImpl against MongoDB", () => {
       await repo.softDelete(ORG, deleted.id);
       await repo.create("org_2", input({ clientRequestId: "theirs" }));
 
-      expect(await repo.findLastTwoPerMachine(ORG, END_OF_NOV_30)).toEqual([]);
+      expect(await repo.findLastVisitWithUncountedLines(ORG, END_OF_NOV_30)).toEqual([]);
     });
   });
 

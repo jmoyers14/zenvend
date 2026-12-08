@@ -262,6 +262,55 @@ describe("InventoryService.value", () => {
     ]);
   });
 
+  it("warns about a slot skipped two visits running, naming the visit that last counted it", async () => {
+    const counted = visit(snackId, "2026-11-10T19:00:00.000Z", [
+      line({ slotCode: "A1", productId: cheetosId, added: 10 }),
+      line({ slotCode: "A2", productId: pistachioId, added: 4 }),
+    ]);
+    visit(snackId, "2026-11-20T19:00:00.000Z", [line({ slotCode: "A1", productId: cheetosId, remaining: 8 })]);
+    visit(snackId, "2026-11-28T19:00:00.000Z", [line({ slotCode: "A1", productId: cheetosId, remaining: 6 })]);
+
+    const value = await service.value(ORG, NOV_30);
+
+    expect(value.warnings).toEqual([
+      {
+        kind: "uncounted-slot",
+        machineId: snackId,
+        slotCode: "A2",
+        productId: pistachioId,
+        productName: "Pistachios Sweet Chili",
+        units: 4,
+        countedVisitId: counted.id,
+        countedAt: "2026-11-10T19:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("takes an uncounted slot's units from the newest visit that counted it", async () => {
+    visit(snackId, "2026-11-10T19:00:00.000Z", [line({ slotCode: "A2", productId: pistachioId, added: 4 })]);
+    const newer = visit(snackId, "2026-11-20T19:00:00.000Z", [line({ slotCode: "A2", productId: pistachioId, remaining: 2 })]);
+    visit(snackId, "2026-11-28T19:00:00.000Z", [line({ slotCode: "A1", productId: cheetosId, added: 10 })]);
+
+    const value = await service.value(ORG, NOV_30);
+
+    expect(value.warnings).toMatchObject([
+      { kind: "uncounted-slot", slotCode: "A2", units: 2, countedVisitId: newer.id },
+    ]);
+  });
+
+  it("never warns about a slot closed at 0, however long ago", async () => {
+    visit(snackId, "2026-11-10T19:00:00.000Z", [line({ slotCode: "A2", productId: pistachioId, added: 4 })]);
+    visit(snackId, "2026-11-14T19:00:00.000Z", [
+      line({ slotCode: "A2", productId: pistachioId, remaining: 4, ...pulled(4, "destocked") }),
+    ]);
+    visit(snackId, "2026-11-20T19:00:00.000Z", [line({ slotCode: "A1", productId: cheetosId, added: 10 })]);
+    visit(snackId, "2026-11-28T19:00:00.000Z", [line({ slotCode: "A1", productId: cheetosId, remaining: 8 })]);
+
+    const value = await service.value(ORG, NOV_30);
+
+    expect(value.warnings).toEqual([]);
+  });
+
   it("lists a machine with no visit by then as counting nothing", async () => {
     visit(snackId, "2026-12-02T19:00:00.000Z", [line({ slotCode: "A1", productId: cheetosId, added: 10 })]);
 
