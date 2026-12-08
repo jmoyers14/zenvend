@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.3.0](https://github.com/jmoyers14/zenvend/compare/v1.2.0...v1.3.0) (2026-12-08)
+
+
+### Features
+
+* **api:** inventory reports that freeze at finish, with the report flow and CSV ([#115](https://github.com/jmoyers14/zenvend/issues/115)) ([665bf4c](https://github.com/jmoyers14/zenvend/commit/665bf4cf4276fb627b851d17597140bde8538c59))
+* **api:** machine inventory value and MCP inventory_value/visit_detail ([#110](https://github.com/jmoyers14/zenvend/issues/110)) ([970e601](https://github.com/jmoyers14/zenvend/commit/970e6017318e96bb7a0634946b0c22ba503527ec))
+* **api:** storage counts, counted into inventory value, with the Inventory tab ([#114](https://github.com/jmoyers14/zenvend/issues/114)) ([2b0ee27](https://github.com/jmoyers14/zenvend/commit/2b0ee2762ae5c302c4e9c32d55223b521568a3b1))
+* **ios:** products list and detail for use in the field ([#109](https://github.com/jmoyers14/zenvend/issues/109)) ([923b657](https://github.com/jmoyers14/zenvend/commit/923b6574afa751724a70321f3e21e16148c868ef))
+
+
+### Bug Fixes
+
+* **api:** warn about a slot skipped on more than one visit in inventory value ([#112](https://github.com/jmoyers14/zenvend/issues/112)) ([22a5985](https://github.com/jmoyers14/zenvend/commit/22a5985af0838eb900ba86be47f081457218b574))
+* **ios:** products review fixes ([#113](https://github.com/jmoyers14/zenvend/issues/113)) ([689c63f](https://github.com/jmoyers14/zenvend/commit/689c63f44dfc2c473a606816b15460a0cb1899d6))
+
 ## [1.2.0](https://github.com/jmoyers14/zenvend/compare/v1.1.1...v1.2.0) (2026-12-05)
 
 
