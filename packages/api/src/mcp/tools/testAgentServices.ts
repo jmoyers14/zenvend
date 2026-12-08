@@ -13,6 +13,11 @@ import type {
 } from "../../services/VisitService/VisitService.ts";
 import type { MachinePnl } from "../../services/PnlService/PnlService.ts";
 import type { InventoryValue } from "../../services/InventoryService/InventoryService.ts";
+import type {
+  InventoryReport,
+  InventoryReportDrift,
+  InventoryReportReview,
+} from "../../services/InventoryReportService/InventoryReportService.ts";
 import type { AgentServices } from "./AgentTool.ts";
 
 /** Anything a tool must never reach. Calling one is a test failure, loudly. */
@@ -35,6 +40,10 @@ export interface AgentWorld {
   inventory: InventoryValue | null;
   /** Every day `inventoryService.value` was asked for. */
   inventoryDays: string[];
+  /** The report for the day asked, if any. */
+  inventoryReport: InventoryReport | null;
+  /** What `review` says changed since the report finished; `inventory` is its live value. */
+  inventoryDrift: InventoryReportDrift | null;
 }
 
 /** The repositories' inclusive `$gte`/`$lte` on an instant, minus Mongo. */
@@ -137,6 +146,23 @@ export const buildTestAgentServices = (
         }
         return { ...world.inventory, asOf };
       },
+    },
+    inventoryReportService: {
+      list: unused("inventoryReportService.list"),
+      get: unused("inventoryReportService.get"),
+      findByAsOf: async (_orgId, asOf) =>
+        world.inventoryReport?.asOf === asOf ? world.inventoryReport : null,
+      review: async (_orgId, id): Promise<InventoryReportReview> => {
+        if (world.inventoryReport?.id !== id || !world.inventory) {
+          throw new Error("this test did not stub a report review");
+        }
+        return { value: world.inventory, storageCount: null, drift: world.inventoryDrift ?? null };
+      },
+      start: unused("inventoryReportService.start"),
+      setStorageCount: unused("inventoryReportService.setStorageCount"),
+      finish: unused("inventoryReportService.finish"),
+      reopen: unused("inventoryReportService.reopen"),
+      remove: unused("inventoryReportService.remove"),
     },
     barcodeResolverService: {
       resolve: async (): Promise<BarcodeResolution> => {

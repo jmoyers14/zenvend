@@ -124,7 +124,7 @@ describe("InventoryService.value", () => {
       noCostUnits: 0,
     });
     expect(snack.lines).toEqual([
-      { productId: cheetosId, productName: "Cheetos", units: 10, valueCents: 470 },
+      { productId: cheetosId, productName: "Cheetos", units: 10, unitCostCents: 47, valueCents: 470 },
     ]);
     expect(value.totals).toEqual({ valueCents: 470, units: 10, noCostUnits: 0 });
   });
@@ -170,6 +170,16 @@ describe("InventoryService.value", () => {
     expect(value.places[0].valueCents).toBe(369);
   });
 
+  it("gives each line its exact average unit cost, unrounded, so a frozen line can be explained", async () => {
+    const chipsId = products.seed(ORG, productInput({ name: "Chips" })).id;
+    buy(chipsId, 30, 1581);
+    visit(snackId, "2026-11-28T19:00:00.000Z", [line({ slotCode: "A1", productId: chipsId, added: 7 })]);
+
+    const value = await service.value(ORG, NOV_30);
+
+    expect(value.places[0].lines[0]).toMatchObject({ unitCostCents: 52.7, valueCents: 369 });
+  });
+
   it("lists a product with no cost as null and leaves it out of the total, never as $0", async () => {
     visit(snackId, "2026-11-28T19:00:00.000Z", [
       line({ slotCode: "A1", productId: cheetosId, added: 10 }),
@@ -182,6 +192,7 @@ describe("InventoryService.value", () => {
       productId: pistachioId,
       productName: "Pistachios Sweet Chili",
       units: 6,
+      unitCostCents: null,
       valueCents: null,
     });
     expect(value.places[0]).toMatchObject({ units: 16, valueCents: 470, noCostUnits: 6 });
@@ -197,7 +208,7 @@ describe("InventoryService.value", () => {
     const value = await service.value(ORG, NOV_30);
 
     expect(value.places[0].lines).toEqual([
-      { productId: cheetosId, productName: "Cheetos", units: 6, valueCents: 282 },
+      { productId: cheetosId, productName: "Cheetos", units: 6, unitCostCents: 47, valueCents: 282 },
     ]);
   });
 
@@ -401,8 +412,14 @@ describe("InventoryService.value", () => {
       valueCents: 1410,
       noCostUnits: 12,
       lines: [
-        { productId: cheetosId, productName: "Cheetos", units: 30, valueCents: 1410 },
-        { productId: pistachioId, productName: "Pistachios Sweet Chili", units: 12, valueCents: null },
+        { productId: cheetosId, productName: "Cheetos", units: 30, unitCostCents: 47, valueCents: 1410 },
+        {
+          productId: pistachioId,
+          productName: "Pistachios Sweet Chili",
+          units: 12,
+          unitCostCents: null,
+          valueCents: null,
+        },
       ],
     });
   });
@@ -442,6 +459,31 @@ describe("InventoryService.value", () => {
 
     expect(value.places.at(-1)?.source).toBeNull();
     expect(value.unusedStorageDraft).toEqual({ storageCountId: draft.id, countedOn: "2026-11-30" });
+  });
+
+  it("values storage from a chosen count instead of the latest one", async () => {
+    const chosen = count("2026-11-15", [{ productId: cheetosId, units: 10 }]);
+    count("2026-11-28", [{ productId: cheetosId, units: 30 }]);
+
+    const value = await service.value(ORG, NOV_30, { storageCountId: chosen.id });
+
+    expect(value.places.at(-1)).toMatchObject({
+      source: { kind: "storageCount", storageCountId: chosen.id, countedOn: "2026-11-15" },
+      units: 10,
+    });
+  });
+
+  it("counts nothing for a chosen count that's a draft or was deleted", async () => {
+    const draft = count("2026-11-30", [{ productId: cheetosId, units: 3 }], "draft");
+    const deleted = count("2026-11-28", [{ productId: cheetosId, units: 30 }]);
+    await storageCounts.softDelete(ORG, deleted.id);
+
+    const fromDraft = await service.value(ORG, NOV_30, { storageCountId: draft.id });
+    const fromDeleted = await service.value(ORG, NOV_30, { storageCountId: deleted.id });
+
+    expect(fromDraft.places.at(-1)?.source).toBeNull();
+    expect(fromDraft.unusedStorageDraft).toEqual({ storageCountId: draft.id, countedOn: "2026-11-30" });
+    expect(fromDeleted.places.at(-1)?.source).toBeNull();
   });
 
   it("refuses a day that hasn't happened yet", async () => {

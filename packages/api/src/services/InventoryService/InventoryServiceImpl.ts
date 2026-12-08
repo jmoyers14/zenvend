@@ -34,6 +34,7 @@ import type {
   InventoryPlace,
   InventoryService,
   InventoryValue,
+  InventoryValueOptions,
   InventoryWarning,
 } from "./InventoryService.ts";
 
@@ -79,7 +80,7 @@ export class InventoryServiceImpl implements InventoryService {
     private readonly storageCounts: StorageCountRepository,
   ) {}
 
-  async value(orgId: string, asOf: CalendarDate): Promise<InventoryValue> {
+  async value(orgId: string, asOf: CalendarDate, options: InventoryValueOptions = {}): Promise<InventoryValue> {
     if (asOf > businessDayToday()) {
       throw new ServiceError("BAD_REQUEST", `${asOf} hasn't happened yet`);
     }
@@ -89,7 +90,7 @@ export class InventoryServiceImpl implements InventoryService {
       this.machines.findByOrg(orgId),
       this.visits.findLastVisitWithUncountedLines(orgId, asOfEnd),
       this.loadCostBasis(orgId),
-      this.storageCounts.findLatestOnOrBefore(orgId, asOf, { status: "complete" }),
+      this.loadStorageCount(orgId, asOf, options.storageCountId),
       this.storageCounts.findLatestOnOrBefore(orgId, asOf),
     ]);
     const lastVisitByMachine = new Map(lastVisits.map((visits) => [visits.latest.machineId, visits]));
@@ -259,6 +260,19 @@ export class InventoryServiceImpl implements InventoryService {
       }));
   }
 
+  /** The chosen count when there is one, else the latest complete count. Never a draft. */
+  private async loadStorageCount(
+    orgId: string,
+    asOf: CalendarDate,
+    storageCountId: string | undefined,
+  ): Promise<StorageCount | null> {
+    if (storageCountId === undefined) {
+      return this.storageCounts.findLatestOnOrBefore(orgId, asOf, { status: "complete" });
+    }
+    const chosen = await this.storageCounts.findById(orgId, storageCountId);
+    return chosen?.status === "complete" ? chosen : null;
+  }
+
   /** `cogsForUnits` rounds once, from the summed cost, exactly as the P&L does. */
   private inventoryLineFor({
     productId,
@@ -271,11 +285,14 @@ export class InventoryServiceImpl implements InventoryService {
     units: number;
     costBasis: CostBasis;
   }): InventoryLine {
-    const cost = cogsForUnits(units, costBasis.get(productId));
+    const basis = costBasis.get(productId);
+    const cost = cogsForUnits(units, basis);
+    const isKnown = cost.status === "known" && basis?.status === "known";
     return {
       productId,
       productName,
       units,
+      unitCostCents: isKnown ? basis.sumCostCents / basis.sumUnits : null,
       valueCents: cost.status === "known" ? cost.cogsCents : null,
     };
   }

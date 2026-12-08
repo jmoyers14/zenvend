@@ -27,6 +27,7 @@ import {
   PNL_SERVICE_TOKEN,
   INVENTORY_SERVICE_TOKEN,
   STORAGE_COUNT_SERVICE_TOKEN,
+  INVENTORY_REPORT_SERVICE_TOKEN,
   PACK_SERVICE_TOKEN,
   MOBILE_CLIENT_SUPPORT_SERVICE_TOKEN,
 } from "./tokens.ts";
@@ -46,6 +47,7 @@ import { VisitServiceImpl } from "./VisitService/VisitServiceImpl.ts";
 import { PnlServiceImpl } from "./PnlService/PnlServiceImpl.ts";
 import { InventoryServiceImpl } from "./InventoryService/InventoryServiceImpl.ts";
 import { StorageCountServiceImpl } from "./StorageCountService/StorageCountServiceImpl.ts";
+import { InventoryReportServiceImpl } from "./InventoryReportService/InventoryReportServiceImpl.ts";
 import { PackServiceImpl } from "./PackService/PackServiceImpl.ts";
 import { MobileClientSupportServiceImpl } from "./MobileClientSupportService/MobileClientSupportServiceImpl.ts";
 
@@ -101,6 +103,7 @@ container.registerSingleton(VISIT_SERVICE_TOKEN, VisitServiceImpl);
 container.registerSingleton(PNL_SERVICE_TOKEN, PnlServiceImpl);
 container.registerSingleton(INVENTORY_SERVICE_TOKEN, InventoryServiceImpl);
 container.registerSingleton(STORAGE_COUNT_SERVICE_TOKEN, StorageCountServiceImpl);
+container.registerSingleton(INVENTORY_REPORT_SERVICE_TOKEN, InventoryReportServiceImpl);
 container.registerSingleton(PACK_SERVICE_TOKEN, PackServiceImpl);
 
 export { container };

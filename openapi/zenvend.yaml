@@ -404,6 +404,315 @@ paths:
         "500":
           description: Internal server error
           content: *a4
+  /inventory/reports:
+    get:
+      operationId: listInventoryReports
+      summary: Every inventory report, newest day first
+      tags:
+        - inventory
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/InventoryReport"
+        "400":
+          description: Invalid input data
+          content: *a5
+        "401":
+          description: Authorization not provided
+          content: *a1
+        "403":
+          description: Insufficient access
+          content: *a2
+        "404":
+          description: No such inventory report
+          content: *a6
+        "426":
+          description: This build is below the supported floor; the client must update.
+          content: *a3
+        "500":
+          description: Internal server error
+          content: *a4
+    post:
+      operationId: startInventoryReport
+      summary: Start a draft inventory report, or open the day's report if it has one
+      tags:
+        - inventory
+      security:
+        - bearer: []
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                asOf:
+                  type: string
+                  pattern: ^\d{4}-\d{2}-\d{2}$
+                  description: The business calendar day the report values stock at the end of,
+                    YYYY-MM-DD.
+                clientRequestId:
+                  type: string
+                  minLength: 8
+                  maxLength: 64
+              required:
+                - asOf
+                - clientRequestId
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryReport"
+        "400":
+          description: Invalid input, or a day that hasn't happened yet
+          content: *a5
+        "401":
+          description: Authorization not provided
+          content: *a1
+        "403":
+          description: Insufficient access
+          content: *a2
+        "404":
+          description: No such inventory report
+          content: *a6
+        "426":
+          description: This build is below the supported floor; the client must update.
+          content: *a3
+        "500":
+          description: Internal server error
+          content: *a4
+  /inventory/reports/{id}:
+    get:
+      operationId: getInventoryReport
+      summary: One inventory report; a finished one carries its frozen figures
+      tags:
+        - inventory
+      security:
+        - bearer: []
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{24}$
+          required: true
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryReport"
+        "400":
+          description: Invalid input data
+          content: *a5
+        "401":
+          description: Authorization not provided
+          content: *a1
+        "403":
+          description: Insufficient access
+          content: *a2
+        "404":
+          description: No such inventory report
+          content: *a6
+        "426":
+          description: This build is below the supported floor; the client must update.
+          content: *a3
+        "500":
+          description: Internal server error
+          content: *a4
+  /inventory/reports/{id}/review:
+    get:
+      operationId: reviewInventoryReport
+      summary: Live figures for a report, and for a finished one, how they differ from
+        what it froze
+      tags:
+        - inventory
+      security:
+        - bearer: []
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{24}$
+          required: true
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryReportReview"
+        "400":
+          description: Invalid input data
+          content: *a5
+        "401":
+          description: Authorization not provided
+          content: *a1
+        "403":
+          description: Insufficient access
+          content: *a2
+        "404":
+          description: No such inventory report
+          content: *a6
+        "426":
+          description: This build is below the supported floor; the client must update.
+          content: *a3
+        "500":
+          description: Internal server error
+          content: *a4
+  /inventory/reports/{id}/storage-count:
+    put:
+      operationId: setInventoryReportStorageCount
+      summary: Choose the storage count a draft report values storage from
+      tags:
+        - inventory
+      security:
+        - bearer: []
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{24}$
+          required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                storageCountId:
+                  type: string
+                  pattern: ^[0-9a-f]{24}$
+              required:
+                - storageCountId
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryReport"
+        "400":
+          description: Invalid input, or a count dated after the report's day
+          content: *a5
+        "401":
+          description: Authorization not provided
+          content: *a1
+        "403":
+          description: Insufficient access
+          content: *a2
+        "404":
+          description: No such inventory report or storage count
+          content: *a6
+        "409":
+          description: The report is finished
+          content: *a7
+        "426":
+          description: This build is below the supported floor; the client must update.
+          content: *a3
+        "500":
+          description: Internal server error
+          content: *a4
+  /inventory/reports/{id}/finish:
+    post:
+      operationId: finishInventoryReport
+      summary: Freeze a report's figures
+      tags:
+        - inventory
+      security:
+        - bearer: []
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{24}$
+          required: true
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryReport"
+        "400":
+          description: Invalid input data
+          content: *a5
+        "401":
+          description: Authorization not provided
+          content: *a1
+        "403":
+          description: Insufficient access
+          content: *a2
+        "404":
+          description: No such inventory report
+          content: *a6
+        "409":
+          description: Already finished, or the storage count is missing or still a draft
+          content: *a7
+        "426":
+          description: This build is below the supported floor; the client must update.
+          content: *a3
+        "500":
+          description: Internal server error
+          content: *a4
+  /inventory/reports/{id}/reopen:
+    post:
+      operationId: reopenInventoryReport
+      summary: Make a finished report a draft again, clearing its frozen figures
+      tags:
+        - inventory
+      security:
+        - bearer: []
+      parameters:
+        - in: path
+          name: id
+          schema:
+            type: string
+            pattern: ^[0-9a-f]{24}$
+          required: true
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryReport"
+        "400":
+          description: Invalid input data
+          content: *a5
+        "401":
+          description: Authorization not provided
+          content: *a1
+        "403":
+          description: Insufficient access
+          content: *a2
+        "404":
+          description: No such inventory report
+          content: *a6
+        "409":
+          description: The report isn't finished
+          content: *a7
+        "426":
+          description: This build is below the supported floor; the client must update.
+          content: *a3
+        "500":
+          description: Internal server error
+          content: *a4
   /locations:
     get:
       operationId: listLocations
@@ -1529,6 +1838,12 @@ components:
                       type: integer
                       minimum: -9007199254740991
                       maximum: 9007199254740991
+                    unitCostCents:
+                      description: Average cost per unit that priced the line, unrounded (cents, may
+                        be fractional). Null when unknown.
+                      type:
+                        - number
+                        - "null"
                     valueCents:
                       description: "Units at the average cost the P&L uses. Null when the product has
                         no purchase cost: unknown, never $0."
@@ -1541,6 +1856,7 @@ components:
                     - productId
                     - productName
                     - units
+                    - unitCostCents
                     - valueCents
             required:
               - kind
@@ -1749,6 +2065,329 @@ components:
         code: CONFLICT
         message: Another storage count already has that day
         issues: []
+    InventoryReport:
+      type: object
+      properties:
+        id:
+          type: string
+        asOf:
+          type: string
+          description: A business calendar day, YYYY-MM-DD.
+        status:
+          type: string
+          description: "A finished report's figures are frozen in `snapshot`. Known
+            values: draft, finished. Expect others."
+        storageCountId:
+          description: The storage count the report values storage from.
+          type:
+            - string
+            - "null"
+        snapshot:
+          description: Null exactly while the report is a draft. The figures Finish froze,
+            with each line's unit cost then. Later visits and purchases don't
+            change it.
+          type:
+            - object
+            - "null"
+          properties:
+            asOf:
+              type: string
+              description: A business calendar day, YYYY-MM-DD.
+            finishedAt:
+              type: string
+              format: date-time
+            totals:
+              type: object
+              properties:
+                valueCents:
+                  type: integer
+                  minimum: -9007199254740991
+                  maximum: 9007199254740991
+                units:
+                  type: integer
+                  minimum: -9007199254740991
+                  maximum: 9007199254740991
+                noCostUnits:
+                  type: integer
+                  minimum: -9007199254740991
+                  maximum: 9007199254740991
+              required:
+                - valueCents
+                - units
+                - noCostUnits
+            places:
+              type: array
+              items:
+                type: object
+                properties:
+                  kind:
+                    type: string
+                    description: "Known values: machine, storage. Expect others."
+                  machineId:
+                    type:
+                      - string
+                      - "null"
+                  name:
+                    type: string
+                  locationName:
+                    description: Where the machine stood at the visit used. Null for storage.
+                    type:
+                      - string
+                      - "null"
+                  isActive:
+                    description: Null for storage. An inactive machine's stock still counts.
+                    type:
+                      - boolean
+                      - "null"
+                  source:
+                    description: What the units were read from. Null when nothing was counted by the
+                      as-of date.
+                    type:
+                      - object
+                      - "null"
+                    properties:
+                      kind:
+                        type: string
+                        description: "Known values: visit, storageCount. Expect others."
+                      visitId:
+                        type: string
+                      countedAt:
+                        type: string
+                        format: date-time
+                      storageCountId:
+                        type: string
+                      countedOn:
+                        type: string
+                        description: A business calendar day, YYYY-MM-DD.
+                    required:
+                      - kind
+                  units:
+                    type: integer
+                    minimum: -9007199254740991
+                    maximum: 9007199254740991
+                  valueCents:
+                    type: integer
+                    minimum: -9007199254740991
+                    maximum: 9007199254740991
+                    description: Excludes lines with no cost.
+                  noCostUnits:
+                    type: integer
+                    minimum: -9007199254740991
+                    maximum: 9007199254740991
+                  lines:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        productId:
+                          type: string
+                        productName:
+                          type: string
+                        units:
+                          type: integer
+                          minimum: -9007199254740991
+                          maximum: 9007199254740991
+                        unitCostCents:
+                          description: Average cost per unit that priced the line, unrounded (cents, may
+                            be fractional). Null when unknown.
+                          type:
+                            - number
+                            - "null"
+                        valueCents:
+                          description: "Units at the average cost the P&L uses. Null when the product has
+                            no purchase cost: unknown, never $0."
+                          type:
+                            - integer
+                            - "null"
+                          minimum: -9007199254740991
+                          maximum: 9007199254740991
+                      required:
+                        - productId
+                        - productName
+                        - units
+                        - unitCostCents
+                        - valueCents
+                required:
+                  - kind
+                  - machineId
+                  - name
+                  - locationName
+                  - isActive
+                  - source
+                  - units
+                  - valueCents
+                  - noCostUnits
+                  - lines
+              description: Machines by name then location, storage last, as valued at finish.
+            warnings:
+              type: array
+              items:
+                $ref: "#/components/schemas/InventoryWarning"
+          required:
+            - asOf
+            - finishedAt
+            - totals
+            - places
+            - warnings
+        clientRequestId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - asOf
+        - status
+        - storageCountId
+        - snapshot
+        - clientRequestId
+        - createdAt
+        - updatedAt
+    InventoryReportReview:
+      type: object
+      properties:
+        value:
+          additionalProperties: false
+          description: Worked out now, for the report's day and storage count.
+          $ref: "#/components/schemas/InventoryValue"
+        storageCount:
+          description: The count the report uses, as it is now. Null when none is chosen
+            or it was deleted.
+          type:
+            - object
+            - "null"
+          properties:
+            id:
+              type: string
+            countedOn:
+              type: string
+              description: The business calendar day counted, YYYY-MM-DD.
+            status:
+              type: string
+              description: "Only a complete count is used for a value; a draft is still being
+                entered. Known values: draft, complete. Expect others."
+            lines:
+              type: array
+              items:
+                type: object
+                properties:
+                  productId:
+                    type: string
+                  units:
+                    type: integer
+                    minimum: -9007199254740991
+                    maximum: 9007199254740991
+                required:
+                  - productId
+                  - units
+              description: Units on the shelves per product. A product with no line was left
+                blank, and counts as 0 once complete.
+            notes:
+              type:
+                - string
+                - "null"
+            clientRequestId:
+              type: string
+            createdAt:
+              type: string
+              format: date-time
+            updatedAt:
+              type: string
+              format: date-time
+          required:
+            - id
+            - countedOn
+            - status
+            - lines
+            - notes
+            - clientRequestId
+            - createdAt
+            - updatedAt
+        drift:
+          description: How a finished report would come out now. Null for a draft. Never
+            changes the report.
+          type:
+            - object
+            - "null"
+          properties:
+            valueCents:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+              description: Live minus frozen.
+            units:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+              description: Live minus frozen.
+            changedPlaces:
+              type: array
+              items:
+                type: object
+                properties:
+                  kind:
+                    type: string
+                    description: "Known values: machine, storage. Expect others."
+                  machineId:
+                    type:
+                      - string
+                      - "null"
+                  name:
+                    type: string
+                  locationName:
+                    type:
+                      - string
+                      - "null"
+                  frozen:
+                    type:
+                      - object
+                      - "null"
+                    properties:
+                      units:
+                        type: integer
+                        minimum: -9007199254740991
+                        maximum: 9007199254740991
+                      valueCents:
+                        type: integer
+                        minimum: -9007199254740991
+                        maximum: 9007199254740991
+                    required:
+                      - units
+                      - valueCents
+                  live:
+                    type:
+                      - object
+                      - "null"
+                    properties:
+                      units:
+                        type: integer
+                        minimum: -9007199254740991
+                        maximum: 9007199254740991
+                      valueCents:
+                        type: integer
+                        minimum: -9007199254740991
+                        maximum: 9007199254740991
+                    required:
+                      - units
+                      - valueCents
+                required:
+                  - kind
+                  - machineId
+                  - name
+                  - locationName
+                  - frozen
+                  - live
+          required:
+            - valueCents
+            - units
+            - changedPlaces
+      required:
+        - value
+        - storageCount
+        - drift
     Location:
       type: object
       properties:

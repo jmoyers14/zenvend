@@ -38,6 +38,7 @@ import {
   VISIT_REPOSITORY_TOKEN,
   PACK_REPOSITORY_TOKEN,
   STORAGE_COUNT_REPOSITORY_TOKEN,
+  INVENTORY_REPORT_REPOSITORY_TOKEN,
   WEBHOOK_EVENT_REPOSITORY_TOKEN,
   JOB_REPOSITORY_TOKEN,
   USER_REPOSITORY_TOKEN,
@@ -53,6 +54,7 @@ import { PurchaseRepositoryImpl } from "./data-access/repositories/PurchaseRepos
 import { VisitRepositoryImpl } from "./data-access/repositories/VisitRepository/VisitRepositoryImpl.ts";
 import { PackRepositoryImpl } from "./data-access/repositories/PackRepository/PackRepositoryImpl.ts";
 import { StorageCountRepositoryImpl } from "./data-access/repositories/StorageCountRepository/StorageCountRepositoryImpl.ts";
+import { InventoryReportRepositoryImpl } from "./data-access/repositories/InventoryReportRepository/InventoryReportRepositoryImpl.ts";
 import { WebhookEventRepositoryImpl } from "./data-access/repositories/WebhookEventRepository/WebhookEventRepositoryImpl.ts";
 import { JobRepositoryImpl } from "./data-access/repositories/JobRepository/JobRepositoryImpl.ts";
 import { UserRepositoryImpl } from "./data-access/repositories/UserRepository/UserRepositoryImpl.ts";
@@ -106,6 +108,7 @@ export function registerServerCore(container: DependencyContainer): void {
   container.registerSingleton(VISIT_REPOSITORY_TOKEN, VisitRepositoryImpl);
   container.registerSingleton(PACK_REPOSITORY_TOKEN, PackRepositoryImpl);
   container.registerSingleton(STORAGE_COUNT_REPOSITORY_TOKEN, StorageCountRepositoryImpl);
+  container.registerSingleton(INVENTORY_REPORT_REPOSITORY_TOKEN, InventoryReportRepositoryImpl);
 
   // Webhook-fed infrastructure and identity mirrors. On registerServerCore
   // rather than registerWebhookCore because these are ordinary repositories —

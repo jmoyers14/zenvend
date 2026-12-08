@@ -38,6 +38,10 @@ import type {
   VisitListFilter,
   VisitRange,
   VisitRepository,
+  InventoryReport,
+  InventoryReportInput,
+  InventoryReportRepository,
+  InventoryReportSnapshot,
 } from "@zenvend/platform";
 
 /**
@@ -943,3 +947,77 @@ export const visitInput = (over: Partial<VisitInput> = {}): VisitInput => ({
   clientRequestId: "req_1",
   ...over,
 });
+
+export class FakeInventoryReportRepository implements InventoryReportRepository {
+  rows: Stored<InventoryReport>[] = [];
+
+  /** Mirrors the partial unique index (one live report per day) and the request-id index. */
+  async create(orgId: string, data: InventoryReportInput): Promise<InventoryReport> {
+    rejectDuplicateRequestId(this.rows, orgId, data.clientRequestId);
+    if (this.live(orgId).some((r) => r.asOf === data.asOf)) {
+      throw Object.assign(new Error("E11000 duplicate key error"), { code: 11000 });
+    }
+    const row: Stored<InventoryReport> = {
+      ...data,
+      status: "draft",
+      snapshot: null,
+      id: newId(),
+      createdAt: now(),
+      updatedAt: now(),
+      orgId,
+      deleted: false,
+    };
+    this.rows.push(row);
+    return row;
+  }
+
+  private live(orgId: string): Stored<InventoryReport>[] {
+    return this.rows.filter((r) => r.orgId === orgId && !r.deleted);
+  }
+
+  private liveWithStatus(orgId: string, id: string, status: InventoryReport["status"]) {
+    return this.live(orgId).find((r) => r.id === id && r.status === status) ?? null;
+  }
+
+  async findByOrg(orgId: string): Promise<InventoryReport[]> {
+    return [...this.live(orgId)].sort((a, b) => b.asOf.localeCompare(a.asOf) || b.id.localeCompare(a.id));
+  }
+
+  async findById(orgId: string, id: string): Promise<InventoryReport | null> {
+    return this.live(orgId).find((r) => r.id === id) ?? null;
+  }
+
+  async findByAsOf(orgId: string, asOf: string): Promise<InventoryReport | null> {
+    return this.live(orgId).find((r) => r.asOf === asOf) ?? null;
+  }
+
+  async findByClientRequestId(orgId: string, clientRequestId: string): Promise<InventoryReport | null> {
+    return this.rows.find((r) => r.orgId === orgId && r.clientRequestId === clientRequestId) ?? null;
+  }
+
+  async setStorageCount(orgId: string, id: string, storageCountId: string): Promise<InventoryReport | null> {
+    const row = this.liveWithStatus(orgId, id, "draft");
+    return row ? Object.assign(row, { storageCountId, updatedAt: now() }) : null;
+  }
+
+  async markFinished(orgId: string, id: string, snapshot: InventoryReportSnapshot): Promise<InventoryReport | null> {
+    const row = this.liveWithStatus(orgId, id, "draft");
+    // A copy, as a database would hold: later changes to the caller's objects can't reach it.
+    const stored = structuredClone(snapshot);
+    return row ? Object.assign(row, { status: "finished", snapshot: stored, updatedAt: now() }) : null;
+  }
+
+  async markDraft(orgId: string, id: string): Promise<InventoryReport | null> {
+    const row = this.liveWithStatus(orgId, id, "finished");
+    return row ? Object.assign(row, { status: "draft", snapshot: null, updatedAt: now() }) : null;
+  }
+
+  async softDelete(orgId: string, id: string): Promise<boolean> {
+    const row = this.liveWithStatus(orgId, id, "draft");
+    if (!row) {
+      return false;
+    }
+    row.deleted = true;
+    return true;
+  }
+}
