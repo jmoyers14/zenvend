@@ -7,6 +7,7 @@ import {
   FakeMachineRepository,
   FakeProductRepository,
   FakePurchaseRepository,
+  FakeStorageCountRepository,
   FakeVisitRepository,
   locationInput,
   machineInput,
@@ -42,6 +43,7 @@ describe("InventoryService.value", () => {
   let locations: FakeLocationRepository;
   let products: FakeProductRepository;
   let purchases: FakePurchaseRepository;
+  let storageCounts: FakeStorageCountRepository;
   let service: InventoryServiceImpl;
   let oneStopId: string;
   let snackId: string;
@@ -69,13 +71,29 @@ describe("InventoryService.value", () => {
     );
   };
 
+  const count = (
+    countedOn: string,
+    lines: { productId: string; units: number }[],
+    status: "draft" | "complete" = "complete",
+  ) => {
+    requestCount += 1;
+    return storageCounts.seed(ORG, {
+      countedOn,
+      status,
+      lines,
+      notes: null,
+      clientRequestId: `count_${requestCount}`,
+    });
+  };
+
   beforeEach(() => {
     visits = new FakeVisitRepository();
     machines = new FakeMachineRepository();
     locations = new FakeLocationRepository();
     products = new FakeProductRepository();
     purchases = new FakePurchaseRepository();
-    service = new InventoryServiceImpl(visits, machines, locations, products, purchases);
+    storageCounts = new FakeStorageCountRepository();
+    service = new InventoryServiceImpl(visits, machines, locations, products, purchases, storageCounts);
     requestCount = 0;
 
     oneStopId = locations.seed(ORG, locationInput({ name: "One Stop" })).id;
@@ -295,7 +313,7 @@ describe("InventoryService.value", () => {
     expect(value.places.map((place) => place.locationName)).toEqual(["Green Horizons", "One Stop", null]);
   });
 
-  it("ends with storage, uncounted until storage counts exist", async () => {
+  it("ends with storage, uncounted when there's no complete count by then", async () => {
     const value = await service.value(ORG, NOV_30);
 
     expect(value.places.at(-1)).toEqual({
@@ -310,6 +328,71 @@ describe("InventoryService.value", () => {
       noCostUnits: 0,
       lines: [],
     });
+    expect(value.unusedStorageDraft).toBeNull();
+  });
+
+  it("values storage from the latest complete count on or before the day", async () => {
+    count("2026-10-31", [{ productId: cheetosId, units: 99 }]);
+    const used = count("2026-11-28", [
+      { productId: cheetosId, units: 30 },
+      { productId: pistachioId, units: 12 },
+    ]);
+    count("2026-12-01", [{ productId: cheetosId, units: 5 }]);
+
+    const value = await service.value(ORG, NOV_30);
+
+    expect(value.places.at(-1)).toEqual({
+      kind: "storage",
+      machineId: null,
+      name: "Storage",
+      locationName: null,
+      isActive: null,
+      source: { kind: "storageCount", storageCountId: used.id, countedOn: "2026-11-28" },
+      units: 42,
+      valueCents: 1410,
+      noCostUnits: 12,
+      lines: [
+        { productId: cheetosId, productName: "Cheetos", units: 30, valueCents: 1410 },
+        { productId: pistachioId, productName: "Pistachios Sweet Chili", units: 12, valueCents: null },
+      ],
+    });
+  });
+
+  it("adds storage into the totals", async () => {
+    visit(snackId, "2026-11-28T19:00:00.000Z", [line({ slotCode: "A1", productId: cheetosId, added: 10 })]);
+    count("2026-11-30", [{ productId: cheetosId, units: 30 }]);
+
+    const value = await service.value(ORG, NOV_30);
+
+    expect(value.totals).toEqual({ valueCents: 470 + 1410, units: 40, noCostUnits: 0 });
+  });
+
+  it("leaves out a product counted as 0", async () => {
+    count("2026-11-30", [{ productId: cheetosId, units: 0 }]);
+
+    const value = await service.value(ORG, NOV_30);
+
+    expect(value.places.at(-1)?.lines).toEqual([]);
+    expect(value.places.at(-1)?.source).not.toBeNull();
+  });
+
+  it("never values a draft, and names one newer than the count used", async () => {
+    count("2026-11-28", [{ productId: cheetosId, units: 30 }]);
+    const draft = count("2026-11-30", [{ productId: cheetosId, units: 3 }], "draft");
+
+    const value = await service.value(ORG, NOV_30);
+
+    expect(value.places.at(-1)?.units).toBe(30);
+    expect(value.unusedStorageDraft).toEqual({ storageCountId: draft.id, countedOn: "2026-11-30" });
+  });
+
+  it("names a draft even when there's no complete count to use", async () => {
+    const draft = count("2026-11-30", [{ productId: cheetosId, units: 3 }], "draft");
+
+    const value = await service.value(ORG, NOV_30);
+
+    expect(value.places.at(-1)?.source).toBeNull();
+    expect(value.unusedStorageDraft).toEqual({ storageCountId: draft.id, countedOn: "2026-11-30" });
   });
 
   it("refuses a day that hasn't happened yet", async () => {

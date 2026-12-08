@@ -114,7 +114,27 @@ const NOV_30: InventoryValue = {
       visitId: "visit_os",
     },
   ],
+  unusedStorageDraft: null,
 };
+
+const countedStorage = (countedOn: string): InventoryPlace => ({
+  ...storage,
+  source: { kind: "storageCount", storageCountId: "count_1", countedOn },
+  units: 42,
+  valueCents: 2130,
+  noCostUnits: 12,
+  lines: [
+    { productId: "p_cheetos", productName: "Cheetos", units: 30, valueCents: 2130 },
+    { productId: "p_pistachio", productName: "Pistachios Sweet Chili", units: 12, valueCents: null },
+  ],
+});
+
+const withStorage = (place: InventoryPlace, over: Partial<InventoryValue> = {}): InventoryValue => ({
+  ...NOV_30,
+  totals: { valueCents: 8118 + place.valueCents, units: 139 + place.units, noCostUnits: 6 + place.noCostUnits },
+  places: [...NOV_30.places.slice(0, -1), place],
+  ...over,
+});
 
 const runInventoryValue = async (input: Record<string, unknown>, inventory = NOV_30) => {
   const inventoryDays: string[] = [];
@@ -198,6 +218,47 @@ describe("inventory_value", () => {
     expect(output.text).not.toContain("Not valued");
     expect(output.text).not.toContain("No purchase cost yet");
     expect(output.text).not.toContain("Not counted, worth checking");
+  });
+
+  it("adds a counted storage into the total, with the count it came from", async () => {
+    const { output } = await runInventoryValue({ asOf: "2026-11-30" }, withStorage(countedStorage("2026-11-28")));
+
+    expect(output.text).toContain(
+      [
+        "Total: $102.48 (181 units)",
+        "  Machines: $81.18 (4 machines, 139 units)",
+        "  Storage:  $21.30 (count of 2026-11-28, 42 units)",
+      ].join("\n"),
+    );
+    expect(output.text).toContain("Storage: $21.30, 42 units. Count 2026-11-28 (2 days before), id count_1.");
+    expect(output.text).toContain("- Pistachios Sweet Chili: 18 units (6 in Snack Machine at One Stop, 12 in storage)");
+  });
+
+  it("says when the storage count is over a week old", async () => {
+    const { output } = await runInventoryValue({ asOf: "2026-11-30" }, withStorage(countedStorage("2026-11-15")));
+
+    expect(output.text).toContain("Count 2026-11-15 (15 days before, over a week old), id count_1.");
+  });
+
+  it("names a draft count that isn't in the value yet", async () => {
+    const value = withStorage(countedStorage("2026-11-28"), {
+      unusedStorageDraft: { storageCountId: "count_2", countedOn: "2026-11-30" },
+    });
+
+    const { output } = await runInventoryValue({ asOf: "2026-11-30" }, value);
+
+    expect(output.text).toContain(
+      "The draft count of 2026-11-30 (id count_2) isn't used until it's marked complete.",
+    );
+  });
+
+  it("says a draft is all there is when no count is complete", async () => {
+    const value = { ...NOV_30, unusedStorageDraft: { storageCountId: "count_2", countedOn: "2026-11-30" } };
+
+    const { output } = await runInventoryValue({ asOf: "2026-11-30" }, value);
+
+    expect(output.text).toContain("  Storage:  no complete storage count yet, so this total is machines only.");
+    expect(output.text).toContain("The draft count of 2026-11-30 (id count_2) isn't used until it's marked complete.");
   });
 
   it("returns the value as data too", async () => {

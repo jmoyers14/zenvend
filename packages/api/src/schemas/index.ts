@@ -20,5 +20,6 @@ export { productDto } from "./product.ts";
 export { productDetailDto } from "./productDetail.ts";
 export { productPricingDto } from "./productPricing.ts";
 export { purchaseDto } from "./purchase.ts";
+export { storageCountDto } from "./storageCount.ts";
 export { visitDto } from "./visit.ts";
 export type { Assert, Equal } from "./exactly.ts";

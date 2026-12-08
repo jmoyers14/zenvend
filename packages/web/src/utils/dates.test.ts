@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   dateInputFor,
+  formatCalendarDay,
   formatShortDate,
   formatShortDateTime,
   middayInstantFor,
@@ -52,5 +53,15 @@ describe("dateInputFor", () => {
 describe("middayInstantFor", () => {
   test("stores the picked day at local noon, as UTC", () => {
     expect(middayInstantFor("2026-11-11")).toBe(new Date(2026, 10, 11, 12).toISOString());
+  });
+});
+
+describe("formatCalendarDay", () => {
+  test("names a YYYY-MM-DD day without letting a time zone move it", () => {
+    expect(formatCalendarDay("2026-11-30", { now: new Date("2026-12-06T12:00:00") })).toBe("Nov 30");
+  });
+
+  test("adds the year for another year's day", () => {
+    expect(formatCalendarDay("2025-12-31", { now: new Date("2026-12-06T12:00:00") })).toBe("Dec 31, 2025");
   });
 });

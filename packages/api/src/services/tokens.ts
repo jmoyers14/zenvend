@@ -18,5 +18,6 @@ export const PURCHASE_SERVICE_TOKEN = "PurchaseService";
 export const VISIT_SERVICE_TOKEN = "VisitService";
 export const PNL_SERVICE_TOKEN = "PnlService";
 export const INVENTORY_SERVICE_TOKEN = "InventoryService";
+export const STORAGE_COUNT_SERVICE_TOKEN = "StorageCountService";
 export const PACK_SERVICE_TOKEN = "PackService";
 export const MOBILE_CLIENT_SUPPORT_SERVICE_TOKEN = "MobileClientSupportService";

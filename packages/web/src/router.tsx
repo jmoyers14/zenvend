@@ -17,6 +17,8 @@ import { PacksScreen } from "./screens/packs/PacksScreen.tsx";
 import { ProductDetailScreen } from "./screens/products/ProductDetailScreen.tsx";
 import { ProductFormScreen } from "./screens/products/ProductFormScreen.tsx";
 import { ProductsScreen } from "./screens/products/ProductsScreen.tsx";
+import { InventoryScreen } from "./screens/inventory/InventoryScreen.tsx";
+import { StorageCountScreen } from "./screens/inventory/StorageCountScreen.tsx";
 import { PurchaseFormScreen } from "./screens/purchases/PurchaseFormScreen.tsx";
 import { PurchasesScreen } from "./screens/purchases/PurchasesScreen.tsx";
 import { RootLayout } from "./screens/root-layout/RootLayout.tsx";
@@ -212,6 +214,21 @@ const editPurchaseRoute = createRoute({
   },
 });
 
+const inventoryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/inventory",
+  component: InventoryScreen,
+});
+
+const storageCountRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/inventory/storage-counts/$storageCountId",
+  component: function StorageCount() {
+    const { storageCountId } = storageCountRoute.useParams();
+    return <StorageCountScreen storageCountId={storageCountId} />;
+  },
+});
+
 const routeTree = rootRoute.addChildren([
   indexRoute,
   designRoute,
@@ -238,6 +255,8 @@ const routeTree = rootRoute.addChildren([
   purchasesRoute,
   newPurchaseRoute,
   editPurchaseRoute,
+  inventoryRoute,
+  storageCountRoute,
 ]);
 
 export const router = createRouter({ routeTree });

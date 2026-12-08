@@ -51,3 +51,7 @@ export const dateInputFor = (instant: Date | string): string => {
  */
 export const middayInstantFor = (dateInput: string): string =>
   new Date(`${dateInput}T12:00:00`).toISOString();
+
+/** "Nov 30" for a "YYYY-MM-DD" day, read at local noon so no time zone moves it. */
+export const formatCalendarDay = (day: string, { now = new Date() }: { now?: Date } = {}): string =>
+  formatShortDate(middayInstantFor(day), { now });

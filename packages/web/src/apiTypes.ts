@@ -33,6 +33,7 @@ export type ApiProductMachine = ApiProductDetail["machines"][number];
 export type ApiProductSlot = ApiProductMachine["slots"][number];
 export type ApiProductPurchase = ApiProductDetail["purchases"][number];
 export type ApiPack = Outputs["packs"]["list"][number];
+export type ApiStorageCount = Outputs["storageCounts"]["get"];
 export type ApiPackContent = ApiPack["contents"][number];
 export type ApiPurchase = NonNullable<Outputs["purchases"]["get"]>;
 export type ApiLocation = Outputs["locations"]["list"][number];
