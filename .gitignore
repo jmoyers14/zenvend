@@ -10,8 +10,10 @@ dist/
 test-results/
 playwright-report/
 
-# Claude Code local state
-.claude/
+# Claude Code: skills and shared settings are committed; personal state and scratch are not
+.claude/*
+!.claude/skills/
+!.claude/settings.json
 
 # Visual brainstorming companion scratch
 .superpowers/
