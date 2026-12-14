@@ -124,3 +124,22 @@ argument (`create(orgId, await buildInput(draft))`) is fine; it is the
 - **Service** (`packages/api/src/services/<Name>Service/`): org scoping, which data to load, repository calls, errors, side effects (writes, analytics, events).
 - **Private methods on the service**: a step too big to inline becomes a private method of `<Name>ServiceImpl`, tested through the public method with fakes (e.g. `PricingServiceImpl`). Types the service returns go in `<Name>Service.ts` beside the interface; types only the implementation uses are defined in `<Name>ServiceImpl.ts`. A separate file in `services/` is only for logic several services share (e.g. `services/barcodeOwnership.ts`).
 - **`packages/domain`**: only rules and types that two or more packages must agree on (money, GTINs, dates, cost basis, margin and target markup, visit calculations). Move a rule there when a second package needs it, not in case one might.
+
+# Roles
+
+- **Captain:** the session the developer starts directly. We pick the work
+  together from the Shuffleboard board; then the captain dispatches a worker
+  for each card and a reviewer for each PR, using the `dispatch` skill. The
+  captain writes no app code.
+- **Worker / reviewer:** a session the captain started with a brief. Follow the
+  brief; it overrides the captain role. Reviewers follow
+  `docs/review-prompt.md`, and workers build to it.
+
+# Workflow
+
+- One branch per card, opened as a PR with `gh pr create`. A reviewer agent
+  reviews each PR; merge only after the developer says so. PRs are
+  squash-merged, so the PR title is a Conventional Commit: release-please
+  builds the changelog from it.
+- Commit each working step; small commits make the PR easy to review.
+- `main` is protected: everything, docs included, goes through a PR.
