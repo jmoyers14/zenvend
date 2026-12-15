@@ -7,9 +7,9 @@ import {
   barcodesAfterAdding,
   buildProductInput,
   catalogNameFor,
-  categorySuggestionsFor,
   draftFor,
   EMPTY_PRODUCT_DRAFT,
+  matchingCategoryFor,
   type ProductDraft,
 } from "./productForm.ts";
 
@@ -21,10 +21,37 @@ const draftOf = (patch: Partial<ProductDraft>): ProductDraft => ({
   ...patch,
 });
 
+const categories = [{ name: "Soda" }];
+
 describe("buildProductInput", () => {
+  test("an existing category is sent by name, without a group", () => {
+    const result = buildProductInput(draftOf({ category: " soda ", categoryGroup: "snacks" }), {
+      categories,
+    });
+
+    expect(result).toHaveProperty("input.category", "soda");
+    expect(result).not.toHaveProperty("input.categoryGroup");
+  });
+
+  test("a new category needs a group", () => {
+    expect(buildProductInput(draftOf({ category: "Energy drinks" }), { categories })).toEqual({
+      errors: { categoryGroup: "Pick a group for the new category" },
+    });
+  });
+
+  test("a new category is sent with its group", () => {
+    const result = buildProductInput(
+      draftOf({ category: "Energy drinks", categoryGroup: "drinks" }),
+      { categories },
+    );
+
+    expect(result).toHaveProperty("input.categoryGroup", "drinks");
+  });
+
   test("a complete draft becomes the API input, trimmed", () => {
     const result = buildProductInput(
       draftOf({ name: "  7up - 12 oz ", barcodes: ["00078000113464"], taxClass: "" }),
+      { categories },
     );
 
     expect(result).toEqual({
@@ -42,7 +69,7 @@ describe("buildProductInput", () => {
   });
 
   test("each missing or bad field gets its own error", () => {
-    const result = buildProductInput(draftOf({ name: " ", category: "", price: "abc" }));
+    const result = buildProductInput(draftOf({ name: " ", category: "", price: "abc" }), { categories });
 
     expect(result).toEqual({
       errors: {
@@ -54,19 +81,19 @@ describe("buildProductInput", () => {
   });
 
   test("a good price with a missing name still fails", () => {
-    expect(buildProductInput(draftOf({ name: "" }))).toEqual({
+    expect(buildProductInput(draftOf({ name: "" }), { categories })).toEqual({
       errors: { name: "Enter a name" },
     });
   });
 
   test("a code still sitting in the Add input blocks the save", () => {
-    expect(buildProductInput(draftOf({}), { newBarcode: " 078000113464 " })).toEqual({
+    expect(buildProductInput(draftOf({}), { newBarcode: " 078000113464 ", categories })).toEqual({
       errors: { barcodes: "Add or clear this barcode" },
     });
   });
 
   test("a blank Add input doesn't", () => {
-    expect(buildProductInput(draftOf({}), { newBarcode: "  " })).toHaveProperty("input");
+    expect(buildProductInput(draftOf({}), { newBarcode: "  ", categories })).toHaveProperty("input");
   });
 });
 
@@ -143,17 +170,16 @@ describe("barcodeCheckFor", () => {
   });
 });
 
-describe("categorySuggestionsFor", () => {
-  test("unique, trimmed and A–Z", () => {
-    const products = [
-      { category: "Soda" },
-      { category: "chips" },
-      { category: " Soda " },
-      { category: "" },
-      { category: "Candy" },
-    ];
+describe("matchingCategoryFor", () => {
+  const categories = [{ name: "Soda" }, { name: "Cookies & crackers" }];
 
-    expect(categorySuggestionsFor(products)).toEqual(["Candy", "chips", "Soda"]);
+  test("matches ignoring case and surrounding whitespace", () => {
+    expect(matchingCategoryFor("  soda ", categories)).toEqual({ name: "Soda" });
+  });
+
+  test("a new or blank name matches nothing", () => {
+    expect(matchingCategoryFor("Sodas", categories)).toBeNull();
+    expect(matchingCategoryFor("  ", categories)).toBeNull();
   });
 });
 
@@ -190,6 +216,7 @@ describe("draftFor", () => {
     expect(draftFor(product)).toEqual({
       name: "7up - 12 oz",
       category: "Soda",
+      categoryGroup: null,
       barcodes: ["00078000113464"],
       taxClass: "",
       price: "2.00",

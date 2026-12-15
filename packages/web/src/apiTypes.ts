@@ -32,6 +32,7 @@ export type ApiProductCost = ApiProductDetail["cost"];
 export type ApiProductMachine = ApiProductDetail["machines"][number];
 export type ApiProductSlot = ApiProductMachine["slots"][number];
 export type ApiProductPurchase = ApiProductDetail["purchases"][number];
+export type ApiCategory = Outputs["categories"]["list"][number];
 export type ApiPack = Outputs["packs"]["list"][number];
 export type ApiStorageCount = Outputs["storageCounts"]["get"];
 export type ApiInventoryReport = Outputs["inventoryReports"]["get"];

@@ -1,5 +1,5 @@
 import { normalizeGtin } from "@zenvend/domain";
-import type { ApiBarcodeResolution, ApiProduct } from "../../apiTypes.ts";
+import type { ApiBarcodeResolution, ApiCategory, ApiProduct } from "../../apiTypes.ts";
 import type { StatusTone } from "../../ui.tsx";
 import { parseDollarsToCents } from "../../utils/money.ts";
 
@@ -9,9 +9,19 @@ import { parseDollarsToCents } from "../../utils/money.ts";
  */
 
 /** Strings because they back inputs; parsed only on save. */
+export type CategoryGroup = ApiCategory["group"];
+
+export const CATEGORY_GROUP_OPTIONS: { value: CategoryGroup; label: string }[] = [
+  { value: "drinks", label: "Drinks" },
+  { value: "snacks", label: "Snacks" },
+  { value: "other", label: "Other" },
+];
+
 export interface ProductDraft {
   name: string;
   category: string;
+  /** Asked for only when `category` names a new category. */
+  categoryGroup: CategoryGroup | null;
   /** Normalized GTIN-14s, in the order they were added. */
   barcodes: string[];
   taxClass: string;
@@ -24,6 +34,7 @@ export interface ProductDraft {
 export const EMPTY_PRODUCT_DRAFT: ProductDraft = {
   name: "",
   category: "",
+  categoryGroup: null,
   barcodes: [],
   taxClass: "",
   price: "",
@@ -39,6 +50,7 @@ export const priceInputFor = (cents: number) => (cents / 100).toFixed(2);
 export const draftFor = (product: ApiProduct): ProductDraft => ({
   name: product.name,
   category: product.category,
+  categoryGroup: null,
   barcodes: product.barcodes,
   taxClass: product.taxClass ?? "",
   price: priceInputFor(product.defaultPriceCents),
@@ -50,6 +62,7 @@ export const draftFor = (product: ApiProduct): ProductDraft => ({
 export interface ProductInput {
   name: string;
   category: string;
+  categoryGroup?: CategoryGroup;
   barcodes: string[];
   taxClass: string | null;
   imageUrl: string | null;
@@ -59,17 +72,21 @@ export interface ProductInput {
 }
 
 export type ProductFieldErrors = Partial<
-  Record<"name" | "category" | "price" | "barcodes", string>
+  Record<"name" | "category" | "categoryGroup" | "price" | "barcodes", string>
 >;
 
 /**
  * The draft as the API takes it, or an error under each field that's wrong.
  * `newBarcode` is the Add input's text: saving would otherwise silently drop
- * or silently add a code the operator never confirmed.
+ * or silently add a code the operator never confirmed. `categories` decides
+ * whether the category is new, and so needs a group.
  */
 export const buildProductInput = (
   draft: ProductDraft,
-  { newBarcode = "" }: { newBarcode?: string } = {},
+  {
+    newBarcode = "",
+    categories,
+  }: { newBarcode?: string; categories: readonly Pick<ApiCategory, "name">[] },
 ): { input: ProductInput } | { errors: ProductFieldErrors } => {
   const errors: ProductFieldErrors = {};
   if (newBarcode.trim() !== "") {
@@ -78,8 +95,11 @@ export const buildProductInput = (
   if (draft.name.trim() === "") {
     errors.name = "Enter a name";
   }
+  const isNewCategory = matchingCategoryFor(draft.category, categories) === null;
   if (draft.category.trim() === "") {
     errors.category = "Enter a category";
+  } else if (isNewCategory && draft.categoryGroup === null) {
+    errors.categoryGroup = "Pick a group for the new category";
   }
   const defaultPriceCents = parseDollarsToCents(draft.price);
   if (defaultPriceCents === null) {
@@ -92,6 +112,7 @@ export const buildProductInput = (
     input: {
       name: draft.name.trim(),
       category: draft.category.trim(),
+      ...(isNewCategory && draft.categoryGroup ? { categoryGroup: draft.categoryGroup } : {}),
       barcodes: draft.barcodes,
       taxClass: draft.taxClass.trim() || null,
       imageUrl: draft.imageUrl,
@@ -194,11 +215,20 @@ export const barcodeCheckFor = (
   }
 };
 
-/** Categories already in use, A–Z without repeats, to suggest as you type. */
-export const categorySuggestionsFor = (products: readonly { category: string }[]): string[] =>
-  [...new Set(products.map((product) => product.category.trim()).filter(Boolean))].sort(
-    (a, b) => a.localeCompare(b),
-  );
+/**
+ * The existing category a typed name means, matched as the server matches:
+ * ignoring case and surrounding whitespace. Null for a new or blank name.
+ */
+export const matchingCategoryFor = <Category extends Pick<ApiCategory, "name">>(
+  name: string,
+  categories: readonly Category[],
+): Category | null => {
+  const key = name.trim().toLowerCase();
+  if (key === "") {
+    return null;
+  }
+  return categories.find((category) => category.name.toLowerCase() === key) ?? null;
+};
 
 /**
  * A catalog item's name with its brand in front, unless the name already

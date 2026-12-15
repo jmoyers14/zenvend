@@ -6,6 +6,7 @@ import { useRecordForm } from "../../forms/index.ts";
 import {
   Badge,
   Button,
+  ChipGroup,
   DeleteSection,
   ErrorNote,
   eyebrowLinkClass,
@@ -36,9 +37,10 @@ import { buildPricingDisplay } from "./pricing.ts";
 import {
   barcodesAfterAdding,
   buildProductInput,
-  categorySuggestionsFor,
+  CATEGORY_GROUP_OPTIONS,
   draftFor,
   EMPTY_PRODUCT_DRAFT,
+  matchingCategoryFor,
   priceInputFor,
 } from "./productForm.ts";
 
@@ -59,7 +61,7 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
     ...trpc.products.pricing.queryOptions(),
     enabled: Boolean(productId),
   });
-  const products = useQuery(trpc.products.list.queryOptions());
+  const categories = useQuery(trpc.categories.list.queryOptions());
 
   const form = useRecordForm({
     recordId: productId,
@@ -71,13 +73,20 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
     savedQueryKey: trpc.products.pathKey(),
   });
   const { draft, errors, editDraft, isEditing } = form;
+  const isNewCategory =
+    draft.category.trim() !== "" &&
+    categories.isSuccess &&
+    matchingCategoryFor(draft.category, categories.data) === null;
   const create = useMutation(trpc.products.create.mutationOptions(form.saveCallbacks));
   const update = useMutation(trpc.products.update.mutationOptions(form.saveCallbacks));
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     form.setFormError(null);
-    const result = buildProductInput(draft, { newBarcode });
+    const result = buildProductInput(draft, {
+      newBarcode,
+      categories: categories.data ?? [],
+    });
     if ("errors" in result) {
       form.setErrors(result.errors);
       return;
@@ -196,10 +205,24 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
                     />
                   </Field>
                   <datalist id={categoryListId}>
-                    {categorySuggestionsFor(products.data ?? []).map((category) => (
-                      <option key={category} value={category} />
+                    {(categories.data ?? []).map((category) => (
+                      <option key={category.id} value={category.name} />
                     ))}
                   </datalist>
+                  {isNewCategory ? (
+                    <div className="grid gap-2">
+                      <ChipGroup
+                        label={`Group for the new category "${draft.category.trim()}"`}
+                        isLabelVisible
+                        options={CATEGORY_GROUP_OPTIONS}
+                        value={draft.categoryGroup}
+                        onChange={(categoryGroup) => editDraft({ categoryGroup })}
+                      />
+                      {errors.categoryGroup ? (
+                        <p className="text-body-sm font-bold text-danger">{errors.categoryGroup}</p>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               </div>
               <SectionDivider />
