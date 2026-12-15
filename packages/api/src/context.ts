@@ -8,6 +8,7 @@ import type { AddressService } from "./services/AddressService/AddressService.ts
 import type { LocationService } from "./services/LocationService/LocationService.ts";
 import type { MachineService } from "./services/MachineService/MachineService.ts";
 import type { MachineTemplateService } from "./services/MachineTemplateService/MachineTemplateService.ts";
+import type { CategoryService } from "./services/CategoryService/CategoryService.ts";
 import type { ProductService } from "./services/ProductService/ProductService.ts";
 import type { PricingService } from "./services/PricingService/PricingService.ts";
 import type { ProductDetailService } from "./services/ProductDetailService/ProductDetailService.ts";
@@ -59,6 +60,7 @@ export interface Context {
     machineService: MachineService;
     machineTemplateService: MachineTemplateService;
     productService: ProductService;
+    categoryService: CategoryService;
     pricingService: PricingService;
     productDetailService: ProductDetailService;
     productDataService: ProductDataService;

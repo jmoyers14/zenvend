@@ -1,5 +1,8 @@
 import type { CostBasisLine, ReplacementCostLine } from "@zenvend/domain";
 import type {
+  Category,
+  CategoryInput,
+  CategoryRepository,
   Location,
   LocationInput,
   LocationRepository,
@@ -43,6 +46,7 @@ import type {
   InventoryReportRepository,
   InventoryReportSnapshot,
 } from "@zenvend/platform";
+import type { ProductDraft } from "../ProductService/ProductService.ts";
 
 /**
  * In-memory fakes of the repository ports, for service unit tests. They honor
@@ -254,12 +258,52 @@ export class FakeMachineTemplateRepository implements MachineTemplateRepository 
   }
 }
 
+export class FakeCategoryRepository implements CategoryRepository {
+  rows: Stored<Category>[] = [];
+
+  async findByOrg(orgId: string): Promise<Category[]> {
+    return this.rows.filter((r) => r.orgId === orgId);
+  }
+
+  async findOrCreate(orgId: string, input: CategoryInput): Promise<Category> {
+    const key = input.name.trim().toLowerCase();
+    const existing = this.rows.find(
+      (r) => r.orgId === orgId && r.name.toLowerCase() === key,
+    );
+    if (existing) {
+      return existing;
+    }
+    const row: Stored<Category> = {
+      name: input.name.trim(),
+      group: input.group,
+      id: newId(),
+      createdAt: now(),
+      updatedAt: now(),
+      orgId,
+      deleted: false,
+    };
+    this.rows.push(row);
+    return row;
+  }
+
+  nameOf(orgId: string, id: string): string {
+    return this.rows.find((r) => r.orgId === orgId && r.id === id)?.name ?? "";
+  }
+}
+
+/**
+ * Stores products as read, with the category by name. Writes look the name up
+ * in `categories`, as the real repository does.
+ */
 export class FakeProductRepository implements ProductRepository {
   rows: Stored<Product>[] = [];
 
-  seed(orgId: string, input: ProductInput): Product {
+  constructor(readonly categories = new FakeCategoryRepository()) {}
+
+  seed(orgId: string, draft: ProductDraft): Product {
+    const { categoryGroup, ...product } = draft;
     const row: Stored<Product> = {
-      ...input,
+      ...product,
       id: newId(),
       createdAt: now(),
       updatedAt: now(),
@@ -309,7 +353,7 @@ export class FakeProductRepository implements ProductRepository {
     return this.rows.filter((r) => r.orgId === orgId && ids.includes(r.id));
   }
   async create(orgId: string, data: ProductInput): Promise<Product> {
-    return this.seed(orgId, data);
+    return this.seed(orgId, this.toDraft(orgId, data));
   }
   async update(
     orgId: string,
@@ -322,8 +366,12 @@ export class FakeProductRepository implements ProductRepository {
     if (!row) {
       return null;
     }
-    Object.assign(row, data, { updatedAt: now() });
+    Object.assign(row, this.toDraft(orgId, data), { updatedAt: now() });
     return row;
+  }
+  private toDraft(orgId: string, data: ProductInput): ProductDraft {
+    const { categoryId, ...product } = data;
+    return { ...product, category: this.categories.nameOf(orgId, categoryId) };
   }
   async attachBarcode(
     orgId: string,
@@ -685,7 +733,7 @@ export const machineTemplateInput = (
   ...over,
 });
 
-export const productInput = (over: Partial<ProductInput> = {}): ProductInput => ({
+export const productInput = (over: Partial<ProductDraft> = {}): ProductDraft => ({
   name: "Doritos Nacho",
   barcodes: [],
   category: "chips",

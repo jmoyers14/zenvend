@@ -9,6 +9,7 @@ export const LOCATION_SERVICE_TOKEN = "LocationService";
 export const MACHINE_SERVICE_TOKEN = "MachineService";
 export const MACHINE_TEMPLATE_SERVICE_TOKEN = "MachineTemplateService";
 export const PRODUCT_SERVICE_TOKEN = "ProductService";
+export const CATEGORY_SERVICE_TOKEN = "CategoryService";
 export const PRICING_SERVICE_TOKEN = "PricingService";
 export const PRODUCT_DETAIL_SERVICE_TOKEN = "ProductDetailService";
 export const PRODUCT_DATA_SERVICE_TOKEN = "ProductDataService";

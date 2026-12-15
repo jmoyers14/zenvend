@@ -17,6 +17,7 @@ import {
   MACHINE_SERVICE_TOKEN,
   MACHINE_TEMPLATE_SERVICE_TOKEN,
   PRODUCT_SERVICE_TOKEN,
+  CATEGORY_SERVICE_TOKEN,
   PRICING_SERVICE_TOKEN,
   PRODUCT_DETAIL_SERVICE_TOKEN,
   PRODUCT_DATA_SERVICE_TOKEN,
@@ -36,6 +37,7 @@ import { AddressServiceImpl } from "./AddressService/AddressServiceImpl.ts";
 import { LocationServiceImpl } from "./LocationService/LocationServiceImpl.ts";
 import { MachineServiceImpl } from "./MachineService/MachineServiceImpl.ts";
 import { MachineTemplateServiceImpl } from "./MachineTemplateService/MachineTemplateServiceImpl.ts";
+import { CategoryServiceImpl } from "./CategoryService/CategoryServiceImpl.ts";
 import { ProductServiceImpl } from "./ProductService/ProductServiceImpl.ts";
 import { PricingServiceImpl } from "./PricingService/PricingServiceImpl.ts";
 import { ProductDetailServiceImpl } from "./ProductDetailService/ProductDetailServiceImpl.ts";
@@ -89,6 +91,7 @@ container.registerSingleton(
   MACHINE_TEMPLATE_SERVICE_TOKEN,
   MachineTemplateServiceImpl,
 );
+container.registerSingleton(CATEGORY_SERVICE_TOKEN, CategoryServiceImpl);
 container.registerSingleton(PRODUCT_SERVICE_TOKEN, ProductServiceImpl);
 container.registerSingleton(PRICING_SERVICE_TOKEN, PricingServiceImpl);
 container.registerSingleton(PRODUCT_DETAIL_SERVICE_TOKEN, ProductDetailServiceImpl);

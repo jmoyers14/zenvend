@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { ProductServiceImpl } from "./ProductServiceImpl.ts";
+import { CategoryServiceImpl } from "../CategoryService/CategoryServiceImpl.ts";
 import {
   FakePackRepository,
   FakePlanogramRepository,
@@ -19,7 +20,12 @@ describe("ProductService", () => {
     products = new FakeProductRepository();
     planograms = new FakePlanogramRepository();
     packs = new FakePackRepository();
-    service = new ProductServiceImpl(products, planograms, packs);
+    service = new ProductServiceImpl(
+      products,
+      planograms,
+      packs,
+      new CategoryServiceImpl(products.categories),
+    );
   });
 
   it("normalizes name and category", async () => {
@@ -30,6 +36,61 @@ describe("ProductService", () => {
     expect(created.name).toBe("Doritos");
     expect(created.category).toBe("chips");
     expect(created.barcodes).toEqual([]);
+  });
+
+  it("files products under one category whatever the case or spacing of its name", async () => {
+    await service.create(ORG, productInput({ name: "Oreos", category: "Cookies" }));
+    const second = await service.create(
+      ORG,
+      productInput({ name: "Nutter Butter", category: " cookies " }),
+    );
+    expect(second.category).toBe("Cookies");
+    expect(await products.categories.findByOrg(ORG)).toHaveLength(1);
+  });
+
+  it("creates a new category in the group sent with it", async () => {
+    await service.create(
+      ORG,
+      productInput({ category: "Energy drinks", categoryGroup: "drinks" }),
+    );
+    const [category] = await products.categories.findByOrg(ORG);
+    expect(category).toMatchObject({ name: "Energy drinks", group: "drinks" });
+  });
+
+  it("creates a new category in other when no group is sent", async () => {
+    await service.create(ORG, productInput({ category: "Gum" }));
+    const [category] = await products.categories.findByOrg(ORG);
+    expect(category?.group).toBe("other");
+  });
+
+  it("leaves an existing category's group alone", async () => {
+    await service.create(ORG, productInput({ category: "Soda", categoryGroup: "drinks" }));
+    await service.create(ORG, productInput({ category: "soda", categoryGroup: "snacks" }));
+    const [category] = await products.categories.findByOrg(ORG);
+    expect(category?.group).toBe("drinks");
+  });
+
+  it("moves a product to another category on update", async () => {
+    const created = await service.create(ORG, productInput({ category: "chips" }));
+    const updated = await service.update(
+      ORG,
+      created.id,
+      productInput({ category: "Cookies & crackers" }),
+    );
+    expect(updated.category).toBe("Cookies & crackers");
+  });
+
+  it("never files a product under another org's category", async () => {
+    await service.create("org_2", productInput({ category: "Soda", categoryGroup: "other" }));
+    await service.create(ORG, productInput({ category: "Soda", categoryGroup: "drinks" }));
+    const [mine] = await products.categories.findByOrg(ORG);
+    expect(mine?.group).toBe("drinks");
+  });
+
+  it("rejects a blank category", async () => {
+    await expect(service.create(ORG, productInput({ category: "  " }))).rejects.toThrow(
+      /category/i,
+    );
   });
 
   it("blocks removing a product in a machine's CURRENT planogram", async () => {
