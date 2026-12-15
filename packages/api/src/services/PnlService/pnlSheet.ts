@@ -1,9 +1,11 @@
 import { buildPnlTotals, type PnlRows } from "@zenvend/domain";
+import { coverageOf } from "./pnlCoverage.ts";
 import type {
   PnlSheet,
   PnlSheetItem,
   PnlSheetLocation,
   PnlSheetMachine,
+  PnlSheetOmittedMachine,
   PnlSheetPulledItem,
 } from "./PnlService.ts";
 
@@ -111,20 +113,34 @@ const machineOf = (
   items: itemsOf(period.rows, productNames),
   pulled: pulledOf(period.rows, productNames),
   totals: buildPnlTotals(period.rows),
+  coverage: coverageOf(period.rows.intervals),
 });
 
-/** Machines with nothing sold or pulled are left out. */
+const omittedMachineOf = (
+  period: MachinePeriod,
+  machine: PnlSheetMachine,
+): PnlSheetOmittedMachine => ({
+  machineId: machine.machineId,
+  machineName: machine.machineName,
+  locationId: period.locationId,
+  locationName: period.locationName ?? UNKNOWN_LOCATION_NAME,
+  coverage: machine.coverage,
+});
+
+/** Machines with nothing sold or pulled go to `omittedMachines`, out of the totals. */
 export const buildPnlSheet = (
   periods: readonly MachinePeriod[],
   productNames: ReadonlyMap<string, string>,
-): Pick<PnlSheet, "locations" | "totals"> => {
+): Omit<PnlSheet, "from" | "to"> => {
   const byLocation = new Map<
     string,
     { locationName: string; machines: PnlSheetMachine[]; rows: PnlRows[] }
   >();
+  const omittedMachines: PnlSheetOmittedMachine[] = [];
   for (const period of periods) {
     const machine = machineOf(period, productNames);
     if (machine.items.length === 0 && machine.pulled.length === 0) {
+      omittedMachines.push(omittedMachineOf(period, machine));
       continue;
     }
     const bucket = byLocation.get(period.locationId) ?? {
@@ -155,5 +171,11 @@ export const buildPnlSheet = (
     totals: buildPnlTotals(
       combinedRows([...byLocation.values()].flatMap((bucket) => bucket.rows)),
     ),
+    omittedMachines: omittedMachines.sort(
+      (a, b) =>
+        a.locationName.localeCompare(b.locationName) ||
+        a.machineName.localeCompare(b.machineName),
+    ),
+    coverage: coverageOf(periods.flatMap((period) => period.rows.intervals)),
   };
 };

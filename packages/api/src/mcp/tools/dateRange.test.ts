@@ -184,6 +184,11 @@ describe("a November window of local calendar days", () => {
           unknownCostRows: 0,
           unknownRemovalReasonRows: 0,
         },
+        coverage: {
+          slotIntervals: 0,
+          measured: 0,
+          notMeasured: { firstCount: 0, slotNotCounted: 0, productChanged: 0 },
+        },
         anomalies: [],
       },
     });

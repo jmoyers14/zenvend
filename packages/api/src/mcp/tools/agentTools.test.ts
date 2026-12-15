@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { PnlTotals, SlotInterval } from "@zenvend/domain";
 import type { AgentIdentity } from "../../services/AuthService/AuthService.ts";
 import type { MachinePnl } from "../../services/PnlService/PnlService.ts";
+import { coverageOf } from "../../services/PnlService/pnlCoverage.ts";
 import type { Visit } from "../../services/VisitService/VisitService.ts";
 import { type AgentServices, AgentToolError } from "./AgentTool.ts";
 import { expiringStock } from "./expiringStock.ts";
@@ -75,15 +76,22 @@ const totals = (over: Partial<PnlTotals> = {}): PnlTotals => ({
   ...over,
 });
 
-const pnlOf = (over: Partial<MachinePnl> = {}): MachinePnl => ({
-  machineId: "machine_1",
-  from: null,
-  to: null,
-  rows: { intervals: [{ interval: interval(), revenueCents: 1500, cogsCents: 600 }], removals: [] },
-  totals: totals(),
-  anomalies: [],
-  ...over,
-});
+const pnlOf = (over: Partial<MachinePnl> = {}): MachinePnl => {
+  const rows = over.rows ?? {
+    intervals: [{ interval: interval(), revenueCents: 1500, cogsCents: 600 }],
+    removals: [],
+  };
+  return {
+    machineId: "machine_1",
+    from: null,
+    to: null,
+    rows,
+    totals: totals(),
+    coverage: coverageOf(rows.intervals),
+    anomalies: [],
+    ...over,
+  };
+};
 
 describe("formatMoney", () => {
   it("puts the sign outside the dollar sign", () => {

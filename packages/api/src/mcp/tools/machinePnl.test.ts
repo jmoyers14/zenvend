@@ -3,6 +3,7 @@ import { buildCostBasis, buildPnlTotals, type CostBasisLine } from "@zenvend/dom
 import type { AgentIdentity } from "../../services/AuthService/AuthService.ts";
 import type { MachinePnl } from "../../services/PnlService/PnlService.ts";
 import { buildPeriodPnl } from "../../services/PnlService/periodPnl.ts";
+import { coverageOf } from "../../services/PnlService/pnlCoverage.ts";
 import type { Visit, VisitLine } from "../../services/VisitService/VisitService.ts";
 import { buildAgentScope } from "./index.ts";
 import { machinePnl } from "./machinePnl.ts";
@@ -67,6 +68,7 @@ const pnlFrom = (visits: Visit[], costLines: CostBasisLine[]): MachinePnl => {
     ...NOVEMBER,
     rows,
     totals: buildPnlTotals(rows),
+    coverage: coverageOf(rows.intervals),
     anomalies,
   };
 };

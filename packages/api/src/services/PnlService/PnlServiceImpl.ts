@@ -16,6 +16,7 @@ import type {
   VisitRepository,
 } from "@zenvend/platform";
 import { buildPeriodPnl } from "./periodPnl.ts";
+import { coverageOf } from "./pnlCoverage.ts";
 import { buildPnlSheet, type MachinePeriod } from "./pnlSheet.ts";
 import type { MachinePnl, PnlService, PnlSheet } from "./PnlService.ts";
 
@@ -58,6 +59,7 @@ export class PnlServiceImpl implements PnlService {
       to: range.to ?? null,
       rows,
       totals: buildPnlTotals(rows),
+      coverage: coverageOf(rows.intervals),
       anomalies,
     };
   }

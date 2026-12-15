@@ -6,6 +6,7 @@ import {
   type SlotInterval,
   type VisitAnomaly,
 } from "@zenvend/domain";
+import type { PnlCoverage } from "../../services/PnlService/PnlService.ts";
 import { formatMoney, formatMoneyOrUnknown, pluralize } from "./format.ts";
 import { nameOr } from "./lookups.ts";
 
@@ -28,16 +29,6 @@ interface ProductTotals {
   unmeasuredIntervals: number;
   /** The unmeasured intervals that are a slot's first count. */
   firstCountIntervals: number;
-}
-
-interface Coverage {
-  slotIntervals: number;
-  measured: number;
-  notMeasured: {
-    firstCount: number;
-    slotNotCounted: number;
-    productChanged: number;
-  };
 }
 
 type NegativeSold = Extract<VisitAnomaly, { kind: "negative-sold" }>;
@@ -151,33 +142,8 @@ export const buildProductTotals = (
   );
 };
 
-export const coverageOf = (rows: readonly IntervalPnlRow[]): Coverage => {
-  const coverage: Coverage = {
-    slotIntervals: rows.length,
-    measured: 0,
-    notMeasured: { firstCount: 0, slotNotCounted: 0, productChanged: 0 },
-  };
-  for (const { interval } of rows) {
-    switch (unknownReasonOf(interval)) {
-      case null:
-        coverage.measured += 1;
-        break;
-      case "first-visit":
-        coverage.notMeasured.firstCount += 1;
-        break;
-      case "slot-not-counted":
-        coverage.notMeasured.slotNotCounted += 1;
-        break;
-      case "product-changed":
-        coverage.notMeasured.productChanged += 1;
-        break;
-    }
-  }
-  return coverage;
-};
-
 /** The `Measured:` line's value, e.g. "25 of 36 slot-intervals (10 first counts, 1 skipped slot)". */
-export const measuredSummaryOf = (coverage: Coverage): string => {
+export const measuredSummaryOf = (coverage: PnlCoverage): string => {
   const total = pluralize(coverage.slotIntervals, "slot-interval");
   if (coverage.measured === coverage.slotIntervals) {
     return `all ${total}`;

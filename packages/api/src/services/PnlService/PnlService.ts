@@ -6,6 +6,21 @@ import type {
 } from "@zenvend/domain";
 import type { VisitRange } from "@zenvend/platform";
 
+/**
+ * How much of a window has a sold figure. An unmeasured slot-interval is
+ * revenue nobody can see, not zero sales.
+ */
+export interface PnlCoverage {
+  slotIntervals: number;
+  /** Intervals with a sold figure, zero included. */
+  measured: number;
+  notMeasured: {
+    firstCount: number;
+    slotNotCounted: number;
+    productChanged: number;
+  };
+}
+
 /** One machine's product-level profitability over a window. */
 export interface MachinePnl {
   machineId: string;
@@ -14,6 +29,7 @@ export interface MachinePnl {
   to: string | null;
   rows: PnlRows;
   totals: PnlTotals;
+  coverage: PnlCoverage;
   anomalies: VisitAnomaly[];
 }
 
@@ -41,6 +57,7 @@ export interface PnlSheetMachine {
   items: PnlSheetItem[];
   pulled: PnlSheetPulledItem[];
   totals: PnlTotals;
+  coverage: PnlCoverage;
 }
 
 export interface PnlSheetLocation {
@@ -50,12 +67,26 @@ export interface PnlSheetLocation {
   totals: PnlTotals;
 }
 
+/** A machine visited in the window with nothing sold or pulled on record. */
+export interface PnlSheetOmittedMachine {
+  machineId: string;
+  machineName: string;
+  locationId: string;
+  locationName: string;
+  /** Tells "sold 0" (measured) apart from "not measured". */
+  coverage: PnlCoverage;
+}
+
 /** Every machine's P&L over one window, grouped location → machine → item. */
 export interface PnlSheet {
   from: string;
   to: string;
   locations: PnlSheetLocation[];
   totals: PnlTotals;
+  /** Left out of `locations` and `totals`. */
+  omittedMachines: PnlSheetOmittedMachine[];
+  /** Every machine visited in the window, omitted ones included. */
+  coverage: PnlCoverage;
 }
 
 export interface PnlService {
