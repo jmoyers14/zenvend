@@ -287,5 +287,66 @@ describe("buildPnlSheet", () => {
     );
 
     expect(sheet.locations).toEqual([]);
+    expect(sheet.totals.unknownSoldRows).toBe(0);
+  });
+
+  it("lists a left-out machine as omitted, with coverage telling sold 0 from not measured", () => {
+    const sheet = buildPnlSheet(
+      [
+        period({
+          machineId: "new",
+          machineName: "New Snack",
+          rows: { intervals: [firstVisit("coke"), firstVisit("fritos")] },
+        }),
+        period({
+          machineId: "quiet",
+          machineName: "Quiet Drink",
+          rows: { intervals: [sold("coke", { units: 0 })] },
+        }),
+      ],
+      productNames,
+    );
+
+    expect(sheet.omittedMachines).toEqual([
+      {
+        machineId: "new",
+        machineName: "New Snack",
+        locationId: "loc-1",
+        locationName: "Riverside Gym",
+        coverage: {
+          slotIntervals: 2,
+          measured: 0,
+          notMeasured: { firstCount: 2, slotNotCounted: 0, productChanged: 0 },
+        },
+      },
+      {
+        machineId: "quiet",
+        machineName: "Quiet Drink",
+        locationId: "loc-1",
+        locationName: "Riverside Gym",
+        coverage: {
+          slotIntervals: 1,
+          measured: 1,
+          notMeasured: { firstCount: 0, slotNotCounted: 0, productChanged: 0 },
+        },
+      },
+    ]);
+  });
+
+  it("counts every visited machine's slot-intervals in the sheet's coverage, omitted ones too", () => {
+    const sheet = buildPnlSheet(
+      [
+        period({ machineId: "snack", rows: { intervals: [sold("coke", { units: 2 })] } }),
+        period({ machineId: "new", rows: { intervals: [firstVisit("coke")] } }),
+      ],
+      productNames,
+    );
+
+    expect(sheet.locations[0]?.machines[0]?.coverage.measured).toBe(1);
+    expect(sheet.coverage).toEqual({
+      slotIntervals: 2,
+      measured: 1,
+      notMeasured: { firstCount: 1, slotNotCounted: 0, productChanged: 0 },
+    });
   });
 });

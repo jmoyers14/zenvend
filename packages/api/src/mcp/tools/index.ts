@@ -1,5 +1,6 @@
 import type { AgentIdentity } from "../../services/AuthService/AuthService.ts";
 import type { AgentScope, AgentServices, AgentTool } from "./AgentTool.ts";
+import { businessPnl } from "./businessPnl.ts";
 import { expiringStock } from "./expiringStock.ts";
 import { findProduct } from "./findProduct.ts";
 import { inventoryValue } from "./inventoryValue.ts";
@@ -31,6 +32,7 @@ export const AGENT_READ_TOOLS: AgentTool[] = [
   recentVisits,
   visitDetail,
   machinePnl,
+  businessPnl,
   inventoryValue,
   recentPurchases,
   findProduct,

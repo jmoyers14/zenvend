@@ -11,7 +11,6 @@ import {
 import {
   buildDataQuality,
   buildProductTotals,
-  coverageOf,
   measuredSummaryOf,
   productLineFor,
   unmeasuredLinesFor,
@@ -54,7 +53,7 @@ export const machinePnl = defineTool({
     ]);
 
     const products = buildProductTotals(pnl.rows.intervals, productNames);
-    const coverage = coverageOf(pnl.rows.intervals);
+    const { coverage } = pnl;
     const unitsSold = products.reduce((sum, product) => sum + product.unitsSold, 0);
 
     const dataQuality = buildDataQuality({
