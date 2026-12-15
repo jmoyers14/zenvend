@@ -5,6 +5,7 @@
 
 /** The collections that hold one business's data, all keyed by `orgId`. */
 export const BUSINESS_COLLECTIONS = [
+  "categories",
   "locations",
   "machines",
   "machinetemplates",
