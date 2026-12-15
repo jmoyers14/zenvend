@@ -1,5 +1,6 @@
 import { injectable } from "tsyringe";
 import type { Types } from "mongoose";
+import { CategoryModel } from "../../models/Category.ts";
 import { ProductModel } from "../../models/Product.ts";
 import { toId } from "../../utils/ids.ts";
 import type {
@@ -12,7 +13,10 @@ type ProductDoc = {
   _id: Types.ObjectId;
   name: string;
   barcodes?: string[];
-  category: string;
+  /** Optional: rows the category migration has not reached yet have none. */
+  categoryId?: Types.ObjectId;
+  /** The free-text category those rows still carry. */
+  category?: string;
   taxClass?: string | null;
   imageUrl?: string | null;
   defaultPriceCents: number;
@@ -29,7 +33,7 @@ export class ProductRepositoryImpl implements ProductRepository {
     const docs = await ProductModel.find({ orgId, deletedAt: null })
       .sort({ name: 1 })
       .lean<ProductDoc[]>();
-    return docs.map(toProduct);
+    return this.productsFrom(orgId, docs);
   }
 
   async findById(orgId: string, id: string): Promise<Product | null> {
@@ -38,7 +42,7 @@ export class ProductRepositoryImpl implements ProductRepository {
       orgId,
       deletedAt: null,
     }).lean<ProductDoc | null>();
-    return doc ? toProduct(doc) : null;
+    return doc ? this.productFrom(orgId, doc) : null;
   }
 
   async findByBarcode(orgId: string, gtin14: string): Promise<Product | null> {
@@ -47,7 +51,7 @@ export class ProductRepositoryImpl implements ProductRepository {
       barcodes: gtin14,
       deletedAt: null,
     }).lean<ProductDoc | null>();
-    return doc ? toProduct(doc) : null;
+    return doc ? this.productFrom(orgId, doc) : null;
   }
 
   async findExistingIds(orgId: string, ids: string[]): Promise<Set<string>> {
@@ -90,12 +94,12 @@ export class ProductRepositoryImpl implements ProductRepository {
       _id: { $in: ids },
       orgId,
     }).lean<ProductDoc[]>();
-    return docs.map(toProduct);
+    return this.productsFrom(orgId, docs);
   }
 
   async create(orgId: string, data: ProductInput): Promise<Product> {
     const doc = await ProductModel.create({ orgId, ...data });
-    return toProduct(doc.toObject() as ProductDoc);
+    return this.productFrom(orgId, doc.toObject() as ProductDoc);
   }
 
   async update(
@@ -108,7 +112,7 @@ export class ProductRepositoryImpl implements ProductRepository {
       data,
       { returnDocument: "after" },
     ).lean<ProductDoc | null>();
-    return doc ? toProduct(doc) : null;
+    return doc ? this.productFrom(orgId, doc) : null;
   }
 
   async attachBarcode(
@@ -121,7 +125,7 @@ export class ProductRepositoryImpl implements ProductRepository {
       { $addToSet: { barcodes: gtin14 } },
       { returnDocument: "after" },
     ).lean<ProductDoc | null>();
-    return doc ? toProduct(doc) : null;
+    return doc ? this.productFrom(orgId, doc) : null;
   }
 
   async softDelete(orgId: string, id: string): Promise<void> {
@@ -130,14 +134,40 @@ export class ProductRepositoryImpl implements ProductRepository {
       { deletedAt: new Date() },
     );
   }
+
+  private async productFrom(orgId: string, doc: ProductDoc): Promise<Product> {
+    const [product] = await this.productsFrom(orgId, [doc]);
+    return product!;
+  }
+
+  private async productsFrom(orgId: string, docs: ProductDoc[]): Promise<Product[]> {
+    const categoryIds = docs.flatMap((doc) => (doc.categoryId ? [doc.categoryId] : []));
+    if (categoryIds.length === 0) {
+      return docs.map((doc) => toProduct(doc, new Map()));
+    }
+    const categories = await CategoryModel.find(
+      { _id: { $in: categoryIds }, orgId },
+      { name: 1 },
+    ).lean<{ _id: Types.ObjectId; name: string }[]>();
+    const categoryNames = new Map(
+      categories.map((category) => [toId(category._id), category.name]),
+    );
+    return docs.map((doc) => toProduct(doc, categoryNames));
+  }
 }
 
-function toProduct(doc: ProductDoc): Product {
+function toProduct(
+  doc: ProductDoc,
+  categoryNames: Map<string, string>,
+): Product {
+  const categoryId = toId(doc.categoryId);
+  // Falls back to the free-text name until the migration reaches the row.
+  const category = (categoryId && categoryNames.get(categoryId)) ?? doc.category ?? "";
   return {
     id: toId(doc._id),
     name: doc.name,
     barcodes: doc.barcodes ?? [],
-    category: doc.category,
+    category,
     taxClass: doc.taxClass ?? null,
     imageUrl: doc.imageUrl ?? null,
     defaultPriceCents: doc.defaultPriceCents,

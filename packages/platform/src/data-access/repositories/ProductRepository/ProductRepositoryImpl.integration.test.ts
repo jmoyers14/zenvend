@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
+import { CategoryModel } from "../../models/Category.ts";
 import { ProductModel } from "../../models/Product.ts";
+import { CategoryRepositoryImpl } from "../CategoryRepository/CategoryRepositoryImpl.ts";
 import { ProductRepositoryImpl } from "./ProductRepositoryImpl.ts";
 import type { ProductInput } from "./ProductRepository.ts";
 
@@ -25,7 +27,7 @@ describe.skipIf(!ENABLED)("ProductRepositoryImpl against MongoDB", () => {
   const productInput = (over: Partial<ProductInput> = {}): ProductInput => ({
     name: "Doritos",
     barcodes: [],
-    category: "snack",
+    categoryId: "6b0000000000000000000001",
     taxClass: null,
     imageUrl: null,
     defaultPriceCents: 175,
@@ -46,7 +48,41 @@ describe.skipIf(!ENABLED)("ProductRepositoryImpl against MongoDB", () => {
   });
 
   beforeEach(async () => {
-    await ProductModel.deleteMany({});
+    await Promise.all([ProductModel.deleteMany({}), CategoryModel.deleteMany({})]);
+  });
+
+  it("reads the category's name", async () => {
+    const chips = await new CategoryRepositoryImpl().findOrCreate(ORG, {
+      name: "Chips",
+      group: "snacks",
+    });
+    const created = await repo.create(ORG, productInput({ categoryId: chips.id }));
+    expect(created.category).toBe("Chips");
+    expect((await repo.findByOrg(ORG))[0]?.category).toBe("Chips");
+  });
+
+  it("never reads another org's category name", async () => {
+    const theirs = await new CategoryRepositoryImpl().findOrCreate("org_2", {
+      name: "Theirs",
+      group: "other",
+    });
+    const created = await repo.create(ORG, productInput({ categoryId: theirs.id }));
+    expect(created.category).toBe("");
+  });
+
+  it("reads the free-text category of a row the migration has not reached", async () => {
+    const { insertedId } = await ProductModel.collection.insertOne({
+      orgId: ORG,
+      name: "Legacy",
+      barcodes: [],
+      category: "chips",
+      defaultPriceCents: 175,
+      active: true,
+      deletedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    expect((await repo.findById(ORG, insertedId.toHexString()))?.category).toBe("chips");
   });
 
   // A product pulled from the catalog but still sitting in a machine is

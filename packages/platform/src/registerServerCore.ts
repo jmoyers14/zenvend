@@ -33,6 +33,7 @@ import {
   MACHINE_REPOSITORY_TOKEN,
   MACHINE_TEMPLATE_REPOSITORY_TOKEN,
   PRODUCT_REPOSITORY_TOKEN,
+  CATEGORY_REPOSITORY_TOKEN,
   PLANOGRAM_REPOSITORY_TOKEN,
   PURCHASE_REPOSITORY_TOKEN,
   VISIT_REPOSITORY_TOKEN,
@@ -48,6 +49,7 @@ import {
 import { LocationRepositoryImpl } from "./data-access/repositories/LocationRepository/LocationRepositoryImpl.ts";
 import { MachineRepositoryImpl } from "./data-access/repositories/MachineRepository/MachineRepositoryImpl.ts";
 import { MachineTemplateRepositoryImpl } from "./data-access/repositories/MachineTemplateRepository/MachineTemplateRepositoryImpl.ts";
+import { CategoryRepositoryImpl } from "./data-access/repositories/CategoryRepository/CategoryRepositoryImpl.ts";
 import { ProductRepositoryImpl } from "./data-access/repositories/ProductRepository/ProductRepositoryImpl.ts";
 import { PlanogramRepositoryImpl } from "./data-access/repositories/PlanogramRepository/PlanogramRepositoryImpl.ts";
 import { PurchaseRepositoryImpl } from "./data-access/repositories/PurchaseRepository/PurchaseRepositoryImpl.ts";
@@ -103,6 +105,7 @@ export function registerServerCore(container: DependencyContainer): void {
     MachineTemplateRepositoryImpl,
   );
   container.registerSingleton(PRODUCT_REPOSITORY_TOKEN, ProductRepositoryImpl);
+  container.registerSingleton(CATEGORY_REPOSITORY_TOKEN, CategoryRepositoryImpl);
   container.registerSingleton(PLANOGRAM_REPOSITORY_TOKEN, PlanogramRepositoryImpl);
   container.registerSingleton(PURCHASE_REPOSITORY_TOKEN, PurchaseRepositoryImpl);
   container.registerSingleton(VISIT_REPOSITORY_TOKEN, VisitRepositoryImpl);
