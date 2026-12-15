@@ -40,10 +40,7 @@ const assertRealDate = (date: string): void => {
   }
 };
 
-const instantFrom = (from: string | undefined): string | null => {
-  if (from === undefined) {
-    return null;
-  }
+const startInstantOf = (from: string): string => {
   if (!hasCalendarDateShape(from)) {
     assertIsoInstant(from);
     return from;
@@ -52,16 +49,25 @@ const instantFrom = (from: string | undefined): string | null => {
   return startOfBusinessDay(from);
 };
 
-const instantTo = (to: string | undefined): string | null => {
-  if (to === undefined) {
-    return null;
-  }
+const endInstantOf = (to: string): string => {
   if (!hasCalendarDateShape(to)) {
     assertIsoInstant(to);
     return to;
   }
   assertRealDate(to);
   return endOfBusinessDay(to);
+};
+
+const assertInOrder = (
+  range: { from: string; to: string },
+  input: { from?: string; to?: string },
+): void => {
+  if (Date.parse(range.from) > Date.parse(range.to)) {
+    throw new AgentToolError(
+      `The window starts on ${input.from} but ends earlier, on ${input.to}. Swap them or pick a later end.`,
+      { from: input.from, to: input.to },
+    );
+  }
 };
 
 /**
@@ -73,17 +79,21 @@ export const instantRangeFor = (input: {
   from?: string;
   to?: string;
 }): InstantRange => {
-  const range = { from: instantFrom(input.from), to: instantTo(input.to) };
-  if (
-    range.from !== null &&
-    range.to !== null &&
-    Date.parse(range.from) > Date.parse(range.to)
-  ) {
-    throw new AgentToolError(
-      `The window starts on ${input.from} but ends earlier, on ${input.to}. Swap them or pick a later end.`,
-      { from: input.from, to: input.to },
-    );
+  const from = input.from === undefined ? null : startInstantOf(input.from);
+  const to = input.to === undefined ? null : endInstantOf(input.to);
+  if (from !== null && to !== null) {
+    assertInOrder({ from, to }, input);
   }
+  return { from, to };
+};
+
+/** `instantRangeFor` with both ends required. */
+export const closedInstantRangeFor = (input: {
+  from: string;
+  to: string;
+}): { from: string; to: string } => {
+  const range = { from: startInstantOf(input.from), to: endInstantOf(input.to) };
+  assertInOrder(range, input);
   return range;
 };
 
@@ -102,3 +112,4 @@ export const pastBusinessDayFrom = (value: string): CalendarDate => {
   }
   return value;
 };
+
