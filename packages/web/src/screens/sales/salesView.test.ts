@@ -3,6 +3,8 @@ import type { ApiPackRate, ApiProductSales } from "../../apiTypes.ts";
 import {
   buildCategoryFilterGroups,
   buildCategorySales,
+  isCategoryFilterOffered,
+  machineIdsVisitedIn,
   marginOf,
   packsHolding,
   productsMatching,
@@ -102,5 +104,26 @@ describe("marginOf", () => {
     expect(marginOf({ revenueCents: 2000, grossProfitCents: 1200 })).toBe(0.6);
     expect(marginOf({ revenueCents: 2000, grossProfitCents: null })).toBeNull();
     expect(marginOf({ revenueCents: 0, grossProfitCents: 0 })).toBeNull();
+  });
+});
+
+describe("isCategoryFilterOffered", () => {
+  const groups = buildCategoryFilterGroups([COKE]);
+
+  it("offers all, and the groups and categories that sold", () => {
+    expect(isCategoryFilterOffered("all", groups)).toBe(true);
+    expect(isCategoryFilterOffered("group:drinks", groups)).toBe(true);
+    expect(isCategoryFilterOffered("category:soda", groups)).toBe(true);
+  });
+
+  it("doesn't offer a category with no sales in the report", () => {
+    expect(isCategoryFilterOffered("category:candy", groups)).toBe(false);
+    expect(isCategoryFilterOffered("group:snacks", groups)).toBe(false);
+  });
+});
+
+describe("machineIdsVisitedIn", () => {
+  it("drops a selected machine with no visit in the period", () => {
+    expect(machineIdsVisitedIn(["a", "b"], [{ machineId: "b" }, { machineId: "c" }])).toEqual(["b"]);
   });
 });

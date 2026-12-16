@@ -115,3 +115,25 @@ export const marginOf = ({
   grossProfitCents: number | null;
 }): number | null =>
   grossProfitCents === null || revenueCents <= 0 ? null : grossProfitCents / revenueCents;
+
+/** Whether the filter's chip is on offer, so a filter left over from another
+ *  period or machine can be reset instead of showing an empty table. */
+export const isCategoryFilterOffered = (
+  filter: CategoryFilter,
+  groups: readonly CategoryFilterGroup[],
+): boolean =>
+  filter === "all" ||
+  groups.some(
+    (group) =>
+      filter === `group:${group.group}` ||
+      group.categories.some((category) => filter === `category:${category.id}`),
+  );
+
+/** The selected machines that still had a visit in the period. */
+export const machineIdsVisitedIn = (
+  selectedIds: readonly string[],
+  machines: readonly { machineId: string }[],
+): string[] => {
+  const visited = new Set(machines.map((machine) => machine.machineId));
+  return selectedIds.filter((machineId) => visited.has(machineId));
+};

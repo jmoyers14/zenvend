@@ -1,5 +1,5 @@
 import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ApiSalesReport } from "../../apiTypes.ts";
 import { trpc } from "../../trpc.ts";
 import {
@@ -27,6 +27,8 @@ import {
   buildCategorySales,
   type CategoryFilter,
   type CategoryFilterGroup,
+  isCategoryFilterOffered,
+  machineIdsVisitedIn,
   marginOf,
   packsHolding,
   productsMatching,
@@ -61,6 +63,22 @@ export function SalesScreen() {
     ),
     placeholderData: keepPreviousData,
   });
+
+  // A choice can outlive the period or machines it was made under. Reset it
+  // once the new report is in, not against the previous one shown meanwhile.
+  const freshReport = report.isPlaceholderData ? undefined : report.data;
+  useEffect(() => {
+    if (!freshReport) {
+      return;
+    }
+    const visitedIds = machineIdsVisitedIn(machineIds, freshReport.machines);
+    if (visitedIds.length !== machineIds.length) {
+      setMachineIds(visitedIds);
+    }
+    if (!isCategoryFilterOffered(categoryFilter, buildCategoryFilterGroups(freshReport.products))) {
+      setCategoryFilter("all");
+    }
+  }, [freshReport, machineIds, categoryFilter]);
 
   return (
     <Page max="wide" className="grid gap-6">
