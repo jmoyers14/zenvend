@@ -319,8 +319,6 @@ describe("PnlService.productSales", () => {
       visit(second, day("11-08"), [{ slot: "A1", product: reeses, found: 0, added: 10 }]);
     });
 
-    // The spec's figure is 1.17 a day (7 over 6 days), but it predates the
-    // 7-day minimum: six known days is too new to tell.
     it("books both machines' units, and gives B no rate on six days of counts", async () => {
       visit(second, day("11-14"), [{ slot: "A1", product: reeses, found: 3, added: 7 }]);
 
@@ -330,12 +328,14 @@ describe("PnlService.productSales", () => {
     });
 
     it("rates only B, the machine that sells it now, once B has a week of counts", async () => {
-      visit(second, day("11-15"), [{ slot: "A1", product: reeses, found: 3, added: 7 }]);
+      visit(second, day("11-15"), [{ slot: "A1", product: reeses, found: 2, added: 8 }]);
 
       const report = await service.productSales(ORG, { to: AS_OF_DEC_14 });
+      const sales = salesOf(report, reeses);
 
       // A's 7 over 7 days doesn't add in: the two stretches never overlapped.
-      expect(salesOf(report, reeses)).toMatchObject({ units: 14, perDay: 1 });
+      expect(sales.units).toBe(15);
+      expect(sales.perDay).toBeCloseTo(8 / 7);
     });
   });
 
