@@ -83,10 +83,16 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     form.setFormError(null);
-    const result = buildProductInput(draft, {
-      newBarcode,
-      categories: categories.data ?? [],
-    });
+    // Without the list every category reads as new, so Save would stop on a group nobody was asked for.
+    if (!categories.isSuccess) {
+      form.setFormError(
+        categories.error
+          ? `Couldn't load categories: ${categories.error.message}`
+          : "Categories are still loading. Try again in a moment.",
+      );
+      return;
+    }
+    const result = buildProductInput(draft, { newBarcode, categories: categories.data });
     if ("errors" in result) {
       form.setErrors(result.errors);
       return;
@@ -146,6 +152,9 @@ export function ProductFormScreen({ productId }: { productId?: string }) {
 
         <ErrorNote
           message={existing.error ? `Couldn't load this product: ${existing.error.message}` : null}
+        />
+        <ErrorNote
+          message={categories.error ? `Couldn't load categories: ${categories.error.message}` : null}
         />
         <ErrorNote message={form.isMissing ? "This product doesn't exist. It may have been deleted." : null} />
         {isEditing && existing.isLoading ? (
