@@ -5,6 +5,7 @@ import {
 } from "@tanstack/react-router";
 import { DashboardScreen } from "./screens/dashboard/DashboardScreen.tsx";
 import { DesignSystemScreen } from "./screens/design-system/DesignSystemScreen.tsx";
+import { SalesScreen } from "./screens/sales/SalesScreen.tsx";
 import { LocationFormScreen } from "./screens/locations/LocationFormScreen.tsx";
 import { LocationsScreen } from "./screens/locations/LocationsScreen.tsx";
 import { MachineFormScreen } from "./screens/machines/MachineFormScreen.tsx";
@@ -33,6 +34,12 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
   component: DashboardScreen,
+});
+
+const salesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/sales",
+  component: SalesScreen,
 });
 
 // Unlinked reference page for the design system primitives.
@@ -245,6 +252,7 @@ const storageCountRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
+  salesRoute,
   designRoute,
   settingsRoute,
   locationsRoute,

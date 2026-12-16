@@ -1,0 +1,117 @@
+import type { ApiPackRate, ApiProductSales, ApiSalesReport } from "../../apiTypes.ts";
+
+type CategoryGroup = NonNullable<ApiProductSales["category"]>["group"];
+
+/** "all", a whole group ("group:drinks") or one category ("category:<id>"). */
+export type CategoryFilter = "all" | `group:${CategoryGroup}` | `category:${string}`;
+
+const UNCATEGORIZED_ID = "uncategorized";
+const UNCATEGORIZED_NAME = "Uncategorized";
+const GROUP_ORDER: CategoryGroup[] = ["drinks", "snacks", "other"];
+
+export interface CategoryFilterGroup {
+  group: CategoryGroup;
+  categories: { id: string; name: string }[];
+}
+
+const categoryIdOf = (product: ApiProductSales): string =>
+  product.category?.id ?? UNCATEGORIZED_ID;
+
+const groupOf = (product: ApiProductSales): CategoryGroup => product.category?.group ?? "other";
+
+/** The groups and categories that have sales, for the filter chips. */
+export const buildCategoryFilterGroups = (
+  products: readonly ApiProductSales[],
+): CategoryFilterGroup[] =>
+  GROUP_ORDER.flatMap((group) => {
+    const names = new Map<string, string>();
+    for (const product of products) {
+      if (groupOf(product) === group) {
+        names.set(categoryIdOf(product), product.category?.name ?? UNCATEGORIZED_NAME);
+      }
+    }
+    if (names.size === 0) {
+      return [];
+    }
+    const categories = [...names]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return [{ group, categories }];
+  });
+
+export const productsMatching = (
+  products: readonly ApiProductSales[],
+  filter: CategoryFilter,
+): ApiProductSales[] => {
+  if (filter === "all") {
+    return [...products];
+  }
+  if (filter.startsWith("group:")) {
+    return products.filter((product) => `group:${groupOf(product)}` === filter);
+  }
+  return products.filter((product) => `category:${categoryIdOf(product)}` === filter);
+};
+
+/** As the server totals them: one unknown cost makes COGS and profit unknown. */
+export const salesTotalsOf = (
+  products: readonly ApiProductSales[],
+): ApiSalesReport["totals"] => {
+  const totals: ApiSalesReport["totals"] = {
+    units: 0,
+    revenueCents: 0,
+    cogsCents: 0,
+    grossProfitCents: 0,
+  };
+  for (const product of products) {
+    totals.units += product.units;
+    totals.revenueCents += product.revenueCents;
+    totals.cogsCents =
+      totals.cogsCents === null || product.cogsCents === null
+        ? null
+        : totals.cogsCents + product.cogsCents;
+  }
+  totals.grossProfitCents =
+    totals.cogsCents === null ? null : totals.revenueCents - totals.cogsCents;
+  return totals;
+};
+
+export interface CategorySales {
+  id: string;
+  name: string;
+  units: number;
+}
+
+/** Best-selling category first. */
+export const buildCategorySales = (products: readonly ApiProductSales[]): CategorySales[] => {
+  const byId = new Map<string, CategorySales>();
+  for (const product of products) {
+    const id = categoryIdOf(product);
+    const current = byId.get(id) ?? {
+      id,
+      name: product.category?.name ?? UNCATEGORIZED_NAME,
+      units: 0,
+    };
+    current.units += product.units;
+    byId.set(id, current);
+  }
+  return [...byId.values()].sort((a, b) => b.units - a.units || a.name.localeCompare(b.name));
+};
+
+/** Packs holding at least one of the products shown. */
+export const packsHolding = (
+  packs: readonly ApiPackRate[],
+  products: readonly ApiProductSales[],
+): ApiPackRate[] => {
+  const shown = new Set(products.map((product) => product.productId));
+  return packs.filter((pack) => pack.productIds.some((productId) => shown.has(productId)));
+};
+
+/** Gross profit over revenue. Null when either is unknown or nothing was taken. */
+export const marginOf = ({
+  revenueCents,
+  grossProfitCents,
+}: {
+  revenueCents: number;
+  grossProfitCents: number | null;
+}): number | null =>
+  grossProfitCents === null || revenueCents <= 0 ? null : grossProfitCents / revenueCents;

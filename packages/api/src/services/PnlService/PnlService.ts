@@ -120,7 +120,8 @@ export interface PackRate {
   packName: string;
   /** Set by the fastest flavor. Null when no flavor has a rate. */
   boxesPer30Days: number | null;
-  contentCount: number;
+  /** Every product in the pack, so a page can filter packs by category. */
+  productIds: string[];
   fastest: PackFlavor | null;
   /** Null when the pack has only one flavor with a rate. */
   slowest: PackFlavor | null;

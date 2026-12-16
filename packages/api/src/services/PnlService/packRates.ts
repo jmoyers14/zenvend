@@ -53,7 +53,7 @@ export const buildPackRates = ({
         packId: pack.id,
         packName: pack.name,
         boxesPer30Days: fastest?.boxes ?? null,
-        contentCount: pack.contents.length,
+        productIds: pack.contents.map((content) => content.productId),
         fastest: fastest && flavorOf(fastest),
         slowest: slowest && flavorOf(slowest),
         isRecentlyBought: recentlyBoughtPackIds.has(pack.id),

@@ -1,0 +1,106 @@
+import { describe, expect, it } from "bun:test";
+import type { ApiPackRate, ApiProductSales } from "../../apiTypes.ts";
+import {
+  buildCategoryFilterGroups,
+  buildCategorySales,
+  marginOf,
+  packsHolding,
+  productsMatching,
+  salesTotalsOf,
+} from "./salesView.ts";
+
+const SODA = { id: "soda", name: "Soda", group: "drinks" as const };
+const CANDY = { id: "candy", name: "Candy", group: "snacks" as const };
+
+const product = (
+  productId: string,
+  category: ApiProductSales["category"],
+  over: Partial<ApiProductSales> = {},
+): ApiProductSales => ({
+  productId,
+  productName: productId,
+  category,
+  units: 10,
+  revenueCents: 2000,
+  cogsCents: 800,
+  grossProfitCents: 1200,
+  perDay: 1,
+  machineCount: 1,
+  ...over,
+});
+
+const COKE = product("Coke", SODA);
+const PEPSI = product("Pepsi", SODA, { units: 4, revenueCents: 800, cogsCents: null, grossProfitCents: null });
+const REESES = product("Reese's", CANDY, { units: 6 });
+const MYSTERY = product("Mystery", null, { units: 1 });
+
+describe("category filter", () => {
+  it("offers only groups and categories with sales, uncategorized under other", () => {
+    expect(buildCategoryFilterGroups([COKE, REESES, MYSTERY])).toEqual([
+      { group: "drinks", categories: [{ id: "soda", name: "Soda" }] },
+      { group: "snacks", categories: [{ id: "candy", name: "Candy" }] },
+      { group: "other", categories: [{ id: "uncategorized", name: "Uncategorized" }] },
+    ]);
+  });
+
+  it("matches a whole group or one category", () => {
+    const all = [COKE, PEPSI, REESES, MYSTERY];
+
+    expect(productsMatching(all, "group:drinks")).toEqual([COKE, PEPSI]);
+    expect(productsMatching(all, "category:candy")).toEqual([REESES]);
+    expect(productsMatching(all, "category:uncategorized")).toEqual([MYSTERY]);
+    expect(productsMatching(all, "all")).toEqual(all);
+  });
+});
+
+describe("salesTotalsOf", () => {
+  it("adds up units and revenue, and leaves COGS unknown if any product's is", () => {
+    expect(salesTotalsOf([COKE, PEPSI])).toEqual({
+      units: 14,
+      revenueCents: 2800,
+      cogsCents: null,
+      grossProfitCents: null,
+    });
+    expect(salesTotalsOf([COKE, REESES])).toEqual({
+      units: 16,
+      revenueCents: 4000,
+      cogsCents: 1600,
+      grossProfitCents: 2400,
+    });
+  });
+});
+
+describe("buildCategorySales", () => {
+  it("totals units by category, best seller first", () => {
+    expect(buildCategorySales([REESES, COKE, PEPSI])).toEqual([
+      { id: "soda", name: "Soda", units: 14 },
+      { id: "candy", name: "Candy", units: 6 },
+    ]);
+  });
+});
+
+describe("packsHolding", () => {
+  it("keeps the packs that hold a product shown", () => {
+    const pack = (packId: string, productIds: string[]): ApiPackRate => ({
+      packId,
+      packName: packId,
+      boxesPer30Days: 1,
+      productIds,
+      fastest: null,
+      slowest: null,
+      isRecentlyBought: false,
+    });
+
+    expect(
+      packsHolding([pack("Coke 35", ["Coke"]), pack("Candy box", ["Reese's", "Twix"])], [REESES]),
+    ).toEqual([pack("Candy box", ["Reese's", "Twix"])]);
+  });
+});
+
+describe("marginOf", () => {
+  it("is unknown without a profit or a sale", () => {
+    expect(marginOf({ revenueCents: 2000, grossProfitCents: 1200 })).toBe(0.6);
+    expect(marginOf({ revenueCents: 2000, grossProfitCents: null })).toBeNull();
+    expect(marginOf({ revenueCents: 0, grossProfitCents: 0 })).toBeNull();
+  });
+});
