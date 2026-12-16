@@ -26,6 +26,7 @@ import {
   PURCHASE_SERVICE_TOKEN,
   VISIT_SERVICE_TOKEN,
   PNL_SERVICE_TOKEN,
+  SALES_SERVICE_TOKEN,
   INVENTORY_SERVICE_TOKEN,
   STORAGE_COUNT_SERVICE_TOKEN,
   INVENTORY_REPORT_SERVICE_TOKEN,
@@ -47,6 +48,7 @@ import { PlanogramServiceImpl } from "./PlanogramService/PlanogramServiceImpl.ts
 import { PurchaseServiceImpl } from "./PurchaseService/PurchaseServiceImpl.ts";
 import { VisitServiceImpl } from "./VisitService/VisitServiceImpl.ts";
 import { PnlServiceImpl } from "./PnlService/PnlServiceImpl.ts";
+import { SalesServiceImpl } from "./SalesService/SalesServiceImpl.ts";
 import { InventoryServiceImpl } from "./InventoryService/InventoryServiceImpl.ts";
 import { StorageCountServiceImpl } from "./StorageCountService/StorageCountServiceImpl.ts";
 import { InventoryReportServiceImpl } from "./InventoryReportService/InventoryReportServiceImpl.ts";
@@ -104,6 +106,7 @@ container.registerSingleton(PLANOGRAM_SERVICE_TOKEN, PlanogramServiceImpl);
 container.registerSingleton(PURCHASE_SERVICE_TOKEN, PurchaseServiceImpl);
 container.registerSingleton(VISIT_SERVICE_TOKEN, VisitServiceImpl);
 container.registerSingleton(PNL_SERVICE_TOKEN, PnlServiceImpl);
+container.registerSingleton(SALES_SERVICE_TOKEN, SalesServiceImpl);
 container.registerSingleton(INVENTORY_SERVICE_TOKEN, InventoryServiceImpl);
 container.registerSingleton(STORAGE_COUNT_SERVICE_TOKEN, StorageCountServiceImpl);
 container.registerSingleton(INVENTORY_REPORT_SERVICE_TOKEN, InventoryReportServiceImpl);

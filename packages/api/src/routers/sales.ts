@@ -19,6 +19,6 @@ export const salesRouter = router({
   byProduct: orgProtectedProcedure
     .input(salesByProductInput)
     .query(({ ctx, input }) =>
-      ctx.services.pnlService.productSales(ctx.auth.orgId, input),
+      ctx.services.salesService.productSales(ctx.auth.orgId, input),
     ),
 });

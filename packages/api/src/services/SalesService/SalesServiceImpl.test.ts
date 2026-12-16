@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import type { RemovalReason } from "@zenvend/domain";
-import { PnlServiceImpl } from "./PnlServiceImpl.ts";
-import type { ProductSales, SalesReport } from "./PnlService.ts";
+import { PnlServiceImpl } from "../PnlService/PnlServiceImpl.ts";
+import { SalesServiceImpl } from "./SalesServiceImpl.ts";
+import type { ProductSales, SalesReport } from "./SalesService.ts";
 import {
   FakeCategoryRepository,
   FakeLocationRepository,
@@ -34,7 +35,7 @@ interface Count {
   priceCents?: number;
 }
 
-describe("PnlService.productSales", () => {
+describe("SalesService.productSales", () => {
   let visits: FakeVisitRepository;
   let machines: FakeMachineRepository;
   let locations: FakeLocationRepository;
@@ -43,7 +44,7 @@ describe("PnlService.productSales", () => {
   let planograms: FakePlanogramRepository;
   let categories: FakeCategoryRepository;
   let packs: FakePackRepository;
-  let service: PnlServiceImpl;
+  let service: SalesServiceImpl;
   let keySeq = 0;
 
   beforeEach(() => {
@@ -55,7 +56,7 @@ describe("PnlService.productSales", () => {
     purchases = new FakePurchaseRepository();
     planograms = new FakePlanogramRepository();
     packs = new FakePackRepository();
-    service = new PnlServiceImpl(
+    service = new SalesServiceImpl(
       visits,
       machines,
       locations,
@@ -471,7 +472,7 @@ describe("PnlService.productSales", () => {
 
     const [sales, sheet] = await Promise.all([
       service.productSales(ORG, october),
-      service.sheet(ORG, october),
+      new PnlServiceImpl(visits, machines, locations, products, purchases).sheet(ORG, october),
     ]);
 
     const sheetItems = sheet.locations.flatMap((location) =>

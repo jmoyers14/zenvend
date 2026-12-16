@@ -16,6 +16,7 @@ import {
   PURCHASE_SERVICE_TOKEN,
   VISIT_SERVICE_TOKEN,
   PNL_SERVICE_TOKEN,
+  SALES_SERVICE_TOKEN,
   INVENTORY_SERVICE_TOKEN,
   STORAGE_COUNT_SERVICE_TOKEN,
   INVENTORY_REPORT_SERVICE_TOKEN,
@@ -43,6 +44,7 @@ import type { PlanogramService } from "./services/PlanogramService/PlanogramServ
 import type { PurchaseService } from "./services/PurchaseService/PurchaseService.ts";
 import type { VisitService } from "./services/VisitService/VisitService.ts";
 import type { PnlService } from "./services/PnlService/PnlService.ts";
+import type { SalesService } from "./services/SalesService/SalesService.ts";
 import type { InventoryService } from "./services/InventoryService/InventoryService.ts";
 import type { StorageCountService } from "./services/StorageCountService/StorageCountService.ts";
 import type { InventoryReportService } from "./services/InventoryReportService/InventoryReportService.ts";
@@ -125,6 +127,7 @@ export async function createContext(
       purchaseService: container.resolve<PurchaseService>(PURCHASE_SERVICE_TOKEN),
       visitService: container.resolve<VisitService>(VISIT_SERVICE_TOKEN),
       pnlService: container.resolve<PnlService>(PNL_SERVICE_TOKEN),
+      salesService: container.resolve<SalesService>(SALES_SERVICE_TOKEN),
       inventoryService: container.resolve<InventoryService>(INVENTORY_SERVICE_TOKEN),
       storageCountService: container.resolve<StorageCountService>(STORAGE_COUNT_SERVICE_TOKEN),
       inventoryReportService: container.resolve<InventoryReportService>(INVENTORY_REPORT_SERVICE_TOKEN),

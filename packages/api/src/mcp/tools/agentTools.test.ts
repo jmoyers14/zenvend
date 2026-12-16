@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { PnlTotals, SlotInterval } from "@zenvend/domain";
 import type { AgentIdentity } from "../../services/AuthService/AuthService.ts";
 import type { MachinePnl } from "../../services/PnlService/PnlService.ts";
-import { coverageOf } from "../../services/PnlService/pnlCoverage.ts";
+import { coverageOf } from "../../services/pnlCoverage.ts";
 import type { Visit } from "../../services/VisitService/VisitService.ts";
 import { type AgentServices, AgentToolError } from "./AgentTool.ts";
 import { expiringStock } from "./expiringStock.ts";

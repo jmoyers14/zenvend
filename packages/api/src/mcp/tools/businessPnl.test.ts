@@ -3,11 +3,8 @@ import { endOfBusinessDay, type RemovalReason, startOfBusinessDay } from "@zenve
 import type { AgentIdentity } from "../../services/AuthService/AuthService.ts";
 import { PnlServiceImpl } from "../../services/PnlService/PnlServiceImpl.ts";
 import {
-  FakeCategoryRepository,
   FakeLocationRepository,
   FakeMachineRepository,
-  FakePackRepository,
-  FakePlanogramRepository,
   FakeProductRepository,
   FakePurchaseRepository,
   FakeVisitRepository,
@@ -57,16 +54,7 @@ describe("business_pnl", () => {
     locations = new FakeLocationRepository();
     const products = new FakeProductRepository();
     purchases = new FakePurchaseRepository();
-    pnlService = new PnlServiceImpl(
-      visits,
-      machines,
-      locations,
-      products,
-      purchases,
-      new FakePlanogramRepository(),
-      new FakeCategoryRepository(),
-      new FakePackRepository(),
-    );
+    pnlService = new PnlServiceImpl(visits, machines, locations, products, purchases);
 
     gymId = locations.seed(ORG, locationInput({ name: "Riverside Gym" })).id;
     laundromatId = locations.seed(ORG, locationInput({ name: "Oak St Laundromat" })).id;
