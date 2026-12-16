@@ -7,6 +7,7 @@ export interface Product {
   name: string;
   /** UNIT barcodes (on the single item), normalized to GTIN-14. */
   barcodes: string[];
+  /** The category's name. */
   category: string;
   /** Feeds California's vending tax rules (CDTFA pub. 118) in reporting. */
   taxClass: string | null;
@@ -19,4 +20,7 @@ export interface Product {
   updatedAt: string;
 }
 
-export type ProductInput = Omit<Product, "id" | "createdAt" | "updatedAt">;
+export type ProductInput = Omit<
+  Product,
+  "id" | "category" | "createdAt" | "updatedAt"
+> & { categoryId: string };

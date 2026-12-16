@@ -7,6 +7,7 @@ import {
   MACHINE_SERVICE_TOKEN,
   MACHINE_TEMPLATE_SERVICE_TOKEN,
   PRODUCT_SERVICE_TOKEN,
+  CATEGORY_SERVICE_TOKEN,
   PRICING_SERVICE_TOKEN,
   PRODUCT_DETAIL_SERVICE_TOKEN,
   PRODUCT_DATA_SERVICE_TOKEN,
@@ -32,6 +33,7 @@ import type { AddressService } from "./services/AddressService/AddressService.ts
 import type { LocationService } from "./services/LocationService/LocationService.ts";
 import type { MachineService } from "./services/MachineService/MachineService.ts";
 import type { MachineTemplateService } from "./services/MachineTemplateService/MachineTemplateService.ts";
+import type { CategoryService } from "./services/CategoryService/CategoryService.ts";
 import type { ProductService } from "./services/ProductService/ProductService.ts";
 import type { PricingService } from "./services/PricingService/PricingService.ts";
 import type { ProductDetailService } from "./services/ProductDetailService/ProductDetailService.ts";
@@ -108,6 +110,7 @@ export async function createContext(
         MACHINE_TEMPLATE_SERVICE_TOKEN,
       ),
       productService: container.resolve<ProductService>(PRODUCT_SERVICE_TOKEN),
+      categoryService: container.resolve<CategoryService>(CATEGORY_SERVICE_TOKEN),
       pricingService: container.resolve<PricingService>(PRICING_SERVICE_TOKEN),
       productDetailService: container.resolve<ProductDetailService>(
         PRODUCT_DETAIL_SERVICE_TOKEN,

@@ -1011,6 +1011,14 @@ paths:
                 category:
                   type: string
                   minLength: 1
+                categoryGroup:
+                  description: The group for a category this name creates. Defaults to other;
+                    ignored for an existing category.
+                  type: string
+                  enum:
+                    - drinks
+                    - snacks
+                    - other
                 taxClass:
                   default: null
                   type:

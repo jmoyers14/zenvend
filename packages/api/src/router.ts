@@ -3,6 +3,7 @@ import { addressRouter } from "./routers/address.ts";
 import { authRouter } from "./routers/auth.ts";
 import { barcodesRouter } from "./routers/barcodes.ts";
 import { candidatesRouter } from "./routers/candidates.ts";
+import { categoriesRouter } from "./routers/categories.ts";
 import { inventoryRouter } from "./routers/inventory.ts";
 import { storageCountsRouter } from "./routers/storageCounts.ts";
 import { inventoryReportsRouter } from "./routers/inventoryReports.ts";
@@ -22,6 +23,7 @@ export const appRouter = router({
   auth: authRouter,
   barcodes: barcodesRouter,
   candidates: candidatesRouter,
+  categories: categoriesRouter,
   inventory: inventoryRouter,
   storageCounts: storageCountsRouter,
   inventoryReports: inventoryReportsRouter,

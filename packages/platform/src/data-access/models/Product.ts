@@ -12,7 +12,11 @@ const productSchema = new Schema(
     // UNIT barcodes (on the single item), normalized to GTIN-14. One product
     // can ship under several; a code belongs to one product or pack per org.
     barcodes: { type: [String], default: [] },
-    category: { type: String, required: true, trim: true },
+    categoryId: {
+      type: Schema.Types.ObjectId,
+      ref: "Category",
+      required: true,
+    },
     taxClass: { type: String, default: null, trim: true },
     // From the catalog lookup (or hand-set). Hotlinked for now.
     imageUrl: { type: String, default: null, trim: true },

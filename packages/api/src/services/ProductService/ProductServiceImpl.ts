@@ -17,11 +17,15 @@ import {
   normalizeBarcodes,
 } from "../barcodeOwnership.ts";
 import { ServiceError } from "../errors.ts";
-import type { ProductService } from "./ProductService.ts";
+import type { CategoryService } from "../CategoryService/CategoryService.ts";
+import { CATEGORY_SERVICE_TOKEN } from "../tokens.ts";
+import type { ProductDraft, ProductService } from "./ProductService.ts";
 
 /**
  * Product business rules:
  *  - normalize text fields;
+ *  - the category arrives by name and is stored by id, found or created by
+ *    the category service;
  *  - unit barcodes are validated and normalized to GTIN-14, and each must be
  *    unique across products AND against pack case codes — one barcode can
  *    never mean both a can and a case;
@@ -39,6 +43,8 @@ export class ProductServiceImpl implements ProductService {
     private readonly planograms: PlanogramRepository,
     @inject(PACK_REPOSITORY_TOKEN)
     private readonly packs: PackRepository,
+    @inject(CATEGORY_SERVICE_TOKEN)
+    private readonly categories: CategoryService,
   ) {}
 
   private get barcodeRepositories() {
@@ -53,20 +59,28 @@ export class ProductServiceImpl implements ProductService {
     return this.products.findById(orgId, id);
   }
 
-  async create(orgId: string, input: ProductInput): Promise<Product> {
-    return this.products.create(orgId, await this.validate(orgId, input, null));
+  // The category is created last, so a request that fails never leaves one behind.
+  async create(orgId: string, draft: ProductDraft): Promise<Product> {
+    const input = await this.buildInput(orgId, draft, null);
+    const category = await this.findOrCreateCategory(orgId, draft);
+    return this.products.create(orgId, { ...input, categoryId: category.id });
   }
 
   async update(
     orgId: string,
     id: string,
-    input: ProductInput,
+    draft: ProductDraft,
   ): Promise<Product> {
-    const updated = await this.products.update(
-      orgId,
-      id,
-      await this.validate(orgId, input, id),
-    );
+    const current = await this.products.findById(orgId, id);
+    if (!current) {
+      throw new ServiceError("NOT_FOUND", "Product not found");
+    }
+    const input = await this.buildInput(orgId, draft, id);
+    const category = await this.findOrCreateCategory(orgId, draft);
+    const updated = await this.products.update(orgId, id, {
+      ...input,
+      categoryId: category.id,
+    });
     if (!updated) {
       throw new ServiceError("NOT_FOUND", "Product not found");
     }
@@ -112,34 +126,36 @@ export class ProductServiceImpl implements ProductService {
     return updated;
   }
 
-  private async validate(
+  private async buildInput(
     orgId: string,
-    input: ProductInput,
+    draft: ProductDraft,
     excludeId: string | null,
-  ): Promise<ProductInput> {
-    const data = normalize(input);
-    const barcodes = normalizeBarcodes(data.barcodes);
+  ): Promise<Omit<ProductInput, "categoryId">> {
+    const barcodes = normalizeBarcodes(draft.barcodes);
     await ensureBarcodesAreFree(this.barcodeRepositories, orgId, barcodes, {
       kind: "product",
       id: excludeId,
     });
-    return { ...data, barcodes };
+    return {
+      name: draft.name.trim(),
+      barcodes,
+      taxClass: clean(draft.taxClass),
+      imageUrl: clean(draft.imageUrl),
+      defaultPriceCents: draft.defaultPriceCents,
+      active: draft.active,
+      tracksExpiration: draft.tracksExpiration,
+    };
+  }
+
+  private findOrCreateCategory(orgId: string, draft: ProductDraft) {
+    return this.categories.findOrCreate(orgId, {
+      name: draft.category,
+      group: draft.categoryGroup ?? "other",
+    });
   }
 }
 
-function normalize(input: ProductInput): ProductInput {
-  const clean = (value: string | null): string | null => {
-    const trimmed = value?.trim();
-    return trimmed ? trimmed : null;
-  };
-  return {
-    name: input.name.trim(),
-    barcodes: input.barcodes,
-    category: input.category.trim(),
-    taxClass: clean(input.taxClass),
-    imageUrl: clean(input.imageUrl),
-    defaultPriceCents: input.defaultPriceCents,
-    active: input.active,
-    tracksExpiration: input.tracksExpiration,
-  };
+function clean(value: string | null): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
 }

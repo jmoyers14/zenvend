@@ -1,0 +1,45 @@
+{
+  "orgId": "org_3M77tKRt7PqSkEEy4I8TqwGhzHp",
+  "categories": [
+    { "name": "Soda", "group": "drinks" },
+    { "name": "Energy drinks", "group": "drinks" },
+    { "name": "Sports drinks", "group": "drinks" },
+    { "name": "Water", "group": "drinks" },
+    { "name": "Chips", "group": "snacks" },
+    { "name": "Candy", "group": "snacks" },
+    { "name": "Cookies & crackers", "group": "snacks" },
+    { "name": "Bars", "group": "snacks" },
+    { "name": "Nuts & mixes", "group": "snacks" },
+    { "name": "Noodles", "group": "snacks" },
+    { "name": "Pastries", "group": "other" },
+    { "name": "Gum", "group": "other" }
+  ],
+  "byCategory": {
+    "soda": "Soda",
+    "energy drink": "Energy drinks",
+    "sports drink": "Sports drinks",
+    "drink": "Water",
+    "chips": "Chips",
+    "4": "Chips",
+    "candy": "Candy",
+    "chocolate": "Candy",
+    "cookies": "Cookies & crackers",
+    "snack bar": "Bars",
+    "protein bar": "Bars",
+    "nuts": "Nuts & mixes",
+    "soup": "Noodles",
+    "ramen": "Noodles",
+    "pastry": "Pastries",
+    "gum": "Gum"
+  },
+  "byProduct": {
+    "6af1015790145a7b570cb962": "Soda",
+    "6af670f4f2e20f8cae353852": "Sports drinks",
+    "6af6695df2e20f8cae353839": "Water",
+    "6ae2a2594dead55647c67061": "Cookies & crackers",
+    "6ae2a2594dead55647c67063": "Cookies & crackers",
+    "6ae2a2594dead55647c67062": "Cookies & crackers",
+    "6ae2a25a4dead55647c67064": "Cookies & crackers",
+    "6ae40385af899bab818b366f": "Pastries"
+  }
+}

@@ -58,7 +58,7 @@ describe.skipIf(!ENABLED)("ObjectId refs under $lookup", () => {
     const product = await ProductModel.create({
       orgId: ORG,
       name: "Coke",
-      category: "drink",
+      categoryId: new mongoose.Types.ObjectId(),
       defaultPriceCents: 175,
     });
     productId = product._id;

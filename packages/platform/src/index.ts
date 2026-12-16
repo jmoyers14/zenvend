@@ -20,6 +20,7 @@ export * from "./data-access/repositories/LocationRepository/LocationRepository.
 export * from "./data-access/repositories/MachineRepository/MachineRepository.ts";
 export * from "./data-access/repositories/MachineTemplateRepository/MachineTemplateRepository.ts";
 export * from "./data-access/repositories/ProductRepository/ProductRepository.ts";
+export * from "./data-access/repositories/CategoryRepository/CategoryRepository.ts";
 export * from "./data-access/repositories/PlanogramRepository/PlanogramRepository.ts";
 export * from "./data-access/repositories/PurchaseRepository/PurchaseRepository.ts";
 export * from "./data-access/repositories/VisitRepository/VisitRepository.ts";
