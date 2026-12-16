@@ -1,5 +1,5 @@
 import type { IntervalPnlRow } from "@zenvend/domain";
-import type { PnlCoverage } from "./PnlService.ts";
+import type { PnlCoverage } from "./PnlService/PnlService.ts";
 
 /** How many slot-intervals have a sold figure, and why the rest don't. */
 export const coverageOf = (rows: readonly IntervalPnlRow[]): PnlCoverage => {

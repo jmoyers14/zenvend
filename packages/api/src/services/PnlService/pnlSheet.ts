@@ -1,5 +1,5 @@
 import { buildPnlTotals, type PnlRows } from "@zenvend/domain";
-import { coverageOf } from "./pnlCoverage.ts";
+import { coverageOf } from "../pnlCoverage.ts";
 import type {
   PnlSheet,
   PnlSheetItem,

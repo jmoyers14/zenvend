@@ -15,6 +15,7 @@ import { VersionFooter } from "./VersionFooter.tsx";
 // `exact` keeps the Dashboard tab from matching every nested route under "/".
 const TABS: { to: string; label: string; exact?: boolean }[] = [
   { to: "/", label: "Dashboard", exact: true },
+  { to: "/product-performance", label: "Performance" },
   { to: "/locations", label: "Locations" },
   { to: "/machines", label: "Machines" },
   { to: "/products", label: "Products" },

@@ -18,6 +18,7 @@ export const PLANOGRAM_SERVICE_TOKEN = "PlanogramService";
 export const PURCHASE_SERVICE_TOKEN = "PurchaseService";
 export const VISIT_SERVICE_TOKEN = "VisitService";
 export const PNL_SERVICE_TOKEN = "PnlService";
+export const PRODUCT_PERFORMANCE_SERVICE_TOKEN = "ProductPerformanceService";
 export const INVENTORY_SERVICE_TOKEN = "InventoryService";
 export const STORAGE_COUNT_SERVICE_TOKEN = "StorageCountService";
 export const INVENTORY_REPORT_SERVICE_TOKEN = "InventoryReportService";
