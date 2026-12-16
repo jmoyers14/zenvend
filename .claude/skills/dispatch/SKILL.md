@@ -74,6 +74,10 @@ this repo (or a worktree of it) may be accepted: `send-keys <name> down`, then
 Before prompting an agent the developer may have typed into, read the pane and
 check the `❯` line is empty.
 
+A long prompt can arrive as `[Pasted text #1]` in the input box without being
+sent. After prompting, read the pane; if the `❯` line still holds the paste,
+`herdr agent send-keys <name> enter`.
+
 Names: `w-<slug>` for workers and `r-<slug>` for reviewers, using the branch's
 slug (`feat/storage-counts` → `w-storage-counts`, `r-storage-counts`). The PR
 number goes in the reviewer's brief, not its name.
@@ -117,7 +121,16 @@ You're the reviewer for Zenvend PR #<n> (<branch>, card "<title>"). Your brief
 overrides the captain role described in CLAUDE.md. Follow docs/review-prompt.md
 exactly and review PR #<n> now. Reply with the report. I'll send "re-review"
 after fixes.
+
+What was asked for (check the PR against it):
+Goal: <the Goal from the worker's brief>
+Done when: <the Done when from the worker's brief>
+Spec: <path under docs/, or "none">
+Changed since the worker's brief: <decisions the developer made mid-PR, or "nothing">
 ```
+
+Copy Goal and Done when from the worker's brief word for word, so both agents
+work from the same statement of the card.
 
 ## 4. The review loop
 
@@ -152,10 +165,9 @@ After the developer approves PR #n:
    reads the PR title as the commit.
 2. Exit each agent (`herdr agent send-keys <name> ctrl+c`, twice) and stop any
    dev server it started.
-3. Remove each worktree. `herdr worktree remove` always calls herdr's own
-   `.claude` symlink dirty, so first check `git status --porcelain` shows
+3. Remove each worktree. First check `git status --porcelain` shows
    nothing else and HEAD matches the PR's `headRefOid`, then:
-   `herdr worktree remove --workspace <workspace-id> --force`, and
+   `herdr worktree remove --workspace <workspace-id>`, and
    `git branch -D <branch>` for the local branch the squash left behind.
 4. Move the card to `done`, noting the PR and anything the PR listed as
    Follow-ups or Not verified.
