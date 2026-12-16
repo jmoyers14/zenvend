@@ -316,6 +316,29 @@ reflects recent selling and "all time" the whole history.
 Because each machine's rate stands alone, the machine filter (step 9) is the
 same sum over the selected machines.
 
+#### One function owns the rule
+
+Which machines count toward the rate is a business rule Jeremy expects to tune
+(the 7 days, or what "still carries it" means). It lives in **one small pure
+function**, with its threshold beside it, so changing the rule is a one-place
+edit with one set of tests:
+
+```ts
+const MINIMUM_KNOWN_DAYS = 7;
+
+/** Whether a machine's pace counts toward a product's rate. Its sales count
+ *  in units and revenue regardless. */
+const countsTowardRate = (machine: {
+  isCarrying: boolean;
+  knownDays: number;
+}): boolean => machine.isCarrying && machine.knownDays >= MINIMUM_KNOWN_DAYS;
+```
+
+The rate itself (`perDay`) is computed by a second pure function that sums
+`units ÷ knownDays` over the machines `countsTowardRate` accepts and returns
+null when there are none. Nothing else repeats either check. Names are the
+builder's to refine; the single place is not.
+
 ### 7. Category and group totals
 
 Group the products by `category.id`; sum units, revenue and profit. Groups
@@ -381,6 +404,8 @@ Y slots skipped, Z product changes." Drink machines that are never counted
 - Unknown intervals add nothing and are counted in coverage.
 - A negative interval nets against the next one.
 - Revenue uses the opening visit's price after a price change.
+- `countsTowardRate`: carrying with 7 days counts; 6 days doesn't; not
+  carrying with 30 days doesn't.
 - Rate: each worked example in section 6 is a test with the same numbers
   (Reese's 26 units at 0.76 a day; Coke two slots 2.7; two machines 2; moved
   1.17; last 30 days unchanged for machine A).
@@ -396,11 +421,9 @@ Y slots skipped, Z product changes." Drink machines that are never counted
 - "Stocked but not selling": out for now (Jeremy, 2026-12-16).
 - Minimum known days: 7 before a machine's rate counts (Jeremy, 2026-12-16).
 - Pack rule: boxes per 30 days set by the fastest flavor (Jeremy, 2026-12-16).
-
-## Open questions for Jeremy
-
-1. **Swapped-out machines.** A machine that no longer carries the product adds
-   to units and revenue but not to the rate. Agreed?
+- A machine's pace counts toward the rate only if it still carries the product
+  and has at least 7 known days; its sales always count in units and revenue
+  (Jeremy, 2026-12-16).
 
 ## Left to the builder
 
