@@ -36,7 +36,7 @@ export interface CategoryChange {
   name: string;
   group: CategoryGroup;
   /** Null when the category is new. */
-  previousGroup: CategoryGroup | null;
+  previous: { name: string; group: CategoryGroup } | null;
 }
 
 export interface ProductMove {
@@ -48,6 +48,8 @@ export interface ProductMove {
 
 export interface CategoryPlan {
   categoryChanges: CategoryChange[];
+  /** Categories not in the target list; their products move first. */
+  categoryRemovals: ExistingCategory[];
   productMoves: ProductMove[];
   unchangedCount: number;
   /** Anything that stops the plan being applied. */
@@ -57,9 +59,11 @@ export interface CategoryPlan {
 export const categoryKeyFor = (name: string): string => name.trim().toLowerCase();
 
 /**
- * A product that already refers to a category keeps it unless `byProduct`
+ * A product whose category is on the target list keeps it unless `byProduct`
  * names it: its old free-text category may be stale, so re-running the
- * migration never undoes a change made in the app.
+ * migration never undoes a change made in the app. A category off the list
+ * (created by a save before the migration ran) is mapped through
+ * `byCategory` like a free-text name, then removed.
  */
 export const buildCategoryPlan = (
   mapping: CategoryMapping,
@@ -103,11 +107,15 @@ export const buildCategoryPlan = (
   const categoryChanges: CategoryChange[] = [];
   for (const target of targetByKey.values()) {
     const current = existingByKey.get(categoryKeyFor(target.name));
-    if (current?.group === target.group) {
+    if (current?.name === target.name && current.group === target.group) {
       continue;
     }
-    categoryChanges.push({ ...target, previousGroup: current?.group ?? null });
+    categoryChanges.push({
+      ...target,
+      previous: current ? { name: current.name, group: current.group } : null,
+    });
   }
+  const categoryRemovals = existing.filter((category) => !targetByKey.has(categoryKeyFor(category.name)));
 
   const existingNameById = new Map(existing.map((category) => [category.id, category.name]));
   const productMoves: ProductMove[] = [];
@@ -115,7 +123,7 @@ export const buildCategoryPlan = (
   for (const product of products) {
     const currentName = product.categoryId ? (existingNameById.get(product.categoryId) ?? null) : null;
     const from = currentName ?? product.legacyCategory ?? "(none)";
-    const to = targetFor(product, currentName, { byCategory, byProduct });
+    const to = targetFor(product, currentName, { targetByKey, byCategory, byProduct });
     if (to === undefined) {
       problems.push(`${product.name} (${product.id}): no mapping for "${from}"`);
       continue;
@@ -130,23 +138,29 @@ export const buildCategoryPlan = (
     productMoves.push({ productId: product.id, productName: product.name, from, to });
   }
 
-  return { categoryChanges, productMoves, unchangedCount, problems };
+  return { categoryChanges, categoryRemovals, productMoves, unchangedCount, problems };
 };
 
 /** The target name; null when the mapping entry is itself a problem; undefined when unmapped. */
 const targetFor = (
   product: ProductRow,
   currentName: string | null,
-  mappings: { byCategory: Map<string, string | null>; byProduct: Map<string, string | null> },
+  mappings: {
+    targetByKey: Map<string, { name: string }>;
+    byCategory: Map<string, string | null>;
+    byProduct: Map<string, string | null>;
+  },
 ): string | null | undefined => {
   if (mappings.byProduct.has(product.id)) {
     return mappings.byProduct.get(product.id);
   }
-  if (currentName !== null) {
-    return currentName;
-  }
-  if (product.legacyCategory === null) {
+  const name = currentName ?? product.legacyCategory;
+  if (name === null) {
     return undefined;
   }
-  return mappings.byCategory.get(categoryKeyFor(product.legacyCategory));
+  const key = categoryKeyFor(name);
+  if (currentName !== null && mappings.targetByKey.has(key)) {
+    return mappings.targetByKey.get(key)!.name;
+  }
+  return mappings.byCategory.get(key);
 };

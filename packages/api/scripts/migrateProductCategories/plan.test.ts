@@ -44,7 +44,7 @@ describe("buildCategoryPlan", () => {
     expect(plan.productMoves[0]?.to).toBe("Cookies & crackers");
   });
 
-  it("creates the categories that don't exist and regroups the ones in the wrong group", () => {
+  it("creates the categories that don't exist and renames or regroups the ones that differ", () => {
     const plan = buildCategoryPlan(
       mapping,
       [
@@ -55,9 +55,41 @@ describe("buildCategoryPlan", () => {
     );
 
     expect(plan.categoryChanges).toEqual([
-      { name: "Soda", group: "drinks", previousGroup: "other" },
-      { name: "Cookies & crackers", group: "snacks", previousGroup: null },
+      { name: "Soda", group: "drinks", previous: { name: "soda", group: "other" } },
+      { name: "Cookies & crackers", group: "snacks", previous: null },
     ]);
+    expect(plan.categoryRemovals).toEqual([]);
+  });
+
+  it("maps a product off a category that isn't on the list, and removes that category", () => {
+    const off = { id: "c_4", name: "4", group: "other" as const };
+    const plan = buildCategoryPlan(mapping, [off], [product({ id: "p1", legacyCategory: "4", categoryId: "c_4" })]);
+
+    expect(plan.problems).toEqual([]);
+    expect(plan.productMoves.map((move) => [move.productId, move.from, move.to])).toEqual([["p1", "4", "Chips"]]);
+    expect(plan.categoryRemovals).toEqual([off]);
+  });
+
+  it("reports a product on an off-list category the mapping doesn't cover", () => {
+    const plan = buildCategoryPlan(
+      mapping,
+      [{ id: "c_gum", name: "gum", group: "other" }],
+      [product({ id: "p1", name: "Trident", categoryId: "c_gum" })],
+    );
+
+    expect(plan.problems).toEqual(['Trident (p1): no mapping for "gum"']);
+  });
+
+  it("keeps a product on a listed category that only differs in case, which is renamed in place", () => {
+    const plan = buildCategoryPlan(
+      mapping,
+      [{ id: "c_soda", name: "soda", group: "other" }],
+      [product({ id: "p1", legacyCategory: "soda", categoryId: "c_soda" })],
+    );
+
+    expect(plan.productMoves).toEqual([]);
+    expect(plan.unchangedCount).toBe(1);
+    expect(plan.categoryChanges[0]?.previous).toEqual({ name: "soda", group: "other" });
   });
 
   it("leaves a product that already has a category where it is on a re-run", () => {
