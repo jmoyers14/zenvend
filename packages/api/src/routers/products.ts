@@ -1,3 +1,4 @@
+import { CATEGORY_GROUPS } from "@zenvend/platform";
 import { z } from "zod";
 import { orgProtectedProcedure, router } from "../trpc.ts";
 import { ANALYTICS_EVENTS } from "../analytics/events.ts";
@@ -9,7 +10,7 @@ const productInput = z.object({
   barcodes: z.array(z.string().min(1)).default([]),
   category: z.string().min(1),
   categoryGroup: z
-    .enum(["drinks", "snacks", "other"])
+    .enum(CATEGORY_GROUPS)
     .optional()
     .describe("The group for a category this name creates. Defaults to other; ignored for an existing category."),
   taxClass: z.string().nullable().default(null),

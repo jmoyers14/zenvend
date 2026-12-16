@@ -1,6 +1,5 @@
 import { Schema, model } from "mongoose";
-
-export const CATEGORY_GROUPS = ["drinks", "snacks", "other"] as const;
+import { CATEGORY_GROUPS } from "../repositories/CategoryRepository/types.ts";
 
 /**
  * A product category, managed per org. `nameKey` is the name trimmed and

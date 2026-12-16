@@ -122,4 +122,14 @@ describe("buildCategoryPlan", () => {
       "byProduct p_gone is not a product in org_1",
     ]);
   });
+
+  it("reports a group that isn't one of the category groups", () => {
+    const plan = buildCategoryPlan(
+      { ...mapping, categories: [...mapping.categories, { name: "Water", group: "drink" as never }] },
+      [],
+      [],
+    );
+
+    expect(plan.problems).toEqual(['Category "Water" has group "drink"; use one of drinks, snacks, other']);
+  });
 });

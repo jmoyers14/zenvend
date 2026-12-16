@@ -3,8 +3,7 @@
  * database holds, every category to create or regroup and every product to
  * move. Kept free of Mongo so the rules are testable.
  */
-
-export type CategoryGroup = "drinks" | "snacks" | "other";
+import { CATEGORY_GROUPS, type CategoryGroup } from "@zenvend/platform";
 
 /** The approved cleanup for one business, as committed JSON. */
 export interface CategoryMapping {
@@ -73,6 +72,10 @@ export const buildCategoryPlan = (
   const problems: string[] = [];
   const targetByKey = new Map<string, { name: string; group: CategoryGroup }>();
   for (const category of mapping.categories) {
+    // The script writes past Mongoose, so nothing else checks the JSON's groups.
+    if (!CATEGORY_GROUPS.includes(category.group)) {
+      problems.push(`Category "${category.name}" has group "${category.group}"; use one of ${CATEGORY_GROUPS.join(", ")}`);
+    }
     const key = categoryKeyFor(category.name);
     if (targetByKey.has(key)) {
       problems.push(`Category "${category.name}" is listed twice`);
