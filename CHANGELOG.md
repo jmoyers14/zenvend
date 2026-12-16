@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.0](https://github.com/jmoyers14/zenvend/compare/v1.3.0...v1.4.0) (2026-12-16)
+
+
+### Features
+
+* **api:** business_pnl MCP tool for the whole business's P&L in one call ([#117](https://github.com/jmoyers14/zenvend/issues/117)) ([50a3c01](https://github.com/jmoyers14/zenvend/commit/50a3c019ee99fcfbee6c404093ac11730d8e8a00))
+* product categories as a managed, org-scoped list ([#119](https://github.com/jmoyers14/zenvend/issues/119)) ([61be008](https://github.com/jmoyers14/zenvend/commit/61be008aa5b8b8bedead29aea310a751af4f0493))
+
 ## [1.3.0](https://github.com/jmoyers14/zenvend/compare/v1.2.0...v1.3.0) (2026-12-08)
 
 
