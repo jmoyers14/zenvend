@@ -1,4 +1,4 @@
-# Sales tab: design
+# Product performance tab: design
 
 Status: draft for Jeremy's review, 2026-12-16
 Mockup: https://claude.ai/artifact/XzZeTY1xa7paf2UAmarW4q
@@ -7,20 +7,21 @@ Mockup: https://claude.ai/artifact/XzZeTY1xa7paf2UAmarW4q
 
 Jeremy and his wife decide what to buy at Costco by feel: "we're running low on
 Coke." That works for the obvious drinks and fails for candy and chips. The
-Sales tab gives them hard numbers: what sells, how fast, and how many boxes or
+Product performance tab gives them hard numbers: what sells, how fast, and how many boxes or
 cases of each pack that comes to in a month. It is the first of three steps;
 the next two (a finished storage count, then a storage estimate with "days of
 stock left") build on the per-product rate this tab computes.
 
 ## Goals
 
-- A top-level **Sales** tab in the web nav, after Dashboard.
+- A top-level **Performance** tab in the web nav, after Dashboard (page title
+  "Product performance").
 - Periods: All time (the default), last 30 days, this month, last month,
   custom.
 - Filter by category or by group (drinks / snacks / other), and by machine.
 - Totals: units sold, revenue, gross profit.
 - Best sellers: units, per day, per 30 days, revenue, profit, margin, machines.
-- Panels: sales by category; boxes or cases per 30 days by pack.
+- Panels: units and revenue by category; boxes or cases per 30 days by pack.
 - No "stocked but not selling" list: most of the catalog sells slowly, so it
   would be noise. Add it later if it turns out to be needed.
 
@@ -34,7 +35,7 @@ stock left") build on the per-product rate this tab computes.
 
 ## Anti-goals
 
-- **Sales must never disagree with the P&L.** For any window, the Sales tab's
+- **Product performance must never disagree with the P&L.** For any window, the tab's
   units, revenue and COGS totals equal the month P&L sheet's (and
   `business_pnl`'s) for the same window. Two screens with two answers for "how
   much did we sell" would make both untrustworthy.
@@ -65,7 +66,7 @@ Other inputs:
 ### What is computed (new, not stored)
 
 ```ts
-interface ProductSales {
+interface ProductPerformance {
   productId: string;
   productName: string;
   category: { id: string; name: string; group: CategoryGroup } | null;
@@ -79,10 +80,10 @@ interface ProductSales {
   machineCount: number;         // machines with a measured interval
 }
 
-interface SalesReport {
+interface ProductPerformanceReport {
   from: string | null;          // null = all time
   to: string;
-  products: ProductSales[];     // every product with a measured interval
+  products: ProductPerformance[];     // every product with a measured interval
   totals: { units: number; revenueCents: Cents;
             cogsCents: Cents | null; grossProfitCents: Cents | null };
   coverage: PnlCoverage;        // the existing type: measured vs. not, and why
@@ -101,7 +102,7 @@ arithmetic. They are not this business's actual sales.
 
 ### 1. Units sold: the interval engine (existing)
 
-Sales are measured between two consecutive visits to the same machine, per
+Units sold are measured between two consecutive visits to the same machine, per
 (slot, product). This is `diffVisits` / `intervalsForMachine` in
 `packages/domain/src/visits/sold.ts`, the same engine the P&L uses.
 
@@ -130,7 +131,7 @@ overstating forever.
 
 An interval belongs to the period its **closing visit** falls in, exactly as
 in `buildPeriodPnl`. So "December" includes a Nov 28 → Dec 5 interval in full.
-This is what keeps Sales equal to the P&L. To get the first interval of a
+This is what keeps this tab equal to the P&L. To get the first interval of a
 window, the engine reads the last visit before `from` as a baseline and then
 drops it (`findByMachineAscending` already returns it).
 
@@ -147,8 +148,8 @@ selling at between the two visits, not today's price. Same as the P&L.
 
 `cogsForUnits(units, costBasis)` with the org's cost basis from
 `buildCostBasis(purchaseLines)`, today the all-time weighted average cost per
-unit. Sales reuses whatever the P&L uses; if the cost basis card changes it to
-a moving average, Sales follows with no change here.
+unit. This tab reuses whatever the P&L uses; if the cost basis card changes it to
+a moving average, this tab follows with no change here.
 
 A product with no purchase history has `cogsCents: null`. As in `PnlTotals`,
 the total COGS and gross profit are null if any product's is null; never a
@@ -386,23 +387,28 @@ Y slots skipped, Z product changes." Drink machines that are never counted
 
 ## Where the code goes
 
-- **`PnlService.productSales(orgId, range)`**, a new method. It loads visits
-  per machine and the cost basis the same way `sheet` does, runs
+- **`ProductPerformanceService`**, its own service in
+  `packages/api/src/services/ProductPerformanceService/`, not a method on
+  `PnlService`: features get targeted services. It loads visits per machine
+  and the cost basis the same way `PnlService.sheet` does, runs
   `buildPeriodPnl` per machine, and rolls the interval rows up by product.
-  It lives on `PnlService` because it is a re-grouping of the same P&L rows;
-  a separate service would need a copy of `buildPeriodPnl`.
+- `buildPeriodPnl` and `coverageOf` move up to `services/` (logic several
+  services share, per CLAUDE.md), so both services price intervals the same
+  way and the totals can't drift. Small loaders (cost basis, machine and
+  location names) are private copies in each service.
 - `range.from` optional (all time), and an optional `machineIds`. Without it,
   the machines are every machine with a visit in range, deleted ones included,
   like `sheet`. A machine id from another org is ignored (org scoping).
-- The roll-up (step 5), the union of spans (step 6) and the pack rule (step 8)
-  are pure functions in the service folder, tested directly with fakes.
-- **tRPC:** a `sales` router with `sales.byProduct` (query). No OpenAPI route
-  yet (no shipped client needs it).
-- **Web:** `screens/sales/SalesScreen.tsx`, nav entry after Dashboard.
+- The roll-up (step 5), the rate rule (step 6) and the pack rule (step 8) are
+  pure functions in the service folder, tested directly with fakes.
+- **tRPC:** a `productPerformance` router with a `byProduct` query. No OpenAPI
+  route yet (no shipped client needs it).
+- **Web:** `screens/productPerformance/`, nav entry "Performance" after
+  Dashboard.
 
 ## Tests that prove it
 
-- For a seeded month, `productSales` totals equal `sheet` totals (units,
+- For a seeded month, the report's totals equal `sheet` totals (units,
   revenue, COGS). This is the anti-goal as a test.
 - Unknown intervals add nothing and are counted in coverage.
 - A negative interval nets against the next one.
@@ -420,6 +426,10 @@ Y slots skipped, Z product changes." Drink machines that are never counted
 
 ## Decided
 
+- Name: "product performance", not "sales". "Sales" is kept for real
+  transaction data (e.g. from card readers) ingested later; this feature works
+  out units sold from counts (Jeremy, 2026-12-16).
+- Its own service, not part of `PnlService` (Jeremy, 2026-12-16).
 - Machine filter: in (Jeremy, 2026-12-16).
 - "Stocked but not selling": out for now (Jeremy, 2026-12-16).
 - Minimum known days: 7 before a machine's rate counts (Jeremy, 2026-12-16).
