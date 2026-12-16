@@ -1,0 +1,266 @@
+# Sales tab: design
+
+Status: draft for Jeremy's review, 2026-12-16
+Mockup: https://claude.ai/artifact/XzZeTY1xa7paf2UAmarW4q
+
+## Why
+
+Jeremy and his wife decide what to buy at Costco by feel: "we're running low on
+Coke." That works for the obvious drinks and fails for candy and chips. The
+Sales tab gives them hard numbers: what sells, how fast, and how many boxes or
+cases of each pack that comes to in a month. It is the first of three steps;
+the next two (a finished storage count, then a storage estimate with "days of
+stock left") build on the per-product rate this tab computes.
+
+## Goals
+
+- A top-level **Sales** tab in the web nav, after Dashboard.
+- Periods: All time (the default), last 30 days, this month, last month,
+  custom.
+- Filter by category or by group (drinks / snacks / other).
+- Totals: units sold, revenue, gross profit.
+- Best sellers: units, per day, per 30 days, revenue, profit, margin, machines.
+- Panels: sales by category; boxes or cases per 30 days by pack; stocked but
+  not selling.
+
+## Non-goals
+
+- No new stored data. Everything is computed on read from visits, purchases,
+  products, categories and packs.
+- No iOS screen, no MCP tool (a later card can expose the same service).
+- No forecasting beyond "at this rate." No seasonality, no trend lines.
+- No change to how the P&L computes sold units, revenue or COGS.
+
+## Anti-goals
+
+- **Sales must never disagree with the P&L.** For any window, the Sales tab's
+  units, revenue and COGS totals equal the month P&L sheet's (and
+  `business_pnl`'s) for the same window. Two screens with two answers for "how
+  much did we sell" would make both untrustworthy.
+- Never guess a sale. A slot-interval with no sold figure is left out, and the
+  page says how many were left out and why.
+
+## Data model
+
+### What is stored today (unchanged)
+
+A **visit** is one trip to one machine. Each **line** is one product in one
+slot, as found and as left:
+
+| Field | Meaning |
+|---|---|
+| `slotCode`, `productId` | Which slot, which product. A mixed slot has one line per product. |
+| `remaining` | Units found in the slot on arrival. |
+| `removed`, `removedReason` | Units pulled out (expired, damaged, destocked, ...). |
+| `added` | Units loaded. |
+| `priceCents` | The price the slot is set to as you leave it. |
+
+Other inputs:
+
+- **Purchase lines** (`productId`, `units`, cost): the cost basis.
+- **Product** → `categoryId` → **Category** (`name`, `group`). Added in #119.
+- **Pack**: `name`, `contents: [{ productId, units }]`. A way of buying.
+
+### What is computed (new, not stored)
+
+```ts
+interface ProductSales {
+  productId: string;
+  productName: string;
+  category: { id: string; name: string; group: CategoryGroup } | null;
+  units: number;                // may be negative in principle, see below
+  revenueCents: Cents;
+  cogsCents: Cents | null;      // null when the product has no cost basis
+  grossProfitCents: Cents | null;
+  /** Days the product was measurably on sale, anywhere. See "Rate". */
+  stockedDays: number;
+  machineCount: number;         // machines with a measured interval
+}
+
+interface SalesReport {
+  from: string | null;          // null = all time
+  to: string;
+  products: ProductSales[];     // every product with a measured interval
+  totals: { units: number; revenueCents: Cents;
+            cogsCents: Cents | null; grossProfitCents: Cents | null };
+  coverage: PnlCoverage;        // the existing type: measured vs. not, and why
+}
+```
+
+Categories, the per-30-day figures, the pack panel and "not selling" are all
+derived from `products` (on the server or the client, builder's call). The
+report is per org; the page filters it.
+
+## How the figures are computed
+
+The worked examples use round, made-up numbers to show the arithmetic.
+
+### 1. Units sold: the interval engine (existing)
+
+Sales are measured between two consecutive visits to the same machine, per
+(slot, product). This is `diffVisits` / `intervalsForMachine` in
+`packages/domain/src/visits/sold.ts`, the same engine the P&L uses.
+
+```
+level left at visit A  = remaining − removed + added      (levelAfter)
+sold over A → B        = level left at A − remaining found at B
+```
+
+Example: Kisco Break Room, slot B4, Coke. Nov 20: found 3, pulled 0, added 9,
+so left at 12. Nov 27: found 4. Sold 12 − 4 = **8**.
+
+An interval has **no sold figure** (status `unknown`) when:
+
+- `first-visit`: the slot or product appears for the first time, so there is no
+  "left at" to subtract from.
+- `slot-not-counted`: the slot was skipped on the closing visit.
+- `product-changed`: the slot now holds a different product; the old one's
+  leftovers are unaccounted.
+
+Unknown intervals add nothing to any figure and are reported in `coverage`.
+Sold units are **not clamped**: a −2 (a miscount, or stock added outside a
+visit) stays −2, so it nets out against the next interval instead of
+overstating forever.
+
+### 2. Which intervals belong to a period
+
+An interval belongs to the period its **closing visit** falls in, exactly as
+in `buildPeriodPnl`. So "December" includes a Nov 28 → Dec 5 interval in full.
+This is what keeps Sales equal to the P&L. To get the first interval of a
+window, the engine reads the last visit before `from` as a baseline and then
+drops it (`findByMachineAscending` already returns it).
+
+All time has no `from`, so it has no baseline: every machine's first visit is a
+first-visit interval, unmeasured. The takeover opening counts (Rich2Snack,
+Empire Vending) are first visits, so they are never booked as sales.
+
+### 3. Revenue
+
+`units × priceCents` of the **opening** visit's line: the price the slot was
+selling at between the two visits, not today's price. Same as the P&L.
+
+### 4. COGS and gross profit
+
+`cogsForUnits(units, costBasis)` with the org's cost basis from
+`buildCostBasis(purchaseLines)`, today the all-time weighted average cost per
+unit. Sales reuses whatever the P&L uses; if the cost basis card changes it to
+a moving average, Sales follows with no change here.
+
+A product with no purchase history has `cogsCents: null`. As in `PnlTotals`,
+the total COGS and gross profit are null if any product's is null; never a
+partial sum. The page shows the totals as "—" with the product named.
+
+### 5. Rolling up a product
+
+For each product: sum units, revenue and COGS over every measured interval in
+the window, across all slots and all machines. `machineCount` is the number of
+distinct machines among those intervals.
+
+### 6. Rate: per day and per 30 days
+
+```
+per day     = units ÷ stockedDays
+per 30 days = per day × 30
+```
+
+`stockedDays` is the length of the **union** of the measured intervals'
+spans (`from` → `to`), across every slot and machine holding the product.
+
+Why the union, and why these intervals:
+
+- **Same intervals as the units.** The numerator and denominator cover exactly
+  the same stretch of time, so a period boundary can't skew the rate.
+- **Only days it was on sale.** A product added two weeks ago isn't averaged
+  over the whole month. The Kisco machines started Nov 13 and the rest Oct 29;
+  dividing by days since the business began would make Kisco's products look
+  slow.
+- **Union, not sum.** Coke in three machines at once for 10 days is 10 stocked
+  days and three machines' worth of sales, which is the rate the business
+  burns through Coke. That is the number a purchase plan and "days of stock
+  left" need.
+- Gaps between measured intervals (an unmeasured interval, or a time it wasn't
+  stocked) are not counted.
+
+Example: Gatorade Cool Blue is in two machines. Measured intervals Nov 13–20
+and Nov 20–27 in one, Nov 15–22 in the other. Union: Nov 13–27 = 14 days.
+Units 11 → 0.79 a day → 24 per 30 days.
+
+### 7. Category and group totals
+
+Group the products by `category.id`; sum units, revenue and profit. Groups
+(drinks / snacks / other) sum their categories. A product with no category
+(none after the 2026-12-16 migration, but possible for a soft-deleted one)
+goes under "Uncategorized".
+
+### 8. Boxes or cases per 30 days
+
+For each active pack that contains at least one product sold in the window:
+
+```
+for each content line (productId, unitsPerBox):
+  boxes for that product = product's per-30-days ÷ unitsPerBox
+boxes per 30 days       = the largest of those
+```
+
+The largest, because the fastest-selling flavor decides when you buy the next
+box. Example, Flamin Hot variety (12 Cheetos FH, 4 Fritos FH, 4 Doritos FH,
+6 Limon, 4 Funyuns FH): Cheetos sells 10 per 30 days → 0.83 box; the others
+are lower, so **0.83 box**. The panel also shows the slowest flavor, since its
+leftovers pile up.
+
+A product in several packs (Coke 35 and Coke 24) appears under each. The panel
+lists packs bought in the last 90 days first.
+
+### 9. Stocked but not selling
+
+A product with at least 14 `stockedDays` in the window and 0 units sold (or
+fewer, net). Shows stocked days and machine count. Products with fewer than 14
+measured days aren't judged yet.
+
+### 10. Coverage line
+
+From `coverage`: "Based on N of M slot counts. Not measured: X first counts,
+Y slots skipped, Z product changes." Drink machines that are never counted
+(Green Horizons and Prographics) have no visits, so they simply don't appear.
+
+## Where the code goes
+
+- **`PnlService.productSales(orgId, range)`**, a new method. It loads visits
+  per machine and the cost basis the same way `sheet` does, runs
+  `buildPeriodPnl` per machine, and rolls the interval rows up by product.
+  It lives on `PnlService` because it is a re-grouping of the same P&L rows;
+  a separate service would need a copy of `buildPeriodPnl`.
+- `range.from` optional (all time). The machines are every machine with a
+  visit in range, deleted ones included, like `sheet`.
+- The roll-up (step 5), the union of spans (step 6) and the pack rule (step 8)
+  are pure functions in the service folder, tested directly with fakes.
+- **tRPC:** a `sales` router with `sales.byProduct` (query). No OpenAPI route
+  yet (no shipped client needs it).
+- **Web:** `screens/sales/SalesScreen.tsx`, nav entry after Dashboard.
+
+## Tests that prove it
+
+- For a seeded month, `productSales` totals equal `sheet` totals (units,
+  revenue, COGS). This is the anti-goal as a test.
+- Unknown intervals add nothing and are counted in coverage.
+- A negative interval nets against the next one.
+- Revenue uses the opening visit's price after a price change.
+- `stockedDays`: overlapping intervals across machines are counted once; a gap
+  is not counted; an interval opening before `from` counts in full.
+- All time: first visits are unmeasured.
+- Pack rule: the fastest flavor sets the box count.
+- Not selling: 14 days and 0 units appears; 13 days doesn't.
+- Org scoping on the query.
+
+## Open questions for Jeremy
+
+1. **Pack rule.** Boxes per 30 days set by the fastest flavor (never run out),
+   or by the total across flavors (average)? This spec picks the fastest.
+2. **Not-selling threshold.** 14 stocked days, or something else?
+3. **Machine filter.** The mockup has none. Wanted now, or later?
+
+## Left to the builder
+
+Server vs. client derivation of the panels; how custom dates are picked; empty
+and loading states; whether the table shows all products or the top N with
+"Show all".
