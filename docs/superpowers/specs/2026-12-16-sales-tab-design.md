@@ -298,12 +298,15 @@ spec rejects:
 #### Worked example: moved from one machine to another
 
 Jeremy's case. Reese's in A from Nov 1, sells 7 by Nov 8, taken out on Nov 8.
-Put in B on Nov 8, sells 7 by Nov 14.
+Put in B on Nov 8 (B's first count), sells 8 by Nov 15.
 
 - A: units 7, but not carrying: no rate.
-- B: units 7 over 6 days = 1.17 a day, carrying.
-- units = 14, perDay = **1.17**, not 2: the two stretches never overlapped, and
-  only B sells Reese's now.
+- B: units 8 over 7 known days = 1.14 a day, carrying, 7 days: counts.
+- units = 15, perDay = **1.14**, not 2.14: the two stretches never overlapped,
+  and only B sells Reese's now.
+
+Had B's next count come on Nov 14 (6 known days), B would be too new and
+Reese's would show "too new to tell" until B's next count.
 
 #### Worked example: a period that isn't all time
 
@@ -408,7 +411,7 @@ Y slots skipped, Z product changes." Drink machines that are never counted
   carrying with 30 days doesn't.
 - Rate: each worked example in section 6 is a test with the same numbers
   (Reese's 26 units at 0.76 a day; Coke two slots 2.7; two machines 2; moved
-  1.17; last 30 days unchanged for machine A).
+  1.14, and too new at 6 days; last 30 days unchanged for machine A).
 - All time: first visits are unmeasured.
 - Pack rule: the fastest flavor sets the box count.
 - Machine filter: two machines selling the same product give the right units
