@@ -188,7 +188,7 @@ For each machine m:
                        over measured(m)
   rate(m)          = units(m) ÷ knownDays(m)
   carrying(m)      = p still has a slot in m's layout after m's last visit up to T
-  counts(m)        = carrying(m) and knownDays(m) ≥ 7          (the 7: proposed)
+  counts(m)        = carrying(m) and knownDays(m) ≥ 7
 
 For the product:
 
@@ -394,15 +394,13 @@ Y slots skipped, Z product changes." Drink machines that are never counted
 
 - Machine filter: in (Jeremy, 2026-12-16).
 - "Stocked but not selling": out for now (Jeremy, 2026-12-16).
+- Minimum known days: 7 before a machine's rate counts (Jeremy, 2026-12-16).
+- Pack rule: boxes per 30 days set by the fastest flavor (Jeremy, 2026-12-16).
 
 ## Open questions for Jeremy
 
-1. **Minimum known days.** A machine's rate counts once it has at least 7
-   known days, "too new to tell" until then. 7, or another number?
-2. **Swapped-out machines.** A machine that no longer carries the product adds
+1. **Swapped-out machines.** A machine that no longer carries the product adds
    to units and revenue but not to the rate. Agreed?
-3. **Pack rule.** Boxes per 30 days set by the fastest flavor (never run out),
-   or by the total across flavors (average)? This spec picks the fastest.
 
 ## Left to the builder
 
