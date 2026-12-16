@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import type { RemovalReason } from "@zenvend/domain";
 import { PnlServiceImpl } from "./PnlServiceImpl.ts";
 import {
+  FakeCategoryRepository,
   FakeLocationRepository,
   FakeMachineRepository,
+  FakePackRepository,
+  FakePlanogramRepository,
   FakeProductRepository,
   FakePurchaseRepository,
   FakeVisitRepository,
@@ -42,6 +45,9 @@ describe("PnlService", () => {
       locations,
       products,
       purchases,
+      new FakePlanogramRepository(),
+      new FakeCategoryRepository(),
+      new FakePackRepository(),
     );
 
     locationId = locations.seed(ORG, locationInput({ name: "Riverside Gym" })).id;

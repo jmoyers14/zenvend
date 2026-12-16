@@ -137,6 +137,7 @@ export const buildTestAgentServices = (
         return world.pnl;
       },
       sheet: unused("pnlService.sheet"),
+      productSales: unused("pnlService.productSales"),
     },
     inventoryService: {
       value: async (_orgId, asOf): Promise<InventoryValue> => {

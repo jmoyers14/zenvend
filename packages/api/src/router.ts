@@ -15,6 +15,7 @@ import { planogramsRouter } from "./routers/planograms.ts";
 import { pnlRouter } from "./routers/pnl.ts";
 import { productsRouter } from "./routers/products.ts";
 import { purchasesRouter } from "./routers/purchases.ts";
+import { salesRouter } from "./routers/sales.ts";
 import { systemRouter } from "./routers/system.ts";
 import { visitsRouter } from "./routers/visits.ts";
 
@@ -35,6 +36,7 @@ export const appRouter = router({
   pnl: pnlRouter,
   products: productsRouter,
   purchases: purchasesRouter,
+  sales: salesRouter,
   system: systemRouter,
   visits: visitsRouter,
 });
