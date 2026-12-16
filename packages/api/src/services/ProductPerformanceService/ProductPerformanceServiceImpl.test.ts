@@ -568,12 +568,14 @@ describe("ProductPerformanceService.report", () => {
   });
 
   describe("boxes per 30 days", () => {
-    /** Sells `units` over 14 days in a machine of its own, so its pace is units ÷ 14 a day. */
-    const sells = (productId: string, units: number) => {
+    /** Sells `units` over `days` from Nov 1 in a machine of its own, so its pace is
+     *  units ÷ days a day. */
+    const sells = (productId: string, units: number, { days = 14 } = {}) => {
       const own = machine(`Machine for ${productId}`);
+      const countedOn = day(`11-${String(1 + days).padStart(2, "0")}`);
       layout(own, day("11-01"), [["A1", productId]]);
       visit(own, day("11-01"), [{ slot: "A1", product: productId, found: 0, added: 50 }]);
-      visit(own, day("11-15"), [{ slot: "A1", product: productId, found: 50 - units, added: units }]);
+      visit(own, countedOn, [{ slot: "A1", product: productId, found: 50 - units, added: units }]);
     };
     const per30Days = (units: number) => (units / 14) * 30;
     const pack = (name: string, contents: [string, number][], { active = true } = {}) =>
@@ -584,7 +586,7 @@ describe("ProductPerformanceService.report", () => {
         active,
       });
 
-    it("sets a variety box's count by its fastest flavor, and names the slowest", async () => {
+    it("gives the spec's Flamin Hot example: Cheetos at 10 per 30 days is 0.83 box", async () => {
       const [cheetos, fritos, doritos, limon, funyuns] = [
         "Cheetos FH",
         "Fritos FH",
@@ -599,15 +601,20 @@ describe("ProductPerformanceService.report", () => {
         [limon, 6],
         [funyuns, 4],
       ]);
-      sells(cheetos, 14);
-      sells(fritos, 3);
-      sells(doritos, 2);
-      sells(limon, 4);
-      sells(funyuns, 1);
+      // Over 21 days, boxes per 30: Cheetos 7 → 0.83, Fritos 2 and Doritos 2 → 0.71,
+      // Limon 2 → 0.48, Funyuns 1 → 0.36.
+      const threeWeeks = { days: 21 };
+      sells(cheetos, 7, threeWeeks);
+      sells(fritos, 2, threeWeeks);
+      sells(doritos, 2, threeWeeks);
+      sells(limon, 2, threeWeeks);
+      sells(funyuns, 1, threeWeeks);
 
       const [rate] = (await service.report(ORG, { to: AS_OF_DEC_14 })).packs;
 
-      expect(rate?.boxesPer30Days).toBeCloseTo(per30Days(14) / 12);
+      expect(rate?.fastest?.unitsPer30Days).toBeCloseTo(10);
+      expect(rate?.boxesPer30Days).toBeCloseTo(10 / 12);
+      expect(rate?.boxesPer30Days?.toFixed(2)).toBe("0.83");
       expect(rate?.fastest?.productId).toBe(cheetos);
       expect(rate?.slowest?.productId).toBe(funyuns);
     });
