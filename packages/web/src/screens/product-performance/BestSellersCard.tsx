@@ -1,9 +1,9 @@
 import { useState } from "react";
-import type { ApiProductSales } from "../../apiTypes.ts";
+import type { ApiProductPerformance } from "../../apiTypes.ts";
 import { Button, Card } from "../../ui.tsx";
 import { formatCents, formatCentsOrUnknown, formatSignedCents } from "../../utils/money.ts";
-import { formatMargin, formatPer30Days, formatPerDay } from "./salesFormat.ts";
-import { marginOf } from "./salesView.ts";
+import { formatMargin, formatPer30Days, formatPerDay } from "./performanceFormat.ts";
+import { marginOf } from "./performanceView.ts";
 
 const TOP_COUNT = 15;
 
@@ -16,7 +16,7 @@ const formatProfit = (cents: number | null): string =>
   cents !== null && cents < 0 ? formatSignedCents(cents) : formatCentsOrUnknown(cents);
 
 /** What sells and how fast, best seller first. */
-export function BestSellersCard({ products }: { products: readonly ApiProductSales[] }) {
+export function BestSellersCard({ products }: { products: readonly ApiProductPerformance[] }) {
   const [isShowingAll, setIsShowingAll] = useState(false);
   const shown = isShowingAll ? products : products.slice(0, TOP_COUNT);
   const mostUnits = Math.max(1, ...products.map((product) => product.units));
@@ -29,7 +29,7 @@ export function BestSellersCard({ products }: { products: readonly ApiProductSal
       </div>
 
       {products.length === 0 ? (
-        <p className="px-5 pb-5 text-body text-ink-soft">No sales counted in this period.</p>
+        <p className="px-5 pb-5 text-body text-ink-soft">Nothing sold in this period.</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[52rem] border-separate border-spacing-0 text-body-sm">
@@ -98,7 +98,7 @@ function BestSellerRow({
   mostUnits,
 }: {
   rank: number;
-  product: ApiProductSales;
+  product: ApiProductPerformance;
   mostUnits: number;
 }) {
   const margin = marginOf(product);

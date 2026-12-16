@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { countsTowardRate, knownDaysIn, perDayAcross } from "./salesRate.ts";
+import { countsTowardRate, knownDaysIn, perDayAcross } from "./sellRate.ts";
 
 describe("countsTowardRate", () => {
   it("counts a machine that carries the product with 7 known days", () => {

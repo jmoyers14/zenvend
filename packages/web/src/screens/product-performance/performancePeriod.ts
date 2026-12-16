@@ -2,10 +2,10 @@ import { monthAfter, monthOf, monthRange } from "../dashboard/month.ts";
 import { endOfLocalDayIso, startOfLocalDayIso } from "../purchases/dateRange.ts";
 import { dateInputFor } from "../../utils/dates.ts";
 
-export type SalesPeriodId = "all" | "last30" | "thisMonth" | "lastMonth" | "custom";
+export type PeriodId = "all" | "last30" | "thisMonth" | "lastMonth" | "custom";
 
-/** What `sales.byProduct` takes. No `from` is all time. */
-export interface SalesRange {
+/** What `productPerformance.byProduct` takes. No `from` is all time. */
+export interface PerformanceRange {
   from?: string;
   to: string;
 }
@@ -22,10 +22,10 @@ const MS_PER_DAY = 86_400_000;
  * The window for a period, in the browser's time zone. Null while a custom
  * period is missing a day. "Last 30 days" is today and the 29 before it.
  */
-export const salesRangeFor = (
-  period: SalesPeriodId,
+export const performanceRangeFor = (
+  period: PeriodId,
   { now, custom }: { now: Date; custom: CustomDays },
-): SalesRange | null => {
+): PerformanceRange | null => {
   const endOfToday = endOfLocalDayIso(dateInputFor(now));
   switch (period) {
     case "all":

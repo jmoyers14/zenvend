@@ -4,7 +4,7 @@ import { instant, objectId } from "./validators.ts";
 
 /** No `from` is all time. The client computes the bounds, so "this month" is
  *  the operator's month. */
-export const salesByProductInput = z
+export const productPerformanceByProductInput = z
   .object({
     from: instant().optional(),
     to: instant(),
@@ -15,10 +15,10 @@ export const salesByProductInput = z
     { message: "to must not be before from" },
   );
 
-export const salesRouter = router({
+export const productPerformanceRouter = router({
   byProduct: orgProtectedProcedure
-    .input(salesByProductInput)
+    .input(productPerformanceByProductInput)
     .query(({ ctx, input }) =>
-      ctx.services.salesService.productSales(ctx.auth.orgId, input),
+      ctx.services.productPerformanceService.report(ctx.auth.orgId, input),
     ),
 });

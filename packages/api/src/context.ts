@@ -18,7 +18,7 @@ import type { PlanogramService } from "./services/PlanogramService/PlanogramServ
 import type { PurchaseService } from "./services/PurchaseService/PurchaseService.ts";
 import type { VisitService } from "./services/VisitService/VisitService.ts";
 import type { PnlService } from "./services/PnlService/PnlService.ts";
-import type { SalesService } from "./services/SalesService/SalesService.ts";
+import type { ProductPerformanceService } from "./services/ProductPerformanceService/ProductPerformanceService.ts";
 import type { InventoryService } from "./services/InventoryService/InventoryService.ts";
 import type { StorageCountService } from "./services/StorageCountService/StorageCountService.ts";
 import type { InventoryReportService } from "./services/InventoryReportService/InventoryReportService.ts";
@@ -70,7 +70,7 @@ export interface Context {
     purchaseService: PurchaseService;
     visitService: VisitService;
     pnlService: PnlService;
-    salesService: SalesService;
+    productPerformanceService: ProductPerformanceService;
     inventoryService: InventoryService;
     storageCountService: StorageCountService;
     inventoryReportService: InventoryReportService;

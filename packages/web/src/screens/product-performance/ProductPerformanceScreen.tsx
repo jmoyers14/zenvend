@@ -1,6 +1,6 @@
 import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import type { ApiSalesReport } from "../../apiTypes.ts";
+import type { ApiProductPerformanceReport } from "../../apiTypes.ts";
 import { trpc } from "../../trpc.ts";
 import {
   Button,
@@ -19,12 +19,12 @@ import { formatCents, formatCentsOrUnknown, formatSignedCentsOrUnknown } from ".
 import { plural } from "../../utils/text.ts";
 import { BestSellersCard } from "./BestSellersCard.tsx";
 import { MachineFilter } from "./MachineFilter.tsx";
-import { formatMargin } from "./salesFormat.ts";
-import { CategorySalesPanel, PackRatePanel } from "./SalesPanels.tsx";
-import { type CustomDays, daysIn, type SalesPeriodId, salesRangeFor } from "./salesPeriod.ts";
+import { formatMargin } from "./performanceFormat.ts";
+import { CategoryPerformancePanel, PackRatePanel } from "./PerformancePanels.tsx";
+import { type CustomDays, daysIn, type PeriodId, performanceRangeFor } from "./performancePeriod.ts";
 import {
   buildCategoryFilterGroups,
-  buildCategorySales,
+  buildCategoryPerformance,
   type CategoryFilter,
   type CategoryFilterGroup,
   isCategoryFilterOffered,
@@ -32,10 +32,10 @@ import {
   marginOf,
   packsHolding,
   productsMatching,
-  salesTotalsOf,
-} from "./salesView.ts";
+  totalsOf,
+} from "./performanceView.ts";
 
-const PERIODS: ChipOption<SalesPeriodId>[] = [
+const PERIODS: ChipOption<PeriodId>[] = [
   { value: "all", label: "All time" },
   { value: "last30", label: "Last 30 days" },
   { value: "thisMonth", label: "This month" },
@@ -50,15 +50,15 @@ const GROUP_LABEL: Record<CategoryFilterGroup["group"], string> = {
 };
 
 /** What sells, how fast, and how many boxes of each pack that comes to. */
-export function SalesScreen() {
-  const [period, setPeriod] = useState<SalesPeriodId>("all");
+export function ProductPerformanceScreen() {
+  const [period, setPeriod] = useState<PeriodId>("all");
   const [custom, setCustom] = useState<CustomDays>({ from: "", to: "" });
   const [machineIds, setMachineIds] = useState<string[]>([]);
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
 
-  const range = useMemo(() => salesRangeFor(period, { now: new Date(), custom }), [period, custom]);
+  const range = useMemo(() => performanceRangeFor(period, { now: new Date(), custom }), [period, custom]);
   const report = useQuery({
-    ...trpc.sales.byProduct.queryOptions(
+    ...trpc.productPerformance.byProduct.queryOptions(
       range ? { ...range, machineIds: machineIds.length > 0 ? machineIds : undefined } : skipToken,
     ),
     placeholderData: keepPreviousData,
@@ -83,7 +83,7 @@ export function SalesScreen() {
   return (
     <Page max="wide" className="grid gap-6">
       <PageHeader
-        title="Sales"
+        title="Product performance"
         meta="What sells and how fast, worked out from your visit counts."
         aside={
           <MachineFilter
@@ -120,13 +120,13 @@ export function SalesScreen() {
       </div>
 
       {range === null ? (
-        <p className="text-body text-ink-soft">Pick the first and last day to see their sales.</p>
+        <p className="text-body text-ink-soft">Pick the first and last day to see what sold.</p>
       ) : null}
       {report.isLoading ? <p className="text-body text-muted-strong">Loading…</p> : null}
-      <ErrorNote message={report.error ? `Couldn't load sales: ${report.error.message}` : null} />
+      <ErrorNote message={report.error ? `Couldn't load product performance: ${report.error.message}` : null} />
 
       {report.data ? (
-        <SalesReportView
+        <ReportView
           report={report.data}
           categoryFilter={categoryFilter}
           onCategoryFilterChange={setCategoryFilter}
@@ -136,7 +136,7 @@ export function SalesScreen() {
   );
 }
 
-function PeriodSummary({ report }: { report: ApiSalesReport }) {
+function PeriodSummary({ report }: { report: ApiProductPerformanceReport }) {
   const now = new Date();
   const machineCount = plural(report.machines.length, { one: "machine", many: "machines" });
   if (report.from === null) {
@@ -156,18 +156,18 @@ function PeriodSummary({ report }: { report: ApiSalesReport }) {
   );
 }
 
-function SalesReportView({
+function ReportView({
   report,
   categoryFilter,
   onCategoryFilterChange,
 }: {
-  report: ApiSalesReport;
+  report: ApiProductPerformanceReport;
   categoryFilter: CategoryFilter;
   onCategoryFilterChange: (filter: CategoryFilter) => void;
 }) {
   const products = productsMatching(report.products, categoryFilter);
   // Unfiltered, the server's totals are the ones proven equal to the P&L.
-  const totals = categoryFilter === "all" ? report.totals : salesTotalsOf(products);
+  const totals = categoryFilter === "all" ? report.totals : totalsOf(products);
 
   return (
     <>
@@ -196,7 +196,7 @@ function SalesReportView({
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <BestSellersCard products={products} />
         <div className="grid gap-6">
-          <CategorySalesPanel categories={buildCategorySales(products)} />
+          <CategoryPerformancePanel categories={buildCategoryPerformance(products)} />
           <PackRatePanel packs={packsHolding(report.packs, products)} />
         </div>
       </div>
@@ -249,7 +249,7 @@ function CategoryFilterChips({
   );
 }
 
-function MarginNote({ totals }: { totals: ApiSalesReport["totals"] }) {
+function MarginNote({ totals }: { totals: ApiProductPerformanceReport["totals"] }) {
   const margin = marginOf(totals);
   if (margin === null) {
     return null;
@@ -261,7 +261,7 @@ function MarginNote({ totals }: { totals: ApiSalesReport["totals"] }) {
   );
 }
 
-function UnknownCostNote({ products }: { products: ApiSalesReport["products"] }) {
+function UnknownCostNote({ products }: { products: ApiProductPerformanceReport["products"] }) {
   const names = products.filter((product) => product.cogsCents === null).map((product) => product.productName);
   return (
     <p className="text-body-sm text-muted-strong">
@@ -270,7 +270,7 @@ function UnknownCostNote({ products }: { products: ApiSalesReport["products"] })
   );
 }
 
-function CoverageNote({ coverage }: { coverage: ApiSalesReport["coverage"] }) {
+function CoverageNote({ coverage }: { coverage: ApiProductPerformanceReport["coverage"] }) {
   const { firstCount, slotNotCounted, productChanged } = coverage.notMeasured;
   return (
     <p className="max-w-4xl text-body-sm text-muted-strong">

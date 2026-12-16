@@ -2,18 +2,18 @@ import type { Cents } from "@zenvend/domain";
 import type { CategoryGroup } from "@zenvend/platform";
 import type { PnlCoverage } from "../PnlService/PnlService.ts";
 
-export interface SalesCategory {
+export interface PerformanceCategory {
   id: string;
   name: string;
   group: CategoryGroup;
 }
 
-/** One product's sales over a window, every slot of every selected machine. */
-export interface ProductSales {
+/** One product's performance over a window, every slot of every selected machine. */
+export interface ProductPerformance {
   productId: string;
   productName: string;
   /** Null when the product's category can't be found. */
-  category: SalesCategory | null;
+  category: PerformanceCategory | null;
   /** Never clamped: a negative interval nets against the next. */
   units: number;
   revenueCents: Cents;
@@ -49,18 +49,18 @@ export interface PackFlavor {
 }
 
 /** A machine with a visit in the window, offered by the machine filter. */
-export interface SalesMachine {
+export interface PerformanceMachine {
   machineId: string;
   machineName: string;
   locationId: string;
   locationName: string;
 }
 
-export interface SalesReport {
+export interface ProductPerformanceReport {
   /** Null is all time. */
   from: string | null;
   to: string;
-  products: ProductSales[];
+  products: ProductPerformance[];
   totals: {
     units: number;
     revenueCents: Cents;
@@ -69,12 +69,12 @@ export interface SalesReport {
   };
   packs: PackRate[];
   /** Every machine visited in the window, whether selected or not. */
-  machines: SalesMachine[];
+  machines: PerformanceMachine[];
   /** The selected machines only. */
   coverage: PnlCoverage;
 }
 
-export interface SalesQuery {
+export interface ProductPerformanceQuery {
   /** Absent is all time. */
   from?: string | null;
   to: string;
@@ -82,7 +82,7 @@ export interface SalesQuery {
   machineIds?: readonly string[] | null;
 }
 
-export interface SalesService {
+export interface ProductPerformanceService {
   /** The P&L sheet's figures regrouped by product, with each product's pace. */
-  productSales(orgId: string, query: SalesQuery): Promise<SalesReport>;
+  report(orgId: string, query: ProductPerformanceQuery): Promise<ProductPerformanceReport>;
 }

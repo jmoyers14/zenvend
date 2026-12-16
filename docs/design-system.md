@@ -143,7 +143,7 @@ Import everything from `../components/ui.tsx`.
 `text-tab-active` and `border-tab-indicator`. Unselected tabs get `text-tab` with a
 transparent 3px border, so the label doesn't shift when it becomes current.
 
-Current tabs: **Dashboard, Sales, Locations, Machines, Products, Packs,
+Current tabs: **Dashboard, Performance, Locations, Machines, Products, Packs,
 Purchases, Inventory, Settings**.
 
 ### Buttons — `<Button>` / `buttonClass()` / `<IconButton>`

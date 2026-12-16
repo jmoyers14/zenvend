@@ -1,10 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { salesByProductInput } from "./sales.ts";
+import { productPerformanceByProductInput } from "./productPerformance.ts";
 
-describe("salesByProductInput", () => {
+describe("productPerformanceByProductInput", () => {
   it("accepts all time: no from", () => {
     const query = { to: "2026-12-14T23:59:59.999-06:00" };
-    expect(salesByProductInput.parse(query)).toEqual(query);
+    expect(productPerformanceByProductInput.parse(query)).toEqual(query);
   });
 
   it("accepts a machine filter", () => {
@@ -13,11 +13,11 @@ describe("salesByProductInput", () => {
       to: "2026-11-30T23:59:59.999-06:00",
       machineIds: ["64b7f0c2a1b2c3d4e5f60718"],
     };
-    expect(salesByProductInput.parse(query)).toEqual(query);
+    expect(productPerformanceByProductInput.parse(query)).toEqual(query);
   });
 
   it("takes no org id from the client", () => {
-    const parsed = salesByProductInput.parse({
+    const parsed = productPerformanceByProductInput.parse({
       to: "2026-12-14T23:59:59.999Z",
       orgId: "org_someone_else",
     });
@@ -26,7 +26,7 @@ describe("salesByProductInput", () => {
 
   it("rejects a range that ends before it starts", () => {
     expect(() =>
-      salesByProductInput.parse({
+      productPerformanceByProductInput.parse({
         from: "2026-12-01T00:00:00.000Z",
         to: "2026-11-01T00:00:00.000Z",
       }),
@@ -35,7 +35,7 @@ describe("salesByProductInput", () => {
 
   it("rejects a machine id that isn't an ObjectId", () => {
     expect(() =>
-      salesByProductInput.parse({ to: "2026-12-14T23:59:59.999Z", machineIds: ["nope"] }),
+      productPerformanceByProductInput.parse({ to: "2026-12-14T23:59:59.999Z", machineIds: ["nope"] }),
     ).toThrow();
   });
 });

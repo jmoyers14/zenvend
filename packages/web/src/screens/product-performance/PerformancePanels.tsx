@@ -1,12 +1,12 @@
 import type { ApiPackRate } from "../../apiTypes.ts";
 import { Card } from "../../ui.tsx";
-import { formatBoxes } from "./salesFormat.ts";
-import type { CategorySales } from "./salesView.ts";
+import { formatBoxes } from "./performanceFormat.ts";
+import type { CategoryPerformance } from "./performanceView.ts";
 
 const panelClass = "grid content-start gap-3.5 border border-line p-5";
 
 /** Units by category, each with its share of the units shown. */
-export function CategorySalesPanel({ categories }: { categories: readonly CategorySales[] }) {
+export function CategoryPerformancePanel({ categories }: { categories: readonly CategoryPerformance[] }) {
   const totalUnits = categories.reduce((sum, category) => sum + category.units, 0);
   const mostUnits = Math.max(1, ...categories.map((category) => category.units));
 

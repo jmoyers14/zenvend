@@ -11,7 +11,7 @@ export interface MachineRate {
   isCarrying: boolean;
 }
 
-/** Whether a machine's pace counts toward a product's rate. Its sales count
+/** Whether a machine's pace counts toward a product's rate. Its units sold count
  *  in units and revenue regardless. */
 export const countsTowardRate = (machine: {
   isCarrying: boolean;

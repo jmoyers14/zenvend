@@ -31,17 +31,17 @@ import type {
 } from "@zenvend/platform";
 import { buildPeriodPnl } from "../periodPnl.ts";
 import { coverageOf } from "../pnlCoverage.ts";
-import { knownDaysIn, type MachineRate, perDayAcross } from "./salesRate.ts";
+import { knownDaysIn, type MachineRate, perDayAcross } from "./sellRate.ts";
 import type {
   PackFlavor,
   PackRate,
-  ProductSales,
-  SalesCategory,
-  SalesMachine,
-  SalesQuery,
-  SalesReport,
-  SalesService,
-} from "./SalesService.ts";
+  ProductPerformance,
+  PerformanceCategory,
+  PerformanceMachine,
+  ProductPerformanceQuery,
+  ProductPerformanceReport,
+  ProductPerformanceService,
+} from "./ProductPerformanceService.ts";
 
 const RECENT_PURCHASE_DAYS = 90;
 const MS_PER_DAY = 86_400_000;
@@ -50,7 +50,7 @@ const DAYS_PER_PERIOD = 30;
 const UNKNOWN_PRODUCT_NAME = "Unknown product";
 
 /** One selected machine's priced rows over the window. */
-interface MachineSalesPeriod {
+interface MachinePeriod {
   machineId: string;
   rows: PnlRows;
   /** Products with a slot in the machine's layout at the window's end. */
@@ -59,7 +59,7 @@ interface MachineSalesPeriod {
 
 interface ProductLabel {
   name: string;
-  category: SalesCategory | null;
+  category: PerformanceCategory | null;
 }
 
 interface MeasuredRow {
@@ -108,7 +108,7 @@ const lastLocationByMachine = (visits: readonly Visit[]): Map<string, string> =>
   return locationIdByMachine;
 };
 @injectable()
-export class SalesServiceImpl implements SalesService {
+export class ProductPerformanceServiceImpl implements ProductPerformanceService {
   constructor(
     @inject(VISIT_REPOSITORY_TOKEN)
     private readonly visits: VisitRepository,
@@ -128,7 +128,7 @@ export class SalesServiceImpl implements SalesService {
     private readonly packs: PackRepository,
   ) {}
 
-  async productSales(orgId: string, query: SalesQuery): Promise<SalesReport> {
+  async report(orgId: string, query: ProductPerformanceQuery): Promise<ProductPerformanceReport> {
     const range = { from: query.from ?? null, to: query.to };
     const [inWindow, costBasis] = await Promise.all([
       this.visits.findByOrg(orgId, range),
@@ -143,7 +143,7 @@ export class SalesServiceImpl implements SalesService {
 
     const [periods, machines] = await Promise.all([
       Promise.all(
-        selectedIds.map(async (machineId): Promise<MachineSalesPeriod> => {
+        selectedIds.map(async (machineId): Promise<MachinePeriod> => {
           const [visits, carriedProductIds] = await Promise.all([
             this.visits.findByMachineAscending(orgId, machineId, range),
             this.loadCarriedProductIds(orgId, machineId, range.to),
@@ -152,7 +152,7 @@ export class SalesServiceImpl implements SalesService {
           return { machineId, rows, carriedProductIds };
         }),
       ),
-      this.loadSalesMachines(orgId, locationIdByMachine),
+      this.loadPerformanceMachines(orgId, locationIdByMachine),
     ]);
 
     const [labels, packs, recentlyBoughtPackIds] = await Promise.all([
@@ -160,12 +160,12 @@ export class SalesServiceImpl implements SalesService {
       this.packs.findByOrg(orgId),
       this.loadRecentlyBoughtPackIds(orgId, range.to),
     ]);
-    const products = this.productSalesFrom(periods, labels);
+    const products = this.performanceFrom(periods, labels);
 
     return {
       ...range,
       products,
-      totals: this.salesTotalsFrom(periods, products),
+      totals: this.totalsFrom(periods, products),
       packs: this.packRatesFor({ packs, products, recentlyBoughtPackIds }),
       machines,
       coverage: coverageOf(periods.flatMap((period) => period.rows.intervals)),
@@ -174,10 +174,10 @@ export class SalesServiceImpl implements SalesService {
 
   /** Every product with a measured interval, best sellers first. Unknown
    *  intervals are left out: they carry no sold figure. */
-  private productSalesFrom(
-    periods: readonly MachineSalesPeriod[],
+  private performanceFrom(
+    periods: readonly MachinePeriod[],
     labels: ReadonlyMap<string, ProductLabel>,
-  ): ProductSales[] {
+  ): ProductPerformance[] {
     const byProduct = new Map<string, MeasuredRow[]>();
     for (const period of periods) {
       for (const row of period.rows.intervals) {
@@ -194,7 +194,7 @@ export class SalesServiceImpl implements SalesService {
     }
 
     return [...byProduct]
-      .map(([productId, measured]): ProductSales => {
+      .map(([productId, measured]): ProductPerformance => {
         const totals = buildPnlTotals({
           intervals: measured.map(({ row }) => row),
           removals: [],
@@ -230,10 +230,10 @@ export class SalesServiceImpl implements SalesService {
 
   /** Built from the same rows as `products`, so the totals follow the P&L's
    *  unknown-cost rule: one product without a cost basis nulls the COGS. */
-  private salesTotalsFrom(
-    periods: readonly MachineSalesPeriod[],
-    products: readonly ProductSales[],
-  ): SalesReport["totals"] {
+  private totalsFrom(
+    periods: readonly MachinePeriod[],
+    products: readonly ProductPerformance[],
+  ): ProductPerformanceReport["totals"] {
     const totals = buildPnlTotals({
       intervals: periods.flatMap((period) => period.rows.intervals),
       removals: [],
@@ -257,28 +257,28 @@ export class SalesServiceImpl implements SalesService {
     recentlyBoughtPackIds,
   }: {
     packs: readonly Pack[];
-    products: readonly ProductSales[];
+    products: readonly ProductPerformance[];
     recentlyBoughtPackIds: ReadonlySet<string>;
   }): PackRate[] {
-    const salesById = new Map(products.map((product) => [product.productId, product]));
+    const performanceById = new Map(products.map((product) => [product.productId, product]));
 
     return packs
       .filter((pack) => pack.active)
       .filter((pack) =>
-        pack.contents.some((content) => (salesById.get(content.productId)?.units ?? 0) > 0),
+        pack.contents.some((content) => (performanceById.get(content.productId)?.units ?? 0) > 0),
       )
       .map((pack): PackRate => {
         const flavors = pack.contents
           .flatMap((content): RatedFlavor[] => {
-            const sales = salesById.get(content.productId);
-            if (!sales || sales.perDay === null || content.units <= 0) {
+            const performance = performanceById.get(content.productId);
+            if (!performance || performance.perDay === null || content.units <= 0) {
               return [];
             }
-            const unitsPer30Days = sales.perDay * DAYS_PER_PERIOD;
+            const unitsPer30Days = performance.perDay * DAYS_PER_PERIOD;
             return [
               {
-                productId: sales.productId,
-                productName: sales.productName,
+                productId: performance.productId,
+                productName: performance.productName,
                 unitsPer30Days,
                 boxes: unitsPer30Days / content.units,
               },
@@ -322,10 +322,10 @@ export class SalesServiceImpl implements SalesService {
     return new Set(inEffect?.slots.map((slot) => slot.productId) ?? []);
   }
 
-  private async loadSalesMachines(
+  private async loadPerformanceMachines(
     orgId: string,
     locationIdByMachine: ReadonlyMap<string, string>,
-  ): Promise<SalesMachine[]> {
+  ): Promise<PerformanceMachine[]> {
     const [machineNames, locationNames] = await Promise.all([
       this.loadMachineNames(orgId, [...locationIdByMachine.keys()]),
       this.loadLocationNames(orgId, [...new Set(locationIdByMachine.values())]),
@@ -347,7 +347,7 @@ export class SalesServiceImpl implements SalesService {
   /** Categories are matched by name, which is unique in an org ignoring case. */
   private async loadProductLabels(
     orgId: string,
-    periods: readonly MachineSalesPeriod[],
+    periods: readonly MachinePeriod[],
   ): Promise<Map<string, ProductLabel>> {
     const productIds = new Set(
       periods.flatMap((period) =>
@@ -413,7 +413,7 @@ export class SalesServiceImpl implements SalesService {
     return buildCostBasis(costLines);
   }
 
-  /** Deleted-tolerant: a machine retired since still earned that month's sales. */
+  /** Deleted-tolerant: a machine retired since still sold units that month. */
   private async loadMachineNames(
     orgId: string,
     machineIds: readonly string[],

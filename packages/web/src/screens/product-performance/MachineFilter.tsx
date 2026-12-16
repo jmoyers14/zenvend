@@ -1,9 +1,9 @@
-import type { ApiSalesReport } from "../../apiTypes.ts";
+import type { ApiProductPerformanceReport } from "../../apiTypes.ts";
 import { Button, focusRing } from "../../ui.tsx";
 
-type SalesMachine = ApiSalesReport["machines"][number];
+type PerformanceMachine = ApiProductPerformanceReport["machines"][number];
 
-const summaryOf = (selectedIds: readonly string[], machines: readonly SalesMachine[]): string => {
+const summaryOf = (selectedIds: readonly string[], machines: readonly PerformanceMachine[]): string => {
   if (selectedIds.length === 0) {
     return "All machines";
   }
@@ -13,8 +13,8 @@ const summaryOf = (selectedIds: readonly string[], machines: readonly SalesMachi
   return `${selectedIds.length} machines`;
 };
 
-const byLocation = (machines: readonly SalesMachine[]) => {
-  const groups = new Map<string, { locationName: string; machines: SalesMachine[] }>();
+const byLocation = (machines: readonly PerformanceMachine[]) => {
+  const groups = new Map<string, { locationName: string; machines: PerformanceMachine[] }>();
   for (const machine of machines) {
     const group = groups.get(machine.locationId) ?? { locationName: machine.locationName, machines: [] };
     group.machines.push(machine);
@@ -30,7 +30,7 @@ export function MachineFilter({
   onChange,
 }: {
   /** Every machine visited in the period, retired ones included. */
-  machines: readonly SalesMachine[];
+  machines: readonly PerformanceMachine[];
   selectedIds: readonly string[];
   onChange: (machineIds: string[]) => void;
 }) {
