@@ -565,4 +565,106 @@ describe("PnlService.productSales", () => {
     ]);
     expect(report.packs[0]?.boxesPer30Days).toBeCloseTo((7 / 14) * 30 / 35);
   });
+
+  describe("boxes per 30 days", () => {
+    /** Sells `units` over 14 days in a machine of its own, so its pace is units ÷ 14 a day. */
+    const sells = (productId: string, units: number) => {
+      const own = machine(`Machine for ${productId}`);
+      layout(own, day("11-01"), [["A1", productId]]);
+      visit(own, day("11-01"), [{ slot: "A1", product: productId, found: 0, added: 50 }]);
+      visit(own, day("11-15"), [{ slot: "A1", product: productId, found: 50 - units, added: units }]);
+    };
+    const per30Days = (units: number) => (units / 14) * 30;
+    const pack = (name: string, contents: [string, number][], { active = true } = {}) =>
+      packs.seed(ORG, {
+        name,
+        barcodes: [],
+        contents: contents.map(([productId, units]) => ({ productId, units })),
+        active,
+      });
+
+    it("sets a variety box's count by its fastest flavor, and names the slowest", async () => {
+      const [cheetos, fritos, doritos, limon, funyuns] = [
+        "Cheetos FH",
+        "Fritos FH",
+        "Doritos FH",
+        "Limon",
+        "Funyuns FH",
+      ].map((name) => product(name));
+      pack("Flamin Hot variety", [
+        [cheetos, 12],
+        [fritos, 4],
+        [doritos, 4],
+        [limon, 6],
+        [funyuns, 4],
+      ]);
+      sells(cheetos, 14);
+      sells(fritos, 3);
+      sells(doritos, 2);
+      sells(limon, 4);
+      sells(funyuns, 1);
+
+      const [rate] = (await service.productSales(ORG, { to: AS_OF_DEC_14 })).packs;
+
+      expect(rate?.boxesPer30Days).toBeCloseTo(per30Days(14) / 12);
+      expect(rate?.fastest?.productId).toBe(cheetos);
+      expect(rate?.slowest?.productId).toBe(funyuns);
+    });
+
+    it("is decided by whichever flavor empties the box first, not the one that sells most units", async () => {
+      const cheetos = product("Cheetos FH");
+      const fritos = product("Fritos FH");
+      pack("Flamin Hot variety", [
+        [cheetos, 12],
+        [fritos, 4],
+      ]);
+      sells(cheetos, 12);
+      sells(fritos, 8);
+
+      const [rate] = (await service.productSales(ORG, { to: AS_OF_DEC_14 })).packs;
+
+      // Cheetos: 12 of 12 a box. Fritos: 8 of 4, two boxes' worth.
+      expect(rate?.boxesPer30Days).toBeCloseTo(per30Days(8) / 4);
+      expect(rate?.fastest?.productId).toBe(fritos);
+    });
+
+    it("lists a product under every pack that holds it", async () => {
+      const coke = product("Coke");
+      pack("Coke 35", [[coke, 35]]);
+      pack("Coke 24", [[coke, 24]]);
+      sells(coke, 14);
+
+      const report = await service.productSales(ORG, { to: AS_OF_DEC_14 });
+
+      expect(report.packs.map((rate) => rate.packName)).toEqual(["Coke 24", "Coke 35"]);
+      expect(report.packs[0]?.boxesPer30Days).toBeCloseTo(per30Days(14) / 24);
+    });
+
+    it("skips inactive packs and packs with nothing sold in the window", async () => {
+      const coke = product("Coke");
+      const pepsi = product("Pepsi");
+      pack("Retired", [[coke, 24]], { active: false });
+      pack("Unsold", [[pepsi, 24]]);
+      sells(coke, 14);
+      sells(pepsi, 0);
+
+      const report = await service.productSales(ORG, { to: AS_OF_DEC_14 });
+
+      expect(report.packs).toEqual([]);
+    });
+
+    it("shows a pack whose flavors are all too new without a box count", async () => {
+      const buldak = product("Buldak");
+      pack("Ramen 24", [[buldak, 24]]);
+      const own = machine("Snack");
+      layout(own, day("12-10"), [["A1", buldak]]);
+      visit(own, day("12-10"), [{ slot: "A1", product: buldak, found: 0, added: 10 }]);
+      visit(own, day("12-12"), [{ slot: "A1", product: buldak, found: 3, added: 7 }]);
+
+      const [rate] = (await service.productSales(ORG, { to: AS_OF_DEC_14 })).packs;
+
+      expect(rate?.boxesPer30Days).toBeNull();
+      expect(rate?.fastest).toBeNull();
+    });
+  });
 });

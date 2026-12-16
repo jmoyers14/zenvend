@@ -1,5 +1,11 @@
 import { inject, injectable } from "tsyringe";
-import { buildCostBasis, buildPnlTotals, type UnitCost } from "@zenvend/domain";
+import {
+  buildCostBasis,
+  buildPnlTotals,
+  type IntervalPnlRow,
+  type PnlRows,
+  type UnitCost,
+} from "@zenvend/domain";
 import {
   CATEGORY_REPOSITORY_TOKEN,
   LOCATION_REPOSITORY_TOKEN,
@@ -14,6 +20,7 @@ import type {
   CategoryRepository,
   LocationRepository,
   MachineRepository,
+  Pack,
   PackRepository,
   PlanogramRepository,
   ProductRepository,
@@ -23,20 +30,18 @@ import type {
   VisitRange,
   VisitRepository,
 } from "@zenvend/platform";
-import { buildPackRates } from "./packRates.ts";
 import { buildPeriodPnl } from "./periodPnl.ts";
 import { coverageOf } from "./pnlCoverage.ts";
 import { buildPnlSheet, type MachinePeriod } from "./pnlSheet.ts";
-import {
-  buildProductSales,
-  buildSalesTotals,
-  type MachineSalesPeriod,
-  type ProductLabel,
-} from "./productSales.ts";
+import { knownDaysIn, type MachineRate, perDayAcross } from "./salesRate.ts";
 import type {
   MachinePnl,
+  PackFlavor,
+  PackRate,
   PnlService,
   PnlSheet,
+  ProductSales,
+  SalesCategory,
   SalesMachine,
   SalesQuery,
   SalesReport,
@@ -45,6 +50,31 @@ import type {
 const RECENT_PURCHASE_DAYS = 90;
 const MS_PER_DAY = 86_400_000;
 const PURCHASE_PAGE_SIZE = 200;
+const DAYS_PER_PERIOD = 30;
+const UNKNOWN_PRODUCT_NAME = "Unknown product";
+
+/** One selected machine's priced rows over the window. */
+interface MachineSalesPeriod {
+  machineId: string;
+  rows: PnlRows;
+  /** Products with a slot in the machine's layout at the window's end. */
+  carriedProductIds: ReadonlySet<string>;
+}
+
+interface ProductLabel {
+  name: string;
+  category: SalesCategory | null;
+}
+
+interface MeasuredRow {
+  machineId: string;
+  isCarrying: boolean;
+  row: IntervalPnlRow;
+}
+
+interface RatedFlavor extends PackFlavor {
+  boxes: number;
+}
 
 const namesById = (
   records: readonly ({ id: string; name: string } | null)[],
@@ -52,6 +82,24 @@ const namesById = (
   new Map(
     records.flatMap((record) => (record ? [[record.id, record.name]] : [])),
   );
+
+const appendTo = <Value>(groups: Map<string, Value[]>, key: string, value: Value): void => {
+  const group = groups.get(key);
+  if (group === undefined) {
+    groups.set(key, [value]);
+    return;
+  }
+  group.push(value);
+};
+
+const unitsOf = (row: IntervalPnlRow): number =>
+  row.interval.sold.status === "known" ? row.interval.sold.units : 0;
+
+const flavorOf = ({ productId, productName, unitsPer30Days }: RatedFlavor): PackFlavor => ({
+  productId,
+  productName,
+  unitsPer30Days,
+});
 
 /** Each machine's location at its last visit. `visits` is newest first. */
 const lastLocationByMachine = (visits: readonly Visit[]): Map<string, string> => {
@@ -175,16 +223,150 @@ export class PnlServiceImpl implements PnlService {
       this.packs.findByOrg(orgId),
       this.loadRecentlyBoughtPackIds(orgId, range.to),
     ]);
-    const products = buildProductSales(periods, labels);
+    const products = this.productSalesFrom(periods, labels);
 
     return {
       ...range,
       products,
-      totals: buildSalesTotals(periods, products),
-      packs: buildPackRates({ packs, products, recentlyBoughtPackIds }),
+      totals: this.salesTotalsFrom(periods, products),
+      packs: this.packRatesFor({ packs, products, recentlyBoughtPackIds }),
       machines,
       coverage: coverageOf(periods.flatMap((period) => period.rows.intervals)),
     };
+  }
+
+  /** Every product with a measured interval, best sellers first. Unknown
+   *  intervals are left out: they carry no sold figure. */
+  private productSalesFrom(
+    periods: readonly MachineSalesPeriod[],
+    labels: ReadonlyMap<string, ProductLabel>,
+  ): ProductSales[] {
+    const byProduct = new Map<string, MeasuredRow[]>();
+    for (const period of periods) {
+      for (const row of period.rows.intervals) {
+        if (row.interval.sold.status !== "known") {
+          continue;
+        }
+        const { productId } = row.interval;
+        appendTo(byProduct, productId, {
+          machineId: period.machineId,
+          isCarrying: period.carriedProductIds.has(productId),
+          row,
+        });
+      }
+    }
+
+    return [...byProduct]
+      .map(([productId, measured]): ProductSales => {
+        const totals = buildPnlTotals({
+          intervals: measured.map(({ row }) => row),
+          removals: [],
+        });
+        const machineRates = this.machineRatesOf(measured);
+        const label = labels.get(productId);
+        return {
+          productId,
+          productName: label?.name ?? UNKNOWN_PRODUCT_NAME,
+          category: label?.category ?? null,
+          units: measured.reduce((sum, { row }) => sum + unitsOf(row), 0),
+          revenueCents: totals.revenueCents,
+          cogsCents: totals.cogsCents,
+          grossProfitCents: totals.grossProfitCents,
+          perDay: perDayAcross(machineRates),
+          machineCount: machineRates.length,
+        };
+      })
+      .sort((a, b) => b.units - a.units || a.productName.localeCompare(b.productName));
+  }
+
+  private machineRatesOf(measured: readonly MeasuredRow[]): MachineRate[] {
+    const byMachine = new Map<string, MeasuredRow[]>();
+    for (const entry of measured) {
+      appendTo(byMachine, entry.machineId, entry);
+    }
+    return [...byMachine.values()].map((entries) => ({
+      units: entries.reduce((sum, { row }) => sum + unitsOf(row), 0),
+      knownDays: knownDaysIn(entries.map(({ row }) => row.interval)),
+      isCarrying: entries[0]?.isCarrying ?? false,
+    }));
+  }
+
+  /** Built from the same rows as `products`, so the totals follow the P&L's
+   *  unknown-cost rule: one product without a cost basis nulls the COGS. */
+  private salesTotalsFrom(
+    periods: readonly MachineSalesPeriod[],
+    products: readonly ProductSales[],
+  ): SalesReport["totals"] {
+    const totals = buildPnlTotals({
+      intervals: periods.flatMap((period) => period.rows.intervals),
+      removals: [],
+    });
+    return {
+      units: products.reduce((sum, product) => sum + product.units, 0),
+      revenueCents: totals.revenueCents,
+      cogsCents: totals.cogsCents,
+      grossProfitCents: totals.grossProfitCents,
+    };
+  }
+
+  /**
+   * Boxes or cases per 30 days for every active pack holding a product sold in
+   * the window. A variety box is set by its fastest flavor, which decides when
+   * the next box is bought. Packs bought recently come first.
+   */
+  private packRatesFor({
+    packs,
+    products,
+    recentlyBoughtPackIds,
+  }: {
+    packs: readonly Pack[];
+    products: readonly ProductSales[];
+    recentlyBoughtPackIds: ReadonlySet<string>;
+  }): PackRate[] {
+    const salesById = new Map(products.map((product) => [product.productId, product]));
+
+    return packs
+      .filter((pack) => pack.active)
+      .filter((pack) =>
+        pack.contents.some((content) => (salesById.get(content.productId)?.units ?? 0) > 0),
+      )
+      .map((pack): PackRate => {
+        const flavors = pack.contents
+          .flatMap((content): RatedFlavor[] => {
+            const sales = salesById.get(content.productId);
+            if (!sales || sales.perDay === null || content.units <= 0) {
+              return [];
+            }
+            const unitsPer30Days = sales.perDay * DAYS_PER_PERIOD;
+            return [
+              {
+                productId: sales.productId,
+                productName: sales.productName,
+                unitsPer30Days,
+                boxes: unitsPer30Days / content.units,
+              },
+            ];
+          })
+          .sort((a, b) => b.boxes - a.boxes);
+
+        const fastest = flavors[0] ?? null;
+        const slowest = flavors.length > 1 ? (flavors.at(-1) ?? null) : null;
+        return {
+          packId: pack.id,
+          packName: pack.name,
+          boxesPer30Days: fastest?.boxes ?? null,
+          productIds: pack.contents.map((content) => content.productId),
+          fastest: fastest && flavorOf(fastest),
+          slowest: slowest && flavorOf(slowest),
+          isRecentlyBought: recentlyBoughtPackIds.has(pack.id),
+        };
+      })
+      .sort(
+        (a, b) =>
+          Number(b.isRecentlyBought) - Number(a.isRecentlyBought) ||
+          (b.boxesPer30Days ?? -1) - (a.boxesPer30Days ?? -1) ||
+          a.packName.localeCompare(b.packName),
+      );
   }
 
   /** "Still carries it": the product has a slot in the layout in effect at
