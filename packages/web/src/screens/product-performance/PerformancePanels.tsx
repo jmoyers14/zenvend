@@ -1,11 +1,16 @@
 import type { ApiPackRate } from "../../apiTypes.ts";
 import { Card } from "../../ui.tsx";
+import { formatCents, formatCentsOrUnknown, formatSignedCents } from "../../utils/money.ts";
 import { formatBoxes } from "./performanceFormat.ts";
 import type { CategoryPerformance } from "./performanceView.ts";
 
 const panelClass = "grid content-start gap-3.5 border border-line p-5";
 
-/** Units by category, each with its share of the units shown. */
+/** Positives unsigned, as in the best-sellers table. */
+const formatProfit = (cents: number | null): string =>
+  cents !== null && cents < 0 ? formatSignedCents(cents) : formatCentsOrUnknown(cents);
+
+/** Units by category with their share, and the revenue and profit they bring in. */
 export function CategoryPerformancePanel({ categories }: { categories: readonly CategoryPerformance[] }) {
   const totalUnits = categories.reduce((sum, category) => sum + category.units, 0);
   const mostUnits = Math.max(1, ...categories.map((category) => category.units));
@@ -15,14 +20,14 @@ export function CategoryPerformancePanel({ categories }: { categories: readonly 
       <div className="grid gap-1">
         <h2 className="font-display text-heading text-ink">By category</h2>
         <p className="text-body-sm text-muted-strong">
-          Units sold, and their share of all {totalUnits}
+          Units sold and their share of all {totalUnits}, then revenue and profit
         </p>
       </div>
       <ul className="grid gap-2.5">
         {categories.map((category) => (
           <li
             key={category.id}
-            className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-2.5"
+            className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-0.5"
           >
             <span className="truncate font-bold text-ink">{category.name}</span>
             <span className="h-2 rounded-full bg-divider" aria-hidden="true">
@@ -33,6 +38,10 @@ export function CategoryPerformancePanel({ categories }: { categories: readonly 
             </span>
             <span className="text-right font-mono text-body-sm whitespace-nowrap tabular-nums">
               {category.units} · {totalUnits > 0 ? Math.round((category.units / totalUnits) * 100) : 0}%
+            </span>
+            <span className="col-span-3 font-mono text-body-sm text-muted-strong tabular-nums">
+              {formatCents(category.revenueCents)} revenue · {formatProfit(category.grossProfitCents)}{" "}
+              profit
             </span>
           </li>
         ))}

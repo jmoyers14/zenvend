@@ -73,10 +73,16 @@ describe("totalsOf", () => {
 });
 
 describe("buildCategoryPerformance", () => {
-  it("totals units by category, best seller first", () => {
-    expect(buildCategoryPerformance([REESES, COKE, PEPSI])).toEqual([
-      { id: "soda", name: "Soda", units: 14 },
-      { id: "candy", name: "Candy", units: 6 },
+  it("totals units, revenue and profit by category, best seller first", () => {
+    expect(buildCategoryPerformance([REESES, COKE])).toEqual([
+      { id: "soda", name: "Soda", units: 10, revenueCents: 2000, grossProfitCents: 1200 },
+      { id: "candy", name: "Candy", units: 6, revenueCents: 2000, grossProfitCents: 1200 },
+    ]);
+  });
+
+  it("leaves a category's profit unknown when one of its products has no cost", () => {
+    expect(buildCategoryPerformance([COKE, PEPSI])).toEqual([
+      { id: "soda", name: "Soda", units: 14, revenueCents: 2800, grossProfitCents: null },
     ]);
   });
 });

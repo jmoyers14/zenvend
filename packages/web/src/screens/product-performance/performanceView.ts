@@ -79,6 +79,9 @@ export interface CategoryPerformance {
   id: string;
   name: string;
   units: number;
+  revenueCents: number;
+  /** Null when any product in the category has no cost basis. */
+  grossProfitCents: number | null;
 }
 
 /** Best-selling category first. */
@@ -90,8 +93,15 @@ export const buildCategoryPerformance = (products: readonly ApiProductPerformanc
       id,
       name: product.category?.name ?? UNCATEGORIZED_NAME,
       units: 0,
+      revenueCents: 0,
+      grossProfitCents: 0,
     };
     current.units += product.units;
+    current.revenueCents += product.revenueCents;
+    current.grossProfitCents =
+      current.grossProfitCents === null || product.grossProfitCents === null
+        ? null
+        : current.grossProfitCents + product.grossProfitCents;
     byId.set(id, current);
   }
   return [...byId.values()].sort((a, b) => b.units - a.units || a.name.localeCompare(b.name));
