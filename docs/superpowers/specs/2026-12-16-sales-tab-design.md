@@ -17,11 +17,12 @@ stock left") build on the per-product rate this tab computes.
 - A top-level **Sales** tab in the web nav, after Dashboard.
 - Periods: All time (the default), last 30 days, this month, last month,
   custom.
-- Filter by category or by group (drinks / snacks / other).
+- Filter by category or by group (drinks / snacks / other), and by machine.
 - Totals: units sold, revenue, gross profit.
 - Best sellers: units, per day, per 30 days, revenue, profit, margin, machines.
-- Panels: sales by category; boxes or cases per 30 days by pack; stocked but
-  not selling.
+- Panels: sales by category; boxes or cases per 30 days by pack.
+- No "stocked but not selling" list: most of the catalog sells slowly, so it
+  would be noise. Add it later if it turns out to be needed.
 
 ## Non-goals
 
@@ -87,9 +88,10 @@ interface SalesReport {
 }
 ```
 
-Categories, the per-30-day figures, the pack panel and "not selling" are all
-derived from `products` (on the server or the client, builder's call). The
-report is per org; the page filters it.
+Categories, the per-30-day figures and the pack panel are derived from
+`products` (on the server or the client, builder's call). The category filter
+is applied to `products` on the page. The machine filter is a query input
+(see step 9), because it changes `stockedDays`.
 
 ## How the figures are computed
 
@@ -211,11 +213,16 @@ leftovers pile up.
 A product in several packs (Coke 35 and Coke 24) appears under each. The panel
 lists packs bought in the last 90 days first.
 
-### 9. Stocked but not selling
+### 9. Machine filter
 
-A product with at least 14 `stockedDays` in the window and 0 units sold (or
-fewer, net). Shows stocked days and machine count. Products with fewer than 14
-measured days aren't judged yet.
+Optional, one or more machines. When set, only those machines' intervals go
+into steps 5–8, so units, revenue, `stockedDays`, `machineCount`, the totals,
+the pack panel and `coverage` all describe just those machines. It is a query
+input, not a client-side filter: `stockedDays` is a union of spans and can't be
+recomputed by subtracting one machine from the business-wide figure.
+
+The machine list offers every machine with a visit in the period, deleted ones
+included, grouped by location.
 
 ### 10. Coverage line
 
@@ -230,8 +237,9 @@ Y slots skipped, Z product changes." Drink machines that are never counted
   `buildPeriodPnl` per machine, and rolls the interval rows up by product.
   It lives on `PnlService` because it is a re-grouping of the same P&L rows;
   a separate service would need a copy of `buildPeriodPnl`.
-- `range.from` optional (all time). The machines are every machine with a
-  visit in range, deleted ones included, like `sheet`.
+- `range.from` optional (all time), and an optional `machineIds`. Without it,
+  the machines are every machine with a visit in range, deleted ones included,
+  like `sheet`. A machine id from another org is ignored (org scoping).
 - The roll-up (step 5), the union of spans (step 6) and the pack rule (step 8)
   are pure functions in the service folder, tested directly with fakes.
 - **tRPC:** a `sales` router with `sales.byProduct` (query). No OpenAPI route
@@ -249,15 +257,19 @@ Y slots skipped, Z product changes." Drink machines that are never counted
   is not counted; an interval opening before `from` counts in full.
 - All time: first visits are unmeasured.
 - Pack rule: the fastest flavor sets the box count.
-- Not selling: 14 days and 0 units appears; 13 days doesn't.
+- Machine filter: two machines selling the same product give the right units
+  and `stockedDays` for each alone and for both together.
 - Org scoping on the query.
+
+## Decided
+
+- Machine filter: in (Jeremy, 2026-12-16).
+- "Stocked but not selling": out for now (Jeremy, 2026-12-16).
 
 ## Open questions for Jeremy
 
 1. **Pack rule.** Boxes per 30 days set by the fastest flavor (never run out),
    or by the total across flavors (average)? This spec picks the fastest.
-2. **Not-selling threshold.** 14 stocked days, or something else?
-3. **Machine filter.** The mockup has none. Wanted now, or later?
 
 ## Left to the builder
 
