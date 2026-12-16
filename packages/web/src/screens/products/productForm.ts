@@ -8,7 +8,6 @@ import { parseDollarsToCents } from "../../utils/money.ts";
  * the rules are tested without a browser.
  */
 
-/** Strings because they back inputs; parsed only on save. */
 export type CategoryGroup = ApiCategory["group"];
 
 export const CATEGORY_GROUP_OPTIONS: { value: CategoryGroup; label: string }[] = [
@@ -17,6 +16,7 @@ export const CATEGORY_GROUP_OPTIONS: { value: CategoryGroup; label: string }[] =
   { value: "other", label: "Other" },
 ];
 
+/** Strings because they back inputs; parsed only on save. */
 export interface ProductDraft {
   name: string;
   category: string;
