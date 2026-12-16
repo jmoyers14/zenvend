@@ -403,7 +403,7 @@ Y slots skipped, Z product changes." Drink machines that are never counted
   pure functions in the service folder, tested directly with fakes.
 - **tRPC:** a `productPerformance` router with a `byProduct` query. No OpenAPI
   route yet (no shipped client needs it).
-- **Web:** `screens/productPerformance/`, nav entry "Performance" after
+- **Web:** `screens/product-performance/`, nav entry "Performance" after
   Dashboard.
 
 ## Tests that prove it
