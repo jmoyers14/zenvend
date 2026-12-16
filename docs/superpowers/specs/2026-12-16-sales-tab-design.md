@@ -73,8 +73,8 @@ interface ProductSales {
   revenueCents: Cents;
   cogsCents: Cents | null;      // null when the product has no cost basis
   grossProfitCents: Cents | null;
-  /** Sum of the rates of the machines still carrying it. See "Rate".
-   *  Null when none of them has a measured interval. */
+  /** Sum of the rates of the machines that count. See "Rate".
+   *  Null ("too new to tell") when none counts. */
   perDay: number | null;
   machineCount: number;         // machines with a measured interval
 }
@@ -96,7 +96,8 @@ is applied to `products` on the page. The machine filter is a query input
 
 ## How the figures are computed
 
-The worked examples use round, made-up numbers to show the arithmetic.
+The worked examples use made-up numbers on real machine names to show the
+arithmetic. They are not this business's actual sales.
 
 ### 1. Units sold: the interval engine (existing)
 
@@ -163,50 +164,157 @@ distinct machines among those intervals.
 
 A product only has a sold figure between two visits to the same machine, so
 each machine knows its own rate for exactly the days between its counts. The
-business rate is the machines' rates added up.
+business rate is the rates of the machines that carry the product, added up.
+
+#### The formula
+
+For one product `p`, a period ending at `T` (and starting at `F`, unless it is
+all time), and the selected machines (all of them by default):
 
 ```
-machine rate  = machine's units ÷ machine's known days
-per day       = sum of the machine rates
-per 30 days   = per day × 30
+For each machine m, each slot s holding p, each pair of consecutive visits (a, b):
+
+  left(a)          = remaining(a) − removed(a) + added(a)
+  sold(a → b)      = left(a) − remaining(b)
+  span(a → b)      = countedAt(b) − countedAt(a), in days
+
+For each machine m:
+
+  measured(m)      = the intervals a → b of p in m where
+                       • both visits have a line for p in slot s, and
+                       • countedAt(b) falls in the period (after F, up to T)
+  units(m)         = Σ sold(a → b)                over measured(m)
+  knownDays(m)     = length of the union of the spans [countedAt(a), countedAt(b)]
+                       over measured(m)
+  rate(m)          = units(m) ÷ knownDays(m)
+  carrying(m)      = p still has a slot in m's layout after m's last visit up to T
+  counts(m)        = carrying(m) and knownDays(m) ≥ 7          (the 7: proposed)
+
+For the product:
+
+  units(p)         = Σ units(m)                   over all selected machines
+  perDay(p)        = Σ rate(m)                    over selected machines with counts(m)
+                     (null, shown as "too new to tell", when no machine counts)
+  per30Days(p)     = perDay(p) × 30
 ```
 
-A machine's **known days** are the length of the union of its measured
-intervals' spans (`from` → `to`) for that product. Union, because two slots of
-the same product in one machine are counted over the same visits.
+#### Where each variable comes from
 
-Only machines that **still had the product at their last visit in the period**
-are added. A machine that swapped the product out partway through still counts
-toward units and revenue, but not toward the rate: the rate is how fast the
-machines carrying it now go through it, which is what a purchase plan needs.
+| Variable | Source |
+|---|---|
+| `remaining(a)` | Visit `a`'s line for (slot `s`, product `p`): `remaining`, what was found on arrival. |
+| `removed(a)` | The same line's `removed`, what was pulled (expired, damaged, destocked, ...). |
+| `added(a)` | The same line's `added`, what was loaded. |
+| `left(a)` | Computed: `levelAfter(line)` in `packages/domain/src/visits/sold.ts`. |
+| `remaining(b)` | The next visit to the same machine, its line for the same (slot, product). |
+| `countedAt(a)`, `countedAt(b)` | The two visits' `countedAt` timestamps. Days are exact elapsed time (ms ÷ 86,400,000), not calendar days. |
+| "both visits have a line" | `diffVisits` marks the interval `unknown` otherwise (first count, slot skipped, product changed); unknown intervals are not in `measured(m)`. |
+| `F`, `T` | The period picked on the page. All time has no `F`. |
+| "m's layout after its last visit" | The machine's current planogram as of that visit: the slots and the product each holds. A sold-out slot still assigned to `p` counts; a slot changed to another product doesn't. |
 
-Example 1, one machine. Visits Nov 1, Nov 8, Nov 15; sold 6, then 8.
-14 known days, 14 sold: 1 a day, 30 per 30 days.
+`units(p)` counts every machine, carrying or not, so units and revenue never
+lose a sale. Only the rate is limited to machines that carry the product.
+Negative `sold` values are kept, as everywhere else.
 
-Example 2, added partway through. First count Nov 15 (unmeasured), next visit
-Nov 22, 7 sold. 7 known days: 1 a day. Dividing by the whole month would give
-0.23 a day, which is why only known days count.
+#### Worked example: Reese's, all time, as of Dec 14
 
-Example 3, two machines.
+**Machine A, Kisco Break Room, slot C3.**
+
+| Visit | Found | Pulled | Added | Left | Sold since last | Span |
+|---|---|---|---|---|---|---|
+| Nov 13 | 0 | 0 | 10 | 10 | (first count: not measured) | |
+| Nov 20 | 6 | 0 | 4 | 10 | 10 − 6 = **4** | 7 days |
+| Nov 27 | 3 | 1 | 8 | 10 | 10 − 3 = **7** | 7 days |
+| Dec 4 | 5 | 0 | 5 | 10 | 10 − 5 = **5** | 7 days |
+
+- units(A) = 4 + 7 + 5 = **16**
+- knownDays(A) = Nov 13 → Dec 4 = **21**
+- rate(A) = 16 ÷ 21 = **0.76 a day**
+- carrying(A): C3 still holds Reese's after Dec 4. knownDays ≥ 7. **Counts.**
+
+**Machine B, One Stop, slot A2.**
+
+| Visit | Found | Pulled | Added | Left | Sold since last | Span |
+|---|---|---|---|---|---|---|
+| Nov 1 | 8 | 0 | 2 | 10 | (first count, takeover stock: not measured) | |
+| Nov 15 | 7 | 0 | 3 | 10 | 10 − 7 = **3** | 14 days |
+| Nov 29 | 8 | 8 (destocked) | 0 | 0 | 10 − 8 = **2** | 14 days |
+
+On Nov 29 the slot was emptied and changed to Twix.
+
+- units(B) = 3 + 2 = **5**
+- knownDays(B) = 28, rate(B) = 0.18 a day
+- carrying(B): A2 holds Twix now. **Doesn't count toward the rate.**
+
+**Machine C, Prographics Snack, slot D1.** Reese's added Dec 10.
+
+| Visit | Found | Pulled | Added | Left | Sold since last | Span |
+|---|---|---|---|---|---|---|
+| Dec 10 | 0 | 0 | 8 | 8 | (first count: not measured) | |
+| Dec 12 | 3 | 0 | 5 | 8 | 8 − 3 = **5** | 2 days |
+
+- units(C) = **5**
+- knownDays(C) = 2, rate(C) = 2.5 a day
+- carrying(C) yes, but knownDays < 7. **Doesn't count yet.** Two days of data
+  would otherwise more than triple the rate.
+
+**Reese's:**
+
+- units = 16 + 5 + 5 = **26**
+- perDay = rate(A) only = **0.76**
+- per 30 days = 0.76 × 30 = **23**
+
+Once C has a week of counts, its rate is added in.
+
+#### Worked example: two slots of the same product in one machine
+
+Coke in Kisco Residents, slots A1 and A2, both counted on Nov 13, 20 and 27.
+
+| Interval | A1 sold | A2 sold |
+|---|---|---|
+| Nov 13 → 20 | 9 | 8 |
+| Nov 20 → 27 | 11 | 10 |
+
+- units = 38
+- knownDays = the union of A1's and A2's spans = Nov 13 → 27 = **14**, not 28:
+  both slots were on sale over the same days.
+- rate = 38 ÷ 14 = **2.7 a day**
+
+#### Worked example: two machines carrying it at the same time
 
 ```
 A visits: Nov 1 ──── Nov 8 ──── Nov 15     A: 14 sold / 14 days = 1 a day
 B visits:      Nov 4 ──── Nov 11           B:  7 sold /  7 days = 1 a day
 ```
 
-Per day = 1 + 1 = **2**, 60 per 30 days. Two rejected rules:
+Both still carry it. perDay = 1 + 1 = **2**, 60 per 30 days. Two rules this
+spec rejects:
 
 - Union across machines (Nov 1–15 = 14 days): 21 ÷ 14 = 1.5. It undercounts,
   because B was likely selling on Nov 1–4 and Nov 11–15 too, just unmeasured.
 - Sum of days (14 + 7 = 21): 21 ÷ 21 = 1. That is the average per machine,
   not what the business goes through.
 
-Example 4, swapped out. Machine C sold 5 over Nov 1–8, then the slot changed
-to another product. C's 5 units count in units and revenue; C adds nothing to
-the rate.
+#### Worked example: moved from one machine to another
 
-Because each machine's rate stands alone, the machine filter (step 9) is just
-the sum over the selected machines.
+Jeremy's case. Reese's in A from Nov 1, sells 7 by Nov 8, taken out on Nov 8.
+Put in B on Nov 8, sells 7 by Nov 14.
+
+- A: units 7, but not carrying: no rate.
+- B: units 7 over 6 days = 1.17 a day, carrying.
+- units = 14, perDay = **1.17**, not 2: the two stretches never overlapped, and
+  only B sells Reese's now.
+
+#### Worked example: a period that isn't all time
+
+Last 30 days, Nov 14 → Dec 14, machine A above. The Nov 13 → 20 interval closes
+on Nov 20, inside the period, so it counts in full, including Nov 13 → 14
+(section 2). units(A), knownDays(A) and rate(A) are the same as for all time.
+A period's rate looks only at intervals that close inside it, so "last 30 days"
+reflects recent selling and "all time" the whole history.
+
+Because each machine's rate stands alone, the machine filter (step 9) is the
+same sum over the selected machines.
 
 ### 7. Category and group totals
 
@@ -273,9 +381,9 @@ Y slots skipped, Z product changes." Drink machines that are never counted
 - Unknown intervals add nothing and are counted in coverage.
 - A negative interval nets against the next one.
 - Revenue uses the opening visit's price after a price change.
-- Rate: example 3 gives 2 a day; a machine that swapped the product out adds
-  to units but not the rate; two slots in one machine count their days once;
-  an interval opening before `from` counts in full.
+- Rate: each worked example in section 6 is a test with the same numbers
+  (Reese's 26 units at 0.76 a day; Coke two slots 2.7; two machines 2; moved
+  1.17; last 30 days unchanged for machine A).
 - All time: first visits are unmeasured.
 - Pack rule: the fastest flavor sets the box count.
 - Machine filter: two machines selling the same product give the right units
@@ -289,7 +397,11 @@ Y slots skipped, Z product changes." Drink machines that are never counted
 
 ## Open questions for Jeremy
 
-1. **Pack rule.** Boxes per 30 days set by the fastest flavor (never run out),
+1. **Minimum known days.** A machine's rate counts once it has at least 7
+   known days, "too new to tell" until then. 7, or another number?
+2. **Swapped-out machines.** A machine that no longer carries the product adds
+   to units and revenue but not to the rate. Agreed?
+3. **Pack rule.** Boxes per 30 days set by the fastest flavor (never run out),
    or by the total across flavors (average)? This spec picks the fastest.
 
 ## Left to the builder
