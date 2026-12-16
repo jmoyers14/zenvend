@@ -59,8 +59,11 @@ export class ProductServiceImpl implements ProductService {
     return this.products.findById(orgId, id);
   }
 
+  // The category is created last, so a request that fails never leaves one behind.
   async create(orgId: string, draft: ProductDraft): Promise<Product> {
-    return this.products.create(orgId, await this.buildInput(orgId, draft, null));
+    const input = await this.buildInput(orgId, draft, null);
+    const category = await this.findOrCreateCategory(orgId, draft);
+    return this.products.create(orgId, { ...input, categoryId: category.id });
   }
 
   async update(
@@ -68,11 +71,16 @@ export class ProductServiceImpl implements ProductService {
     id: string,
     draft: ProductDraft,
   ): Promise<Product> {
-    const updated = await this.products.update(
-      orgId,
-      id,
-      await this.buildInput(orgId, draft, id),
-    );
+    const current = await this.products.findById(orgId, id);
+    if (!current) {
+      throw new ServiceError("NOT_FOUND", "Product not found");
+    }
+    const input = await this.buildInput(orgId, draft, id);
+    const category = await this.findOrCreateCategory(orgId, draft);
+    const updated = await this.products.update(orgId, id, {
+      ...input,
+      categoryId: category.id,
+    });
     if (!updated) {
       throw new ServiceError("NOT_FOUND", "Product not found");
     }
@@ -122,26 +130,28 @@ export class ProductServiceImpl implements ProductService {
     orgId: string,
     draft: ProductDraft,
     excludeId: string | null,
-  ): Promise<ProductInput> {
+  ): Promise<Omit<ProductInput, "categoryId">> {
     const barcodes = normalizeBarcodes(draft.barcodes);
     await ensureBarcodesAreFree(this.barcodeRepositories, orgId, barcodes, {
       kind: "product",
       id: excludeId,
     });
-    const category = await this.categories.findOrCreate(orgId, {
-      name: draft.category,
-      group: draft.categoryGroup ?? "other",
-    });
     return {
       name: draft.name.trim(),
       barcodes,
-      categoryId: category.id,
       taxClass: clean(draft.taxClass),
       imageUrl: clean(draft.imageUrl),
       defaultPriceCents: draft.defaultPriceCents,
       active: draft.active,
       tracksExpiration: draft.tracksExpiration,
     };
+  }
+
+  private findOrCreateCategory(orgId: string, draft: ProductDraft) {
+    return this.categories.findOrCreate(orgId, {
+      name: draft.category,
+      group: draft.categoryGroup ?? "other",
+    });
   }
 }
 

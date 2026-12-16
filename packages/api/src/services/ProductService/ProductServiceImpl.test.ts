@@ -87,6 +87,22 @@ describe("ProductService", () => {
     expect(mine?.group).toBe("drinks");
   });
 
+  it("creates no category when the product to update doesn't exist", async () => {
+    await expect(
+      service.update(ORG, "0".repeat(24), productInput({ category: "Typo" })),
+    ).rejects.toThrow("Product not found");
+    expect(await products.categories.findByOrg(ORG)).toEqual([]);
+  });
+
+  it("creates no category when a barcode is taken", async () => {
+    await service.create(ORG, productInput({ barcodes: ["049000006346"] }));
+    const before = await products.categories.findByOrg(ORG);
+    await expect(
+      service.create(ORG, productInput({ category: "Typo", barcodes: ["049000006346"] })),
+    ).rejects.toThrow("already on");
+    expect(await products.categories.findByOrg(ORG)).toEqual(before);
+  });
+
   it("rejects a blank category", async () => {
     await expect(service.create(ORG, productInput({ category: "  " }))).rejects.toThrow(
       /category/i,
