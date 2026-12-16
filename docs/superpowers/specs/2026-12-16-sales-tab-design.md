@@ -73,8 +73,9 @@ interface ProductSales {
   revenueCents: Cents;
   cogsCents: Cents | null;      // null when the product has no cost basis
   grossProfitCents: Cents | null;
-  /** Days the product was measurably on sale, anywhere. See "Rate". */
-  stockedDays: number;
+  /** Sum of the rates of the machines still carrying it. See "Rate".
+   *  Null when none of them has a measured interval. */
+  perDay: number | null;
   machineCount: number;         // machines with a measured interval
 }
 
@@ -91,7 +92,7 @@ interface SalesReport {
 Categories, the per-30-day figures and the pack panel are derived from
 `products` (on the server or the client, builder's call). The category filter
 is applied to `products` on the page. The machine filter is a query input
-(see step 9), because it changes `stockedDays`.
+(see step 9).
 
 ## How the figures are computed
 
@@ -160,32 +161,52 @@ distinct machines among those intervals.
 
 ### 6. Rate: per day and per 30 days
 
+A product only has a sold figure between two visits to the same machine, so
+each machine knows its own rate for exactly the days between its counts. The
+business rate is the machines' rates added up.
+
 ```
-per day     = units ÷ stockedDays
-per 30 days = per day × 30
+machine rate  = machine's units ÷ machine's known days
+per day       = sum of the machine rates
+per 30 days   = per day × 30
 ```
 
-`stockedDays` is the length of the **union** of the measured intervals'
-spans (`from` → `to`), across every slot and machine holding the product.
+A machine's **known days** are the length of the union of its measured
+intervals' spans (`from` → `to`) for that product. Union, because two slots of
+the same product in one machine are counted over the same visits.
 
-Why the union, and why these intervals:
+Only machines that **still had the product at their last visit in the period**
+are added. A machine that swapped the product out partway through still counts
+toward units and revenue, but not toward the rate: the rate is how fast the
+machines carrying it now go through it, which is what a purchase plan needs.
 
-- **Same intervals as the units.** The numerator and denominator cover exactly
-  the same stretch of time, so a period boundary can't skew the rate.
-- **Only days it was on sale.** A product added two weeks ago isn't averaged
-  over the whole month. The Kisco machines started Nov 13 and the rest Oct 29;
-  dividing by days since the business began would make Kisco's products look
-  slow.
-- **Union, not sum.** Coke in three machines at once for 10 days is 10 stocked
-  days and three machines' worth of sales, which is the rate the business
-  burns through Coke. That is the number a purchase plan and "days of stock
-  left" need.
-- Gaps between measured intervals (an unmeasured interval, or a time it wasn't
-  stocked) are not counted.
+Example 1, one machine. Visits Nov 1, Nov 8, Nov 15; sold 6, then 8.
+14 known days, 14 sold: 1 a day, 30 per 30 days.
 
-Example: Gatorade Cool Blue is in two machines. Measured intervals Nov 13–20
-and Nov 20–27 in one, Nov 15–22 in the other. Union: Nov 13–27 = 14 days.
-Units 11 → 0.79 a day → 24 per 30 days.
+Example 2, added partway through. First count Nov 15 (unmeasured), next visit
+Nov 22, 7 sold. 7 known days: 1 a day. Dividing by the whole month would give
+0.23 a day, which is why only known days count.
+
+Example 3, two machines.
+
+```
+A visits: Nov 1 ──── Nov 8 ──── Nov 15     A: 14 sold / 14 days = 1 a day
+B visits:      Nov 4 ──── Nov 11           B:  7 sold /  7 days = 1 a day
+```
+
+Per day = 1 + 1 = **2**, 60 per 30 days. Two rejected rules:
+
+- Union across machines (Nov 1–15 = 14 days): 21 ÷ 14 = 1.5. It undercounts,
+  because B was likely selling on Nov 1–4 and Nov 11–15 too, just unmeasured.
+- Sum of days (14 + 7 = 21): 21 ÷ 21 = 1. That is the average per machine,
+  not what the business goes through.
+
+Example 4, swapped out. Machine C sold 5 over Nov 1–8, then the slot changed
+to another product. C's 5 units count in units and revenue; C adds nothing to
+the rate.
+
+Because each machine's rate stands alone, the machine filter (step 9) is just
+the sum over the selected machines.
 
 ### 7. Category and group totals
 
@@ -216,10 +237,9 @@ lists packs bought in the last 90 days first.
 ### 9. Machine filter
 
 Optional, one or more machines. When set, only those machines' intervals go
-into steps 5–8, so units, revenue, `stockedDays`, `machineCount`, the totals,
-the pack panel and `coverage` all describe just those machines. It is a query
-input, not a client-side filter: `stockedDays` is a union of spans and can't be
-recomputed by subtracting one machine from the business-wide figure.
+into steps 5–8, so units, revenue, the rate, `machineCount`, the totals, the
+pack panel and `coverage` all describe just those machines. It is a query
+input, so the server recomputes everything for the selection.
 
 The machine list offers every machine with a visit in the period, deleted ones
 included, grouped by location.
@@ -253,12 +273,13 @@ Y slots skipped, Z product changes." Drink machines that are never counted
 - Unknown intervals add nothing and are counted in coverage.
 - A negative interval nets against the next one.
 - Revenue uses the opening visit's price after a price change.
-- `stockedDays`: overlapping intervals across machines are counted once; a gap
-  is not counted; an interval opening before `from` counts in full.
+- Rate: example 3 gives 2 a day; a machine that swapped the product out adds
+  to units but not the rate; two slots in one machine count their days once;
+  an interval opening before `from` counts in full.
 - All time: first visits are unmeasured.
 - Pack rule: the fastest flavor sets the box count.
 - Machine filter: two machines selling the same product give the right units
-  and `stockedDays` for each alone and for both together.
+  and rate for each alone and for both together.
 - Org scoping on the query.
 
 ## Decided
