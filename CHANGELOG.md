@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/jmoyers14/zenvend/compare/v1.4.0...v1.5.0) (2026-12-17)
+
+
+### Features
+
+* product performance tab with per-product pace and boxes per 30 days ([#122](https://github.com/jmoyers14/zenvend/issues/122)) ([48b7aef](https://github.com/jmoyers14/zenvend/commit/48b7aef80804a916e5cb8d9aff902faed3a5ebdc))
+
 ## [1.4.0](https://github.com/jmoyers14/zenvend/compare/v1.3.0...v1.4.0) (2026-12-15)
 
 
