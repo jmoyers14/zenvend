@@ -29,7 +29,16 @@ commits, pushes, PR comments, approvals or merges.
    a change calls, or is called by, when correctness depends on it, and the
    nearest sibling file, to compare naming and comment density.
    - Done when every file in the PR's file list has been read.
-4. **Run the checks** in your own worktree. Check the PR out detached, because
+4. **Check the PR against what was asked for**: the Goal, Done when and Spec in
+   your brief, and any change the brief lists. Read the spec in full if there
+   is one. Note:
+   - anything asked for that the PR doesn't do, or does differently;
+   - anything the PR does that wasn't asked for;
+   - each worked example or number in the spec that has no test with the same
+     numbers, or a test whose numbers disagree with it.
+   A gap is at least a Should fix. When the spec itself looks wrong, say so as a
+   finding against the spec rather than asking the worker to match it.
+5. **Run the checks** in your own worktree. Check the PR out detached, because
    the worker's worktree holds the branch:
 
    ```sh
@@ -45,9 +54,9 @@ commits, pushes, PR comments, approvals or merges.
    `bun run ios:build`. Don't run the iOS tests on the Simulator: some crash
    there while XCTest still reports green. List them under Not verified
    instead.
-5. **Apply every rule below** to the diff.
+6. **Apply every rule below** to the diff.
    - Done when each rule has been checked against every changed file.
-6. **Write the report.**
+7. **Write the report.**
 
 ## Rules, in priority order
 
@@ -111,6 +120,9 @@ why.
 
 **Checks:** typecheck / lint / test / CI (and `ios:build` if run): pass or
 fail, with the output on failure.
+
+**Matches the ask:** yes, or the gaps from step 4 in one line each (each gap
+also appears under Findings).
 
 **Findings**, most severe first:
 
