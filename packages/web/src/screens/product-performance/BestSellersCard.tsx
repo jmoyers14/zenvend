@@ -1,6 +1,7 @@
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type { ApiProductPerformance } from "../../apiTypes.ts";
-import { Button, Card } from "../../ui.tsx";
+import { Button, Card, focusRing } from "../../ui.tsx";
 import { formatCents, formatCentsOrUnknown, formatSignedCents } from "../../utils/money.ts";
 import { formatMargin, formatPer30Days, formatPerDay } from "./performanceFormat.ts";
 import { marginOf } from "./performanceView.ts";
@@ -109,7 +110,13 @@ function BestSellerRow({
     <tr>
       <td className={`${numberCell} pl-5 text-muted-strong`}>{rank}</td>
       <th scope="row" className={`${cell} text-left font-bold text-ink`}>
-        {product.productName}
+        <Link
+          to="/products/$productId"
+          params={{ productId: product.productId }}
+          className={`rounded-sm hover:text-link hover:underline ${focusRing}`}
+        >
+          {product.productName}
+        </Link>
       </th>
       <td className={cell}>
         <div className="flex items-center gap-2.5">
