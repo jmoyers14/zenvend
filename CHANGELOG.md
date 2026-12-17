@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.0](https://github.com/jmoyers14/zenvend/compare/v1.5.0...v1.6.0) (2026-12-17)
+
+
+### Features
+
+* **web:** link best-sellers product names to the product page ([#125](https://github.com/jmoyers14/zenvend/issues/125)) ([a3c64a6](https://github.com/jmoyers14/zenvend/commit/a3c64a668cf2f08569d4ded43e8ebeaa6eb965a0))
+
 ## [1.5.0](https://github.com/jmoyers14/zenvend/compare/v1.4.0...v1.5.0) (2026-12-17)
 
 
