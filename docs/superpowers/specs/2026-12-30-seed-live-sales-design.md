@@ -115,14 +115,14 @@ and only as fresh as the last upload. Kept as the repair path.
 
 It doesn't use the `webhookevents` and Cloud Tasks steps that Clerk uses. Those
 keep the raw body, which here has card data, and saving a sale is one small write
-with no slow work to queue.
+with no slow work to queue. Jeremy agreed on 2026-12-30.
 
 **A row that can't be parsed** doesn't fail the delivery, because Seed Live can
-disable a transport that keeps failing. Good rows are saved. Each bad one logs an
-error with its transaction number (if readable), column count and reason, never
-its contents. The reply is still 200.
+disable a transport that keeps failing. Good rows are saved, each bad one is kept
+as a failed sale (below), and the reply is still 200. The log gets the reason and
+column count, never the contents.
 
-**If no row can be parsed**, reply 422 and save nothing. That points to a format
+**If no row can be parsed**, keep the rows as failed sales and reply 422. That points to a format
 change, and a 200 would lose every sale while Seed Live reported success. The 422
 should show up in its failing transports and trigger its delivery-error email. An
 empty body gets 200.
@@ -140,6 +140,27 @@ Parsing rules:
 `SEED_LIVE_ORG_ID`. The login belongs to one org, so every sale it delivers does
 too. The password lives in Secret Manager. If the settings are missing, the route
 answers 404 and the worker still boots.
+
+### Failed sales
+
+Jeremy asked on 2026-12-30 that failures be kept and retried, not rebuilt by hand
+from a Seed Live report. There are three kinds:
+
+- **Unknown reader or code:** not a failure. The sale is saved, and is picked up
+  when the reader is linked or the code is mapped.
+- **Unreadable row:** kept in a `FailedSale` collection: `orgId`, `source`, `reason`,
+  `cells`, `receivedAt`, `resolvedAt`. After a parser fix, a script retries the
+  unresolved ones and stamps `resolvedAt`. The machines list shows how many are waiting.
+- **Database down:** nothing can be saved, so the reply is 500 and we rely on Seed
+  Live to resend. If the rollout test shows it doesn't, add one fallback: put the
+  parsed, card-free sale on a Cloud Tasks queue, which retries until the database
+  is back. Clerk's flow wouldn't cover this, because it writes to the database first.
+
+`cells` must never hold card data, even if the columns have moved. The card number
+and trailing columns are always dropped. Any other cell is kept only if it matches
+what its column should look like; otherwise only its shape is kept ("10 digits").
+The items text is kept, with anything resembling a card number removed. The same row
+failing again doesn't add a second record.
 
 ### The `Sale` collection
 
@@ -280,7 +301,7 @@ how many, with a link to choose its machine.
 
 ### Where the code goes
 
-- `packages/platform`: the `Sale` model, a `SaleRepository`, `Machine.readerSlotCodes`,
+- `packages/platform`: the `Sale` and `FailedSale` models and their repositories, `Machine.readerSlotCodes`,
   `Machine.readerLinkedAt`.
 - `packages/worker`: the route, login check, CSV parser and save, under
   `src/ingest/seedLive/`.
@@ -302,6 +323,8 @@ from a real file. It also loads the sales from before the push was turned on.
   extra columns; a bad row among good ones; a quantity mismatch.
 - **Card data:** given a masked card number and card id, neither appears in the
   saved sale or any log call.
+- **Failed sales:** a bad row is kept once and succeeds on retry after a fix; shifted
+  columns never let a card number or card id into `cells`.
 - **Route:** wrong login 401; repeat delivery saves once; database failure 500;
   missing settings 404; one bad row 200; nothing readable 422.
 - **Linking:** earlier sales stay put; linking again corrects a wrong machine or
