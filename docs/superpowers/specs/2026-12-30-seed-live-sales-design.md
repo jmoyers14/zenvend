@@ -85,8 +85,8 @@ Seen in the portal on 2026-12-30:
 Not known yet (see Rollout):
 
 - whether sales are sent as they happen
-- whether the body is the bare CSV, and its content type
-- whether the login arrives as HTTP Basic auth
+- whether the body of a real sale is the bare CSV, and its content type
+- which `reason` values and file names real deliveries have
 - whether a failed delivery is retried, and how many failures disable a transport
 - how one sale of several products looks
 
@@ -109,11 +109,28 @@ and only as fresh as the last upload. Kept as the repair path.
 
 1. Check the HTTP Basic login in constant time. Wrong or missing: 401, nothing saved.
 2. Reject a body over 1 MB with 413.
-3. Parse the CSV, dropping card fields before anything else sees the row.
-4. Upsert each sale by transaction number.
-5. Reply 200 only after the save. If the database is down, reply 500.
+3. If the query has `reason=TEST`, reply 200 and save nothing (see "The transport test").
+4. Parse the CSV, dropping card fields before anything else sees the row.
+5. Upsert each sale by transaction number.
+6. Reply 200 only after the save. If the database is down, reply 500.
 
 If the database is down, the login can't be checked, so that is a 500 too, never a 401.
+
+**The URL.** Seed Live appends a file name to the URL it is given, and a `reason` to
+the query. Configured with `.../ingest/seed-live`, it posted its test to
+`/ingest/seed-live/testTransportFileName?reason=TEST` on 2026-12-31. So the route takes
+the bare path or one more segment; anything deeper is a 404. The file name is never
+logged, because we don't know what a real one contains.
+
+**The transport test.** Seed Live refuses to save a transport unless its test gets a
+success reply. The test seen on 2026-12-31 had a 33-byte body, one line with one column,
+and no content type that we logged. It sent the login as HTTP Basic on the first request.
+A request with `reason=TEST` has its login and size checked like any other, then gets a
+200. The log says a test arrived and how big it was, never what it said.
+
+**Other reasons.** We don't know which values real deliveries send, so each delivery's
+`reason` is logged, cut to 40 characters with anything but letters, spaces, `_` and `-`
+replaced by `?`. Any value but exactly `TEST`, or none, is an ordinary delivery.
 
 It doesn't use the `webhookevents` and Cloud Tasks steps that Clerk uses. Those
 keep the raw body, which here has card data, and saving a sale is one small write
@@ -128,6 +145,8 @@ is identifiable exactly when its transaction number is kept, which takes at leas
 columns, a valid device serial, a valid transaction number and a type code of 1 to 10
 letters. The type code is required because without it, the number could be a card id.
 The report sends single transactions, so one odd sale may be a whole delivery:
+
+The transport test aside:
 
 - **200** if any row was saved as a sale, or any failed row is identifiable. A
   refund sent on its own is a 200. An empty body is too.
@@ -374,7 +393,8 @@ from a real file. It also loads the sales from before the push was turned on.
 - **Failed sales:** a bad row is kept once and succeeds on retry after a fix; shifted
   columns never let a card number or card id into `cells`.
 - **Route:** wrong login 401; repeat delivery saves once; database failure 500;
-  one bad row 200; a lone refund 200; no identifiable row 422.
+  one bad row 200; a lone refund 200; no identifiable row 422; a file name after the
+  path; the transport test 200 with nothing saved.
 - **Linking:** earlier sales stay put; linking again corrects a wrong machine or
   date; an old imported sale doesn't attach to the reader's new machine.
 - **Orgs:** two orgs' logins, each saving only to its own; a disabled login 401; the
