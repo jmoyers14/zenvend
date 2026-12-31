@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.6.0](https://github.com/jmoyers14/zenvend/compare/v1.5.0...v1.6.0) (2026-12-31)
+
+
+### Features
+
+* receive Seed Live card reader sales on the worker ([#128](https://github.com/jmoyers14/zenvend/issues/128)) ([e27118b](https://github.com/jmoyers14/zenvend/commit/e27118b87fd30b51390e0875ce351b5a875e15d4))
+* **web:** link best-sellers product names to the product page ([#125](https://github.com/jmoyers14/zenvend/issues/125)) ([a3c64a6](https://github.com/jmoyers14/zenvend/commit/a3c64a668cf2f08569d4ded43e8ebeaa6eb965a0))
+
 ## [1.5.0](https://github.com/jmoyers14/zenvend/compare/v1.4.0...v1.5.0) (2026-12-17)
 
 
