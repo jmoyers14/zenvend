@@ -1,6 +1,6 @@
 # Seed Live sales import: design
 
-Status: draft for Jeremy's review, 2026-12-30
+Status: approved by Jeremy, 2026-12-31
 
 ## Why
 
@@ -22,8 +22,8 @@ This is the first of four projects:
 They are stored separately and never added together. Comparing them is the point:
 
 - counted sold = left after the previous visit − found at this visit (today's rule)
-- reader sold = units Seed Live reported between those two visits
-- gap = counted sold − reader sold
+- reported sold = units Seed Live reported between those two visits
+- gap = counted sold − reported sold
 
 A positive gap means units left without a reported sale: theft, a miscount, or
 sales the reader didn't report.
@@ -41,7 +41,7 @@ sales the reader didn't report.
 - No change to visits, P&L, product performance or inventory value.
 - No pick list, sold-out report or change to how counting works.
 - No iOS screen and no MCP tool.
-- No Nayax. No DEX files.
+- No Nayax, no DEX files, and no plugin system for sources.
 - No fee, payout or refund accounting.
 
 ## Anti-goals
@@ -113,6 +113,8 @@ and only as fresh as the last upload. Kept as the repair path.
 4. Upsert each sale by transaction number.
 5. Reply 200 only after the save. If the database is down, reply 500.
 
+If the database is down, the login can't be checked, so that is a 500 too, never a 401.
+
 It doesn't use the `webhookevents` and Cloud Tasks steps that Clerk uses. Those
 keep the raw body, which here has card data, and saving a sale is one small write
 with no slow work to queue. Jeremy agreed on 2026-12-30.
@@ -136,10 +138,38 @@ Parsing rules:
   issue `quantity-mismatch`.
 - Convert money to integer cents without floating-point arithmetic.
 
-**Login and org.** The worker reads `SEED_LIVE_USERNAME`, `SEED_LIVE_PASSWORD` and
-`SEED_LIVE_ORG_ID`. The login belongs to one org, so every sale it delivers does
-too. The password lives in Secret Manager. If the settings are missing, the route
-answers 404 and the worker still boots.
+### Logins, one per org
+
+Nothing in the worker is tied to one org. Each org has its own login in a
+`SalesConnection` collection:
+
+| Field | Notes |
+|---|---|
+| `orgId` | the Clerk org id, as everywhere else |
+| `provider` | `"cantaloupe"` |
+| `username` | generated; unique across all orgs |
+| `passwordHash` | SHA-256; the password itself is never stored |
+| `disabledAt` | null while active |
+
+The worker finds the connection by username and takes the org from it, never from
+the data sent. A login can only add sales to its own org. It isn't a Clerk user and
+can't sign in or read anything.
+
+A script in `packages/worker/scripts` creates a login for an org and prints the
+password once. The password is 32 random bytes (base64url), never chosen by a
+person, so a fast hash is safe. If people ever choose these passwords, switch to
+Argon2. Hashes are compared in constant time, and an unknown or disabled username
+does the same work and gets the same 401.
+
+To replace a password: create a second login, switch Seed Live to it, confirm a sale
+arrives, then disable the first. A settings screen waits until a second org needs one.
+
+### Other sources later
+
+Each source gets a translator that turns its format into a `Sale`. Only the
+translator knows that format; saving, matching, expected stock and the gap don't.
+Another source should need a translator and a way to receive its data. A total, such
+as cash collected, isn't a `Sale` and doesn't belong here.
 
 ### Failed sales
 
@@ -154,7 +184,8 @@ from a Seed Live report. There are three kinds:
 - **Database down:** nothing can be saved, so the reply is 500 and we rely on Seed
   Live to resend. If the rollout test shows it doesn't, add one fallback: put the
   parsed, card-free sale on a Cloud Tasks queue, which retries until the database
-  is back. Clerk's flow wouldn't cover this, because it writes to the database first.
+  is back. That fallback must also solve checking the login without the database.
+  Clerk's flow wouldn't cover this, because it writes to the database first.
 
 `cells` must never hold card data, even if the columns have moved. The card number
 and trailing columns are always dropped. Any other cell is kept only if it matches
@@ -167,14 +198,15 @@ failing again doesn't add a second record.
 | Field | Notes |
 |---|---|
 | `orgId` | tenant |
-| `source` | `"seed-live"` |
+| `source` | the provider name used on `Machine.cardReader`: `"cantaloupe"` |
 | `transactionId` | string; unique with `orgId` and `source` |
 | `deviceId` | the reader's serial |
 | `machineId` | nullable; see "Linking a reader" |
 | `soldAt` | instant, from the UTC columns |
-| `typeCode` | as sent |
+| `kind` | `"sale"` or `"other"`; set by the translator |
+| `sourceTypeCode` | as sent, for troubleshooting only |
 | `paymentMethod` | `"cash"`, `"card"`, or null for an unknown code |
-| `items[]` | `{ readerCode, priceCents }`, one per unit |
+| `items[]` | `{ reportedSlotCode, priceCents }`, one per unit |
 | `surchargeCents` | default 0 |
 | `totalCents` | as sent |
 | `issues[]` | e.g. `quantity-mismatch` |
@@ -185,38 +217,40 @@ Indexes: unique `{orgId, source, transactionId}`, `{orgId, machineId, soldAt}` a
 
 A repeated transaction changes nothing: the first copy wins.
 
-Only `C` and `R` count as units sold. Any other code is saved and shown as
-unrecognized, and isn't counted until we know what it means.
+Only `kind: "sale"` counts as units sold. For Cantaloupe that is `C` and `R`. Any
+other code is saved as `"other"`, shown as unrecognized, and isn't counted until we
+know what it means.
 
 ### Linking a reader to a machine
 
 `Machine.cardReader` already stores a provider and device id, and the web machine
-form edits it. A Cantaloupe device id can belong to only one machine in an org at
-a time.
+form edits it. A card reader, meaning its provider plus device id, can belong to only
+one machine in an org at a time.
 
 Linking asks one more thing: **when the reader went on this machine**. It is stored
-as `Machine.readerLinkedAt`, separate from `cardReader` so a client that doesn't
+as `Machine.cardReaderLinkedAt`, separate from `cardReader` so a client that doesn't
 know about it can't erase it. If the device id changes any other way,
-`readerLinkedAt` becomes the time of that change.
+`cardReaderLinkedAt` becomes the time of that change.
 
 - **Linking** assigns all of that reader's sales from that time on to the machine,
   even if they were on another machine. Earlier sales stay where they are.
 - **A new sale** goes to the reader's machine if `soldAt` is at or after
-  `readerLinkedAt`. Otherwise it is saved unattached.
+  `cardReaderLinkedAt`. Otherwise it is saved unattached.
 
 So moving a reader keeps its old sales on the old machine, and a wrong machine or
 date is fixed by linking again with the right one.
 
 ### Matching codes to slots
 
-`Sale` keeps the code exactly as sent. The slot is worked out on read, so fixing a
-mapping also fixes past sales.
+`slotCode` always means the planogram's slot. `reportedSlotCode` is the code the card
+reader sent, kept exactly as sent. The slot is worked out on read, so fixing a mapping
+also fixes past sales.
 
 1. If the machine has a mapping for that code, use it.
 2. Otherwise strip leading zeros and match a slot code: `0112` → `112`.
 3. Otherwise the sale is unmatched.
 
-Mappings live in a new `Machine.readerSlotCodes: { readerCode, slotCode }[]`. It
+Mappings live in a new `Machine.slotCodeMappings: { reportedSlotCode, slotCode }[]`. It
 is separate from `cardReader`, and has its own mutation, so a client that saves a
 machine without knowing about mappings can't erase them.
 
@@ -245,7 +279,7 @@ slot never counted shows "Not counted". A linked reader with no sales yet shows
 
 ### The gap
 
-For each slot and each pair of consecutive visits, reader sold covers `soldAt`
+For each slot and each pair of consecutive visits, reported sold covers `soldAt`
 after the earlier `countedAt`, up to and including the later one. Counted sold
 comes from the existing `diffVisits`, summed over the slot's products.
 
@@ -259,7 +293,7 @@ The gap is blank, with the reason shown, when:
 - the slot wasn't counted at both visits
 - any other product in the slot has an unknown counted figure
 - the interval starts before the machine's first saved sale ("reader data starts Dec 29")
-- the interval starts before `readerLinkedAt`, so a reader swap never looks like theft
+- the interval starts before `cardReaderLinkedAt`, so a reader swap never looks like theft
 - the machine has no reader
 
 Two limits are accepted for now. A skipped count blanks the intervals on both sides
@@ -290,7 +324,7 @@ Slot  Product             Left  Sold  Expected
 - Because reader data starts after the Dec 28 visit, this first table also says
   "Sales before Dec 29 are missing".
 
-**A past visit** gets three columns: counted sold, reader sold, gap.
+**A past visit** gets three columns: counted sold, reported sold, gap.
 
 **Machine form:** the reader field with its "on this machine since" date, plus the codes seen from that reader. Each
 shows its price, the slot it matches and that slot's price, with a picker to
@@ -301,12 +335,14 @@ how many, with a link to choose its machine.
 
 ### Where the code goes
 
-- `packages/platform`: the `Sale` and `FailedSale` models and their repositories, `Machine.readerSlotCodes`,
-  `Machine.readerLinkedAt`.
-- `packages/worker`: the route, login check, CSV parser and save, under
-  `src/ingest/seedLive/`.
-- `packages/api`: a `ReaderSalesService` for matching, expected stock and the gap,
-  with tRPC queries. The linking and mapping mutations belong to `MachineService`.
+- `packages/platform`: the `Sale`, `FailedSale` and `SalesConnection` models and their
+  repositories, `Machine.slotCodeMappings`,
+  `Machine.cardReaderLinkedAt`.
+- `packages/worker`: the route, login check, Cantaloupe translator and save, under
+  `src/ingest/seedLive/`; the create-login, import and retry scripts.
+- `packages/api`: a `SaleService` for matching, expected stock and the gap,
+  with tRPC queries. Its doc comment says it covers reported sales only; the P&L's
+  units sold come from counts. The linking and mapping mutations belong to `MachineService`.
 - Nothing new in `packages/domain`, since only the api needs these rules.
 
 ### Repairing a missed delivery
@@ -326,9 +362,11 @@ from a real file. It also loads the sales from before the push was turned on.
 - **Failed sales:** a bad row is kept once and succeeds on retry after a fix; shifted
   columns never let a card number or card id into `cells`.
 - **Route:** wrong login 401; repeat delivery saves once; database failure 500;
-  missing settings 404; one bad row 200; nothing readable 422.
+  one bad row 200; nothing readable 422.
 - **Linking:** earlier sales stay put; linking again corrects a wrong machine or
   date; an old imported sale doesn't attach to the reader's new machine.
+- **Orgs:** two orgs' logins, each saving only to its own; a disabled login 401; the
+  password never stored or logged.
 - **Matching:** zeros stripped; mapping wins; unmatched kept; FBM's `0005` flagged
   on price, then correct once mapped.
 - **Expected stock and gap:** the Break Room table above; a mixed slot; a negative
@@ -341,8 +379,8 @@ Test rows use invented card numbers and ids.
 
 ## Rollout
 
-1. Ship the receiver. Jeremy creates the login, stores the password and org id,
-   and enters the login in Seed Live.
+1. Ship the receiver. Jeremy runs the create-login script and enters the login in
+   Seed Live.
 2. Use Test Transport, then one real sale, to settle the unknowns above. Until the
    format is confirmed, the worker logs only content type, size and column counts.
 3. Register the report. Check a day of totals per device against Seed Live.
