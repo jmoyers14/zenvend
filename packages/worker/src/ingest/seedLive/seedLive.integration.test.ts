@@ -51,9 +51,13 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
     return { username, password };
   };
 
-  const post = (body: string, { username, password }: Login): Promise<Response> =>
+  const post = (
+    body: string,
+    { username, password }: Login,
+    { path = "/ingest/seed-live" }: { path?: string } = {},
+  ): Promise<Response> =>
     handleRequest(
-      new Request("https://worker.local/ingest/seed-live", {
+      new Request(`https://worker.local${path}`, {
         method: "POST",
         body,
         headers: { authorization: `Basic ${btoa(`${username}:${password}`)}` },
@@ -157,6 +161,24 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
     expect(await collection("sales").countDocuments()).toBe(0);
   });
 
+  it("answers Seed Live's transport test, saving nothing", async () => {
+    const login = createLogin("org_1");
+    const path = "/ingest/seed-live/testTransportFileName?reason=TEST";
+    const body = "an invented transport test body..";
+
+    expect((await post(body, login, { path })).status).toBe(200);
+    expect((await post(body, { ...login, password: "wrong" }, { path })).status).toBe(401);
+    expect(await collection("sales").countDocuments()).toBe(0);
+    expect(await collection("failedsales").countDocuments()).toBe(0);
+  });
+
+  it("saves a sale posted to a file name", async () => {
+    const path = "/ingest/seed-live/sales.csv?reason=SALE";
+
+    expect((await post(SAMPLE_ROW, createLogin("org_1"), { path })).status).toBe(200);
+    expect(await collection("sales").countDocuments()).toBe(1);
+  });
+
   it("leaves no card details anywhere in the database", async () => {
     await post(`${CARD_ROW}\n${SHIFTED_ROW}`, createLogin("org_1"));
 
@@ -175,6 +197,8 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
     const login = createLogin("org_1");
     await mongo.stop();
 
+    const testPath = "/ingest/seed-live/testTransportFileName?reason=TEST";
     expect((await post(SAMPLE_ROW, login)).status).toBe(500);
+    expect((await post("test", login, { path: testPath })).status).toBe(500);
   }, 15_000);
 });
