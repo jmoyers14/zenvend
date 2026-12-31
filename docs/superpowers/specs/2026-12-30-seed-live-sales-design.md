@@ -119,15 +119,23 @@ It doesn't use the `webhookevents` and Cloud Tasks steps that Clerk uses. Those
 keep the raw body, which here has card data, and saving a sale is one small write
 with no slow work to queue. Jeremy agreed on 2026-12-30.
 
-**A row that can't be parsed** doesn't fail the delivery, because Seed Live can
-disable a transport that keeps failing. Good rows are saved, each bad one is kept
-as a failed sale (below), and the reply is still 200. The log gets the reason and
-column count, never the contents.
+**A row that can't be parsed** is kept as a failed sale (below), and never fails the
+delivery on its own, because Seed Live can disable a transport that keeps failing.
+The log gets the reason and column count, never the contents.
 
-**If no row can be parsed**, keep the rows as failed sales and reply 422. That points to a format
-change, and a 200 would lose every sale while Seed Live reported success. The 422
-should show up in its failing transports and trigger its delivery-error email. An
-empty body gets 200.
+**The reply** depends on whether we can still tell which sale a row is, meaning its
+device id and transaction number are readable. The report sends single transactions,
+so one odd sale may be a whole delivery:
+
+- **200** if any row was saved as a sale, or any failed row has both readable. A
+  refund sent on its own is a 200. An empty body is too.
+- **422** if there are rows and none meets that. The format has probably changed, and
+  a 200 would lose every sale while Seed Live reported success. The 422 should show
+  up in its failing transports and trigger its delivery-error email.
+
+If only later columns change, Seed Live gets 200s and won't warn anyone. The failed
+sales count on the machines list is what shows it, so until that ships, check
+`FailedSale` by hand during the live test.
 
 Parsing rules:
 
