@@ -156,6 +156,15 @@ describe("translateReport: unreadable rows", () => {
     expect(failedSale.cells[4]).toBe("-3.60");
   });
 
+  it.each(["*", "#", "x", "1", "-", "* ", "1-", "#-"])("reads a long run of %p in the items quickly", (run) => {
+    const csv = row({ items: `"${run.repeat(20_000)}$"` });
+    const startedAt = performance.now();
+
+    failedSaleFrom(csv);
+
+    expect(performance.now() - startedAt).toBeLessThan(500);
+  });
+
   it("keeps an items text it can't read, so a parser fix can retry it", () => {
     expect(failedSaleFrom(row({ items: `"0005(2 @ $3.50)"` })).cells[5]).toBe("0005(2 @ $3.50)");
   });

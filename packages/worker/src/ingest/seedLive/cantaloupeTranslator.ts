@@ -50,8 +50,8 @@ const PATTERN_BY_COLUMN: Record<number, RegExp> = {
 
 const ITEM = /^([^()$]+)\(\$(\d{1,5}\.\d{1,2})\)$/;
 const SURCHARGE_LABEL = "Two-Tier Pricing";
-// 8 or more digits, or digits beside mask characters.
-const CARD_LIKE = /(\d[ -]?){8,}|([*•]+|#{2,}|[xX]{4,})[ -]*\d{2,}|\d{2,}[ -]*([*•]+|#{2,}|[xX]{4,})/;
+// 8 or more digits, or digits beside mask characters. Fixed counts, not `+`: runs take quadratic time.
+const CARD_LIKE = /(\d[ -]?){8}|([*•]|#{2}|[xX]{4})[ -]*\d{2}|\d{2}[ -]*([*•]|#{2}|[xX]{4})/;
 
 const PAYMENT_METHODS: Record<string, "cash" | "card"> = { C: "cash", R: "card" };
 
