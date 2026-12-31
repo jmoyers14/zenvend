@@ -1,0 +1,127 @@
+import { inject, injectable } from "tsyringe";
+import {
+  FAILED_SALE_REPOSITORY_TOKEN,
+  LOGGER_TOKEN,
+  SALES_CONNECTION_REPOSITORY_TOKEN,
+  SALE_REPOSITORY_TOKEN,
+  type FailedSaleRepository,
+  type Logger,
+  type SaleRepository,
+  type SalesConnection,
+  type SalesConnectionRepository,
+} from "@zenvend/platform";
+import type { IngestResult } from "../handler.ts";
+import { translateReport, type TranslatedRow } from "./cantaloupeTranslator.ts";
+import { basicLoginFrom, hashPassword, isPasswordCorrect } from "./login.ts";
+
+const MAX_BODY_BYTES = 1024 * 1024;
+
+/** Compared against when the username is unknown, so that takes as long as a wrong password. */
+const NO_PASSWORD_HASH = hashPassword("");
+
+/**
+ * Receives the sales Seed Live posts to `/ingest/seed-live`.
+ *
+ * Seed Live may disable a transport that keeps failing, so one unreadable row
+ * among good ones is still a 200. When no row is readable the format has
+ * probably changed, and a 422 makes Seed Live report it.
+ *
+ * Unlike the Clerk flow, the raw body is never stored: it has card data.
+ */
+@injectable()
+export class SeedLiveIngestService {
+  constructor(
+    @inject(SALES_CONNECTION_REPOSITORY_TOKEN)
+    private readonly connections: SalesConnectionRepository,
+    @inject(SALE_REPOSITORY_TOKEN)
+    private readonly sales: SaleRepository,
+    @inject(FAILED_SALE_REPOSITORY_TOKEN)
+    private readonly failedSales: FailedSaleRepository,
+    @inject(LOGGER_TOKEN)
+    private readonly logger: Logger,
+  ) {}
+
+  async receive(request: Request): Promise<IngestResult> {
+    try {
+      return await this.saveDelivery(request);
+    } catch (err) {
+      this.logger.error({ err }, "failed to save a Seed Live delivery");
+      return { status: 500, body: { error: "internal error" } };
+    }
+  }
+
+  private async saveDelivery(request: Request): Promise<IngestResult> {
+    const connection = await this.connectionFor(request);
+    if (!connection) {
+      return {
+        status: 401,
+        body: { error: "unauthorized" },
+        // Some clients send a login only after being asked for one.
+        headers: { "www-authenticate": 'Basic realm="seed-live"' },
+      };
+    }
+
+    const { orgId } = connection;
+    const contentType = request.headers.get("content-type");
+    const body = await readBody(request, { maxBytes: MAX_BODY_BYTES });
+    if (!body) {
+      this.logger.warn({ orgId, contentType }, "rejected a Seed Live delivery over 1 MB");
+      return { status: 413, body: { error: "body too large" } };
+    }
+
+    const rows = translateReport(new TextDecoder().decode(body));
+    const columnCounts = [...new Set(rows.map((row) => row.columnCount))];
+    this.logger.info({ orgId, contentType, bodyBytes: body.byteLength, columnCounts }, "received a Seed Live delivery");
+
+    for (const row of rows) {
+      await this.saveRow(orgId, row);
+    }
+
+    const isNothingReadable = rows.length > 0 && rows.every((row) => !row.isReadable);
+    if (isNothingReadable) {
+      return { status: 422, body: { error: "no readable rows" } };
+    }
+    return { status: 200, body: { status: "saved" } };
+  }
+
+  /** The active connection whose login sent this request. Its org is the only one the request can write to. */
+  private async connectionFor(request: Request): Promise<SalesConnection | null> {
+    const login = basicLoginFrom(request.headers.get("authorization"));
+    if (!login) {
+      this.logger.warn("rejected a Seed Live delivery with no Basic login");
+      return null;
+    }
+
+    const connection = await this.connections.findByUsername(login.username);
+    const isCorrect = isPasswordCorrect(login.password, connection?.passwordHash ?? NO_PASSWORD_HASH);
+    if (!connection || !isCorrect || connection.disabledAt) {
+      this.logger.warn("rejected a Seed Live delivery with a wrong or disabled login");
+      return null;
+    }
+    return connection;
+  }
+
+  private async saveRow(orgId: string, row: TranslatedRow): Promise<void> {
+    if (row.isReadable) {
+      await this.sales.record(orgId, { ...row.sale, machineId: null });
+      return;
+    }
+    const { reason } = row.failedSale;
+    this.logger.warn({ orgId, reason, columnCount: row.columnCount }, "kept an unreadable Seed Live row");
+    await this.failedSales.record(orgId, row.failedSale);
+  }
+}
+
+/** Null once the body passes `maxBytes`; `content-length` can be absent or wrong. */
+async function readBody(request: Request, { maxBytes }: { maxBytes: number }): Promise<Uint8Array | null> {
+  const chunks: Uint8Array[] = [];
+  let byteLength = 0;
+  for await (const chunk of request.body ?? []) {
+    byteLength += chunk.byteLength;
+    if (byteLength > maxBytes) {
+      return null;
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}

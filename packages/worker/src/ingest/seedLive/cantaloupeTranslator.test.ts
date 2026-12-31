@@ -189,8 +189,8 @@ describe("translateReport: card data", () => {
         const cells = Object.values({ ...CELLS, card: `"${card}"`, cardId });
         for (let index = 0; index <= cells.length; index += 1) {
           for (let count = 1; count <= cells.length; count += 1) {
-            const shortened = cells.toSpliced(index, count).join(",");
-            const lengthened = cells.toSpliced(index, 0, ...Array(count).fill(`"new"`)).join(",");
+            const shortened = [...cells.slice(0, index), ...cells.slice(index + count)].join(",");
+            const lengthened = [...cells.slice(0, index), ...Array(count).fill(`"new"`), ...cells.slice(index)].join(",");
             expectNoCardData(translateReport(`${shortened}\n${lengthened}`), `${shortened}\n${lengthened}`);
           }
         }

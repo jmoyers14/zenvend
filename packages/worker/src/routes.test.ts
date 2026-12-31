@@ -2,12 +2,16 @@ import { describe, expect, it } from "bun:test";
 import type { TaskAuthenticator } from "@zenvend/platform";
 import { createRequestHandler, type RouterDeps } from "./routes.ts";
 import type { IngestService } from "./ingest/handler.ts";
+import type { SeedLiveIngestService } from "./ingest/seedLive/handler.ts";
 import type { JobRunner } from "./jobs/runJob.ts";
 
 const deps = (overrides: Partial<RouterDeps> = {}): RouterDeps => ({
   ingest: {
     handleClerk: async () => ({ status: 202, body: { status: "queued" } }),
   } as unknown as IngestService,
+  seedLive: {
+    receive: async () => ({ status: 200, body: { status: "saved" } }),
+  } as unknown as SeedLiveIngestService,
   runner: {
     run: async () => ({ status: 200, body: { status: "succeeded" } }),
   } as unknown as JobRunner,
@@ -59,6 +63,21 @@ describe("createRequestHandler", () => {
 
     expect(response.status).toBe(202);
     expect(await response.json()).toEqual({ status: "queued" });
+  });
+
+  it("delegates a Seed Live delivery to its own service, headers included", async () => {
+    const response = await createRequestHandler(
+      deps({
+        seedLive: {
+          receive: async () => ({ status: 401, body: { error: "unauthorized" }, headers: { "www-authenticate": "Basic" } }),
+        } as unknown as SeedLiveIngestService,
+      }),
+    )(request("POST", "/ingest/seed-live"));
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: "unauthorized" });
+    expect(response.headers.get("www-authenticate")).toBe("Basic");
+    expect(response.headers.get("content-type")).toBe("application/json");
   });
 
   it("delegates a task to the runner with the job type from the path", async () => {

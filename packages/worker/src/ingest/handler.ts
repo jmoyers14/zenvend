@@ -22,6 +22,7 @@ const SOURCE: WebhookSource = "clerk";
 export interface IngestResult {
   status: number;
   body: unknown;
+  headers?: Record<string, string>;
 }
 
 /**
