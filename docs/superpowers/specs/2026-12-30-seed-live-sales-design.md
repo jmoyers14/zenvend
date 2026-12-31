@@ -370,7 +370,7 @@ from a real file. It also loads the sales from before the push was turned on.
 - **Failed sales:** a bad row is kept once and succeeds on retry after a fix; shifted
   columns never let a card number or card id into `cells`.
 - **Route:** wrong login 401; repeat delivery saves once; database failure 500;
-  one bad row 200; nothing readable 422.
+  one bad row 200; a lone refund 200; no identifiable row 422.
 - **Linking:** earlier sales stay put; linking again corrects a wrong machine or
   date; an old imported sale doesn't attach to the reader's new machine.
 - **Orgs:** two orgs' logins, each saving only to its own; a disabled login 401; the
