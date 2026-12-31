@@ -80,6 +80,42 @@ describe("createRequestHandler", () => {
     expect(response.headers.get("content-type")).toBe("application/json");
   });
 
+  it.each([
+    "/ingest/seed-live",
+    "/ingest/seed-live?reason=TEST",
+    "/ingest/seed-live/testTransportFileName?reason=TEST",
+    "/ingest/seed-live/sales%2012-31.csv",
+  ])("delegates POST %s to Seed Live's service with its URL intact", async (path) => {
+    const urls: string[] = [];
+    const seedLive = {
+      receive: async ({ url }: Request) => {
+        urls.push(url);
+        return { status: 200, body: { status: "saved" } };
+      },
+    } as unknown as SeedLiveIngestService;
+
+    const response = await createRequestHandler(deps({ seedLive }))(request("POST", path));
+
+    expect(response.status).toBe(200);
+    expect(urls).toEqual([`http://worker.local${path}`]);
+  });
+
+  it.each([
+    ["POST", "/ingest/seed-livexyz"],
+    ["POST", "/ingest/seed-livexyz/file.csv"],
+    ["POST", "/ingest/seed-live/"],
+    ["POST", "/ingest/seed-live//file.csv"],
+    ["POST", "/ingest/seed-live/folder/file.csv"],
+    ["POST", "/ingest/seed-live/file.csv/"],
+    ["POST", "/other/ingest/seed-live/file.csv"],
+    ["POST", "/ingest/clerk/file.csv"],
+    ["GET", "/ingest/seed-live/file.csv"],
+  ])("404s %s %s", async (method, path) => {
+    const response = await createRequestHandler(deps())(request(method, path));
+
+    expect(response.status).toBe(404);
+  });
+
   it("delegates a task to the runner with the job type from the path", async () => {
     // An array rather than a scalar: TypeScript doesn't track assignments made
     // inside the closure, so a `let` would narrow to null at the assertion.
