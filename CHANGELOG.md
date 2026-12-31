@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.1](https://github.com/jmoyers14/zenvend/compare/v1.6.0...v1.6.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **worker:** accept Seed Live's file name and transport test ([#129](https://github.com/jmoyers14/zenvend/issues/129)) ([7e91e5e](https://github.com/jmoyers14/zenvend/commit/7e91e5e6ed11dc1ae5389941085c360ad9f812ca))
+
 ## [1.6.0](https://github.com/jmoyers14/zenvend/compare/v1.5.0...v1.6.0) (2026-12-31)
 
 
