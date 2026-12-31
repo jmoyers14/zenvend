@@ -58,7 +58,12 @@ can't read goes to `failedsales` with the card data removed.
 | 500 | the database is down, even if only the login check needed it |
 
 The log line for each delivery has the query's `reason`, cut to 40 characters with
-anything but letters, spaces, `_` and `-` shown as `?`. The file name is never logged.
+anything but letters, spaces, `_` and `-` shown as `?`. The worker doesn't log the file name,
+but Cloud Run's request log records the full URL, including the raw `reason`.
+
+Enter the transport URL in Seed Live without a trailing slash
+(`https://<worker host>/ingest/seed-live`). With one, the file name lands after a
+double slash and the delivery is a 404.
 
 Create a login with the script below. It names the database and writes nothing
 until you add `--apply` (plus `--allow-remote` when the database isn't local).

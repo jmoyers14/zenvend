@@ -119,8 +119,11 @@ If the database is down, the login can't be checked, so that is a 500 too, never
 **The URL.** Seed Live appends a file name to the URL it is given, and a `reason` to
 the query. Configured with `.../ingest/seed-live`, it posted its test to
 `/ingest/seed-live/testTransportFileName?reason=TEST` on 2026-12-31. So the route takes
-the bare path or one more segment; anything deeper is a 404. The file name is never
-logged, because we don't know what a real one contains.
+the bare path or one more segment; anything deeper is a 404. The worker
+doesn't log the file name, because we don't know what a real one contains. Cloud Run's
+own request log does have it: that log records the full URL of every request, including
+the raw `reason`, and worker code can't prevent it. If a real URL ever carries card data,
+it needs a Cloud Logging exclusion for this path.
 
 **The transport test.** Seed Live refuses to save a transport unless its test gets a
 success reply. The test seen on 2026-12-31 had a 33-byte body, one line with one column,
@@ -128,8 +131,8 @@ and no content type that we logged. It sent the login as HTTP Basic on the first
 A request with `reason=TEST` has its login and size checked like any other, then gets a
 200. The log says a test arrived and how big it was, never what it said.
 
-**Other reasons.** We don't know which values real deliveries send, so each delivery's
-`reason` is logged, cut to 40 characters with anything but letters, spaces, `_` and `-`
+**Other reasons.** We don't know which values real deliveries send, so the worker logs
+each delivery's `reason`, cut to 40 characters with anything but letters, spaces, `_` and `-`
 replaced by `?`. Any value but exactly `TEST`, or none, is an ordinary delivery.
 
 It doesn't use the `webhookevents` and Cloud Tasks steps that Clerk uses. Those
@@ -140,13 +143,11 @@ with no slow work to queue. Jeremy agreed on 2026-12-30.
 delivery on its own, because Seed Live can disable a transport that keeps failing.
 The log gets the reason and column count, never the contents.
 
-**The reply** depends on whether we can still tell which sale a row is. A failed row
+**The reply.** Apart from the transport test, the reply depends on whether we can still tell which sale a row is. A failed row
 is identifiable exactly when its transaction number is kept, which takes at least nine
 columns, a valid device serial, a valid transaction number and a type code of 1 to 10
 letters. The type code is required because without it, the number could be a card id.
 The report sends single transactions, so one odd sale may be a whole delivery:
-
-The transport test aside:
 
 - **200** if any row was saved as a sale, or any failed row is identifiable. A
   refund sent on its own is a 200. An empty body is too.
@@ -414,7 +415,8 @@ Test rows use invented card numbers and ids.
 1. Ship the receiver. Jeremy runs the create-login script and enters the login in
    Seed Live.
 2. Use Test Transport, then one real sale, to settle the unknowns above. Until the
-   format is confirmed, the worker logs only content type, size and column counts.
+   format is confirmed, the worker logs only content type, size, column
+   counts and the masked `reason`.
 3. Register the report. Check a day of totals per device against Seed Live.
 4. Ship linking, expected stock and the gap. Link the three readers, map FBM's
    codes at the machine, and import the earlier sales.
