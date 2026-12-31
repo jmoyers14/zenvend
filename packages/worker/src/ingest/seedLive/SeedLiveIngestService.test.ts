@@ -20,6 +20,10 @@ const SHIFTED_ROW = CARD_ROW.replace(`"VK100226336",`, "");
 const LOGIN_1 = { username: "seedlive-1", password: "password-one" };
 const LOGIN_2 = { username: "seedlive-2", password: "password-two" };
 
+const TEST_PATH = "/ingest/seed-live/testTransportFileName?reason=TEST";
+/** 33 bytes in one column, like the body Seed Live's transport test sends. */
+const TEST_BODY = "an invented transport test body..";
+
 const MEBIBYTE = 1024 * 1024;
 
 let sales: FakeSaleRepository;
@@ -29,12 +33,16 @@ let logger: RecordingLogger;
 
 const post = async (
   body: string,
-  { login = LOGIN_1, headers = {} }: { login?: typeof LOGIN_1 | null; headers?: Record<string, string> } = {},
+  {
+    login = LOGIN_1,
+    headers = {},
+    path = "/ingest/seed-live",
+  }: { login?: typeof LOGIN_1 | null; headers?: Record<string, string>; path?: string } = {},
 ) => {
   const authorization = login && `Basic ${btoa(`${login.username}:${login.password}`)}`;
   const service = new SeedLiveIngestService(connections, sales, failedSales, logger);
   return service.receive(
-    new Request("https://worker.local/ingest/seed-live", {
+    new Request(`https://worker.local${path}`, {
       method: "POST",
       body,
       headers: { "content-type": "text/csv", ...(authorization ? { authorization } : {}), ...headers },
@@ -172,6 +180,61 @@ describe("SeedLiveIngestService: saving", () => {
   });
 });
 
+describe("SeedLiveIngestService: transport test", () => {
+  it.each([TEST_BODY, SAMPLE_ROW, SHIFTED_ROW, ""])("answers 200 to the body %p and saves nothing", async (body) => {
+    expect((await post(body, { path: TEST_PATH })).status).toBe(200);
+
+    expect(sales.saved).toHaveLength(0);
+    expect(failedSales.saved).toHaveLength(0);
+  });
+
+  it("logs that a test arrived and its size, never its body or file name", async () => {
+    await post(TEST_BODY, { path: TEST_PATH });
+
+    expect(logger.lines.map((text) => JSON.parse(text).first)).toEqual([
+      { orgId: "org_1", contentType: "text/csv", bodyBytes: 33 },
+    ]);
+    expect(logger.text).toContain("transport test");
+    expect(logger.text).not.toContain(TEST_BODY);
+    expect(logger.text).not.toContain("testTransportFileName");
+  });
+
+  it("answers 401 to a wrong, missing or disabled login", async () => {
+    connections.connections[1]!.disabledAt = "2026-12-31T00:00:00.000Z";
+
+    for (const login of [{ ...LOGIN_1, password: "wrong" }, null, LOGIN_2]) {
+      expect((await post(TEST_BODY, { login, path: TEST_PATH })).status).toBe(401);
+    }
+  });
+
+  it("answers 500 when the database is down", async () => {
+    connections.findByUsername = async () => {
+      throw new Error("connection timed out");
+    };
+
+    expect((await post(TEST_BODY, { path: TEST_PATH })).status).toBe(500);
+  });
+
+  it("answers 413 to a body over 1 MB", async () => {
+    expect((await post("x".repeat(MEBIBYTE + 1), { path: TEST_PATH })).status).toBe(413);
+  });
+});
+
+describe("SeedLiveIngestService: file name in the path", () => {
+  it.each(["", "?reason=SALE", "?reason=test", "?reason=", "?other=TEST"])(
+    "saves a sale, and keeps an unreadable row with a 422, when the query is '%s'",
+    async (query) => {
+      const path = `/ingest/seed-live/sales.csv${query}`;
+
+      expect((await post(SAMPLE_ROW, { path })).status).toBe(200);
+      expect(sales.saved).toMatchObject([{ orgId: "org_1", transactionId: "23466047620" }]);
+
+      expect((await post(SHIFTED_ROW, { path })).status).toBe(422);
+      expect(failedSales.saved).toHaveLength(1);
+    },
+  );
+});
+
 describe("SeedLiveIngestService: logins", () => {
   it("saves each org's sales to that org only, whatever the body says", async () => {
     await post(SAMPLE_ROW);
@@ -235,9 +298,24 @@ describe("SeedLiveIngestService: logs", () => {
     expect(line.first).toEqual({
       orgId: "org_1",
       contentType: "text/csv",
+      reason: null,
       bodyBytes: `${SAMPLE_ROW}\n${CARD_ROW},"extra"`.length,
       columnCounts: [10, 11],
     });
+  });
+
+  it.each([
+    ["SINGLE_TRANSACTION", "SINGLE_TRANSACTION"],
+    ["Batch sent-daily", "Batch sent-daily"],
+    ["x".repeat(41), "x".repeat(40)],
+    ["a\n\u001b[31m{\"é", "a?????m???"],
+    ["4111111111119876", "?".repeat(16)],
+  ])("logs the reason %p as %p", async (reason, logged) => {
+    await post(SAMPLE_ROW, { path: `/ingest/seed-live/secret-name.csv?reason=${encodeURIComponent(reason)}` });
+
+    const line = logger.lines.map((text) => JSON.parse(text)).find((entry) => entry.first.columnCounts);
+    expect(line.first.reason).toBe(logged);
+    expect(logger.text).not.toContain("secret-name");
   });
 
   it("logs how many sales were already saved, so a resend stands out", async () => {

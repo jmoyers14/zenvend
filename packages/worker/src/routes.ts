@@ -15,13 +15,16 @@ export interface RouterDeps {
   taskAuth: TaskAuthenticator;
 }
 
+const SEED_LIVE_PATH = /^\/ingest\/seed-live(\/[^/]+)?$/;
+
 /**
  * Builds the worker's request handler. Four surfaces, different callers:
  *  - `GET  /health`        — Cloud Run's startup/liveness probe.
  *  - `POST /ingest/clerk`  — Clerk's webhook sender. Delegated to ClerkIngestService,
  *                            which verifies the signature before anything else.
- *  - `POST /ingest/seed-live` — Seed Live's report transport. Delegated to
- *                            SeedLiveIngestService, which checks the login first.
+ *  - `POST /ingest/seed-live[/<file name>]` — Seed Live's report transport, which
+ *                            appends a file name to the URL it is given. Delegated
+ *                            to SeedLiveIngestService, which checks the login first.
  *  - `POST /tasks/:type`   — Cloud Tasks delivering a job. Authenticated first
  *                            (the only guard on an otherwise-public endpoint),
  *                            then delegated to the JobRunner.
@@ -46,7 +49,7 @@ export function createRequestHandler(
       return json(result.body, result.status);
     }
 
-    if (method === "POST" && pathname === "/ingest/seed-live") {
+    if (method === "POST" && SEED_LIVE_PATH.test(pathname)) {
       const result = await deps.seedLive.receive(request);
       return json(result.body, result.status, result.headers);
     }

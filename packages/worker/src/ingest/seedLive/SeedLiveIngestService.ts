@@ -15,16 +15,20 @@ import { translateReport, type TranslatedRow } from "./cantaloupeTranslator.ts";
 import { basicLoginFrom, hashPassword, isPasswordCorrect } from "./login.ts";
 
 const MAX_BODY_BYTES = 1024 * 1024;
+const MAX_LOGGED_REASON_LENGTH = 40;
 
 /** Compared against when the username is unknown, so that takes as long as a wrong password. */
 const NO_PASSWORD_HASH = hashPassword("");
 
 /**
- * Receives the sales Seed Live posts to `/ingest/seed-live`.
+ * Receives the sales Seed Live posts to `/ingest/seed-live/<file name>`.
  *
  * Seed Live may disable a transport that keeps failing, so an unreadable row is
  * still a 200 while we can tell which sale it is. When no row says that, the
  * format has probably changed, and a 422 makes Seed Live report it.
+ *
+ * Seed Live won't save a transport until its test, marked `reason=TEST`, gets a
+ * success reply. The test's body isn't a sale, so nothing in it is saved.
  *
  * Unlike the Clerk flow, the raw body is never stored: it has card data.
  */
@@ -69,9 +73,18 @@ export class SeedLiveIngestService {
       return { status: 413, body: { error: "body too large" } };
     }
 
+    const reason = new URL(request.url).searchParams.get("reason");
+    if (reason === "TEST") {
+      this.logger.info({ orgId, contentType, bodyBytes: body.byteLength }, "received a Seed Live transport test");
+      return { status: 200, body: { status: "test received" } };
+    }
+
     const rows = translateReport(new TextDecoder().decode(body));
     const columnCounts = [...new Set(rows.map((row) => row.columnCount))];
-    this.logger.info({ orgId, contentType, bodyBytes: body.byteLength, columnCounts }, "received a Seed Live delivery");
+    this.logger.info(
+      { orgId, contentType, reason: loggableReason(reason), bodyBytes: body.byteLength, columnCounts },
+      "received a Seed Live delivery",
+    );
 
     let alreadySavedCount = 0;
     for (const row of rows) {
@@ -113,6 +126,11 @@ export class SeedLiveIngestService {
     await this.failedSales.record(orgId, row.failedSale);
     return { alreadySaved: false };
   }
+}
+
+/** Untrusted text made safe to log. Digits are masked too, in case one is ever a card number. */
+function loggableReason(reason: string | null): string | null {
+  return reason?.slice(0, MAX_LOGGED_REASON_LENGTH).replace(/[^A-Za-z _-]/g, "?") ?? null;
 }
 
 /** Null once the body passes `maxBytes`; `content-length` can be absent or wrong. */

@@ -12,7 +12,7 @@ queue, plus the inbound endpoints that enqueue it.
 |---|---|---|
 | `GET /health` | Cloud Run probe | none |
 | `POST /ingest/clerk` | Clerk's webhook sender | svix signature (`ClerkWebhookVerifier`) |
-| `POST /ingest/seed-live` | Seed Live's report transport (card reader sales, as CSV) | HTTP Basic, one login per org (`SalesConnection`) |
+| `POST /ingest/seed-live`, `POST /ingest/seed-live/<file name>` | Seed Live's report transport (card reader sales, as CSV); it appends the file name to the URL it is given | HTTP Basic, one login per org (`SalesConnection`) |
 | `POST /tasks/:jobType` | Cloud Tasks | OIDC token (`GoogleOidcTaskAuthenticator`) |
 
 The service is deployed `--allow-unauthenticated` because Clerk cannot present a
@@ -50,11 +50,20 @@ can't read goes to `failedsales` with the card data removed.
 
 | Reply | When |
 |---|---|
+| 200 | the query has `reason=TEST`, which is Seed Live's transport test: nothing is saved, whatever the body |
 | 200 | any row was saved as a sale, or any failed row still says which sale it is (a refund sent alone, for example): all nine columns, with a readable device id, transaction number and type code; also an empty body |
 | 401 | the login is wrong, missing, unknown or disabled |
 | 413 | the body is over 1 MB |
 | 422 | there are rows but none meets that, which usually means the format changed; they are kept as failed sales |
 | 500 | the database is down, even if only the login check needed it |
+
+The log line for each delivery has the query's `reason`, cut to 40 characters with
+anything but letters, spaces, `_` and `-` shown as `?`. The worker doesn't log the file name,
+but Cloud Run's request log records the full URL, including the raw `reason`.
+
+Enter the transport URL in Seed Live without a trailing slash
+(`https://<worker host>/ingest/seed-live`). With one, the file name lands after a
+double slash and the delivery is a 404.
 
 Create a login with the script below. It names the database and writes nothing
 until you add `--apply` (plus `--allow-remote` when the database isn't local).
