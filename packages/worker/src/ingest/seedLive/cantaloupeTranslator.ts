@@ -32,6 +32,8 @@ const DEVICE = /^[A-Z]{2}\d{6,12}$/;
 const TRANSACTION = /^\d{8,12}$/;
 const TYPE = /^[A-Za-z]{1,3}$/;
 const MONEY = /^\d{1,5}\.\d{1,2}$/;
+// A failed row keeps a negative total, so a retry still has the amount.
+const SIGNED_MONEY = /^-?\d{1,5}\.\d{1,2}$/;
 const QUANTITY = /^\d{1,2}(\.0+)?$/;
 const DATE = /^(\d{2})\/(\d{2})\/(\d{4})$/;
 const TIME = /^(\d{2}):(\d{2}):(\d{2})$/;
@@ -40,7 +42,7 @@ const PATTERN_BY_COLUMN: Record<number, RegExp> = {
   [COLUMN.device]: DEVICE,
   [COLUMN.transaction]: TRANSACTION,
   [COLUMN.type]: TYPE,
-  [COLUMN.total]: MONEY,
+  [COLUMN.total]: SIGNED_MONEY,
   [COLUMN.quantity]: QUANTITY,
   [COLUMN.date]: DATE,
   [COLUMN.time]: TIME,

@@ -149,6 +149,13 @@ describe("translateReport: unreadable rows", () => {
     ]);
   });
 
+  it("doesn't read a negative total as a sale, but keeps its amount for a retry", () => {
+    const failedSale = failedSaleFrom(row({ total: "-3.60" }));
+
+    expect(failedSale.reason).toBe("unreadable-total");
+    expect(failedSale.cells[4]).toBe("-3.60");
+  });
+
   it("keeps an items text it can't read, so a parser fix can retry it", () => {
     expect(failedSaleFrom(row({ items: `"0005(2 @ $3.50)"` })).cells[5]).toBe("0005(2 @ $3.50)");
   });
