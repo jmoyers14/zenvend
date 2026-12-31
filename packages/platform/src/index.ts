@@ -27,6 +27,9 @@ export * from "./data-access/repositories/VisitRepository/VisitRepository.ts";
 export * from "./data-access/repositories/PackRepository/PackRepository.ts";
 export * from "./data-access/repositories/StorageCountRepository/StorageCountRepository.ts";
 export * from "./data-access/repositories/InventoryReportRepository/InventoryReportRepository.ts";
+export * from "./data-access/repositories/SaleRepository/SaleRepository.ts";
+export * from "./data-access/repositories/FailedSaleRepository/FailedSaleRepository.ts";
+export * from "./data-access/repositories/SalesConnectionRepository/SalesConnectionRepository.ts";
 // Platform-infrastructure records (not org-scoped) and the Clerk identity
 // mirrors the webhook handlers maintain.
 export * from "./data-access/repositories/WebhookEventRepository/WebhookEventRepository.ts";
