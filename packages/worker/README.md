@@ -50,10 +50,10 @@ can't read goes to `failedsales` with the card data removed.
 
 | Reply | When |
 |---|---|
-| 200 | every row saved, or some saved and the rest kept as failed sales; also an empty body |
+| 200 | any row was saved as a sale, or any failed row still has a readable device id and transaction number (a refund sent alone, for example); also an empty body |
 | 401 | the login is wrong, missing, unknown or disabled |
 | 413 | the body is over 1 MB |
-| 422 | no row could be read, which usually means the format changed |
+| 422 | there are rows but none meets that, which usually means the format changed; they are kept as failed sales |
 | 500 | the database is down, even if only the login check needed it |
 
 Create a login with the script below. It names the database and writes nothing

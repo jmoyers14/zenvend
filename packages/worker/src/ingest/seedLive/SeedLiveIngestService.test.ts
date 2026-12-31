@@ -90,11 +90,33 @@ describe("SeedLiveIngestService: saving", () => {
     expect(failedSales.saved).toMatchObject([{ orgId: "org_1", reason: "unreadable-total" }]);
   });
 
-  it("answers 422 when no row can be read, after keeping them", async () => {
-    expect((await post(`${BAD_ROW}\n${SHIFTED_ROW}`)).status).toBe(422);
+  it("answers 200 to a lone refund, keeping it as a failed sale", async () => {
+    expect((await post(CARD_ROW.replace("3.60", "-3.60"))).status).toBe(200);
+
+    expect(sales.saved).toHaveLength(0);
+    expect(failedSales.saved).toMatchObject([{ orgId: "org_1", reason: "unreadable-total" }]);
+  });
+
+  it("answers 200 when one failed row among unidentifiable ones still says which sale it is", async () => {
+    expect((await post(`${SHIFTED_ROW}\n${BAD_ROW}`)).status).toBe(200);
+  });
+
+  it("answers 422 to a lone row with shifted columns, after keeping it", async () => {
+    expect((await post(SHIFTED_ROW)).status).toBe(422);
+    expect((await post(`"new column",${CARD_ROW}`)).status).toBe(422);
 
     expect(sales.saved).toHaveLength(0);
     expect(failedSales.saved).toHaveLength(2);
+  });
+
+  it("answers 422 to several rows when none says which sale it is, after keeping them", async () => {
+    const noTransaction = CARD_ROW.replace("23466047999", "n/a");
+    const noDevice = CARD_ROW.replace("VK100226336", "kiosk");
+
+    expect((await post([noTransaction, noDevice, SHIFTED_ROW].join("\n"))).status).toBe(422);
+
+    expect(sales.saved).toHaveLength(0);
+    expect(failedSales.saved).toHaveLength(3);
   });
 
   it("answers 200 to an empty body", async () => {

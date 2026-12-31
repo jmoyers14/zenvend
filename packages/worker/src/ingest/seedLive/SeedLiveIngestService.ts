@@ -22,9 +22,9 @@ const NO_PASSWORD_HASH = hashPassword("");
 /**
  * Receives the sales Seed Live posts to `/ingest/seed-live`.
  *
- * Seed Live may disable a transport that keeps failing, so one unreadable row
- * among good ones is still a 200. When no row is readable the format has
- * probably changed, and a 422 makes Seed Live report it.
+ * Seed Live may disable a transport that keeps failing, so an unreadable row is
+ * still a 200 while we can tell which sale it is. When no row says that, the
+ * format has probably changed, and a 422 makes Seed Live report it.
  *
  * Unlike the Clerk flow, the raw body is never stored: it has card data.
  */
@@ -80,9 +80,9 @@ export class SeedLiveIngestService {
     }
     this.logger.info({ orgId, alreadySavedCount }, "processed a Seed Live delivery");
 
-    const isNothingReadable = rows.length > 0 && rows.every((row) => !row.isReadable);
-    if (isNothingReadable) {
-      return { status: 422, body: { error: "no readable rows" } };
+    const hasIdentifiableSale = rows.some((row) => row.isReadable || row.isIdentifiable);
+    if (rows.length > 0 && !hasIdentifiableSale) {
+      return { status: 422, body: { error: "no identifiable sales" } };
     }
     return { status: 200, body: { status: "saved" } };
   }

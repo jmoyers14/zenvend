@@ -6,7 +6,13 @@ export type ReportedSale = Omit<SaleInput, "machineId">;
 
 export type TranslatedRow =
   | { isReadable: true; columnCount: number; sale: ReportedSale }
-  | { isReadable: false; columnCount: number; failedSale: FailedSaleInput };
+  | {
+      isReadable: false;
+      columnCount: number;
+      /** Whether the device and transaction number are readable, so we can tell which sale it is. */
+      isIdentifiable: boolean;
+      failedSale: FailedSaleInput;
+    };
 
 type Reading = { sale: ReportedSale } | { reason: string };
 
@@ -76,6 +82,7 @@ function translateRow(cells: string[]): TranslatedRow {
   return {
     isReadable: false,
     columnCount,
+    isIdentifiable: DEVICE.test(cells[COLUMN.device] ?? "") && TRANSACTION.test(cells[COLUMN.transaction] ?? ""),
     failedSale: { source: SOURCE, reason: reading.reason, cells: cardFreeCells(cells) },
   };
 }

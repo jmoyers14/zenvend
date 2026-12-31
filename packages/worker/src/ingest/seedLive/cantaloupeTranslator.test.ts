@@ -135,6 +135,16 @@ describe("translateReport: unreadable rows", () => {
     expect(failedSaleFrom(csv).reason).toBe(reason);
   });
 
+  it.each([
+    ["the total is unreadable", row({ total: "free" }), true],
+    ["a column is added after the transaction number", row({ transaction: `23466047620,"new"` }), true],
+    ["the device is unreadable", row({ device: `"kiosk"` }), false],
+    ["the transaction number is unreadable", row({ transaction: "n/a" }), false],
+    ["a column is added at the front", `"new",${row()}`, false],
+  ])("says whether the sale is still identifiable when %s", (_case, csv, isIdentifiable) => {
+    expect(only(csv)).toMatchObject({ isReadable: false, isIdentifiable });
+  });
+
   it("keeps cells that look right, and only the shape of one that doesn't", () => {
     expect(failedSaleFrom(row({ total: "free!" })).cells).toEqual([
       "VJ300320551",
