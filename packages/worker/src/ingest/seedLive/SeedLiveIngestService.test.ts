@@ -42,6 +42,13 @@ const post = async (
   );
 };
 
+const expectNoCardDataStored = (): void => {
+  const stored = JSON.stringify([sales.saved, failedSales.saved]);
+  for (const text of ["9876", "411111", CARD_ID]) {
+    expect(stored).not.toContain(text);
+  }
+};
+
 beforeEach(async () => {
   sales = new FakeSaleRepository();
   failedSales = new FakeFailedSaleRepository();
@@ -95,6 +102,36 @@ describe("SeedLiveIngestService: saving", () => {
 
     expect(sales.saved).toHaveLength(0);
     expect(failedSales.saved).toMatchObject([{ orgId: "org_1", reason: "unreadable-total" }]);
+    expect(failedSales.saved[0]?.cells[1]).toBe("23466047999");
+    expectNoCardDataStored();
+  });
+
+  it("saves a VOID as other, not as a sale", async () => {
+    expect((await post(CARD_ROW.replace(`"R"`, `"VOID"`))).status).toBe(200);
+
+    expect(sales.saved).toMatchObject([{ kind: "other", sourceTypeCode: "VOID", paymentMethod: null }]);
+    expect(failedSales.saved).toHaveLength(0);
+    expectNoCardDataStored();
+  });
+
+  it.each([`"Break Room"`, `""`])("answers 422 to different sales with a %s column added", async (column) => {
+    const transactionIds = ["23466047991", "23466047992", "23466047993"];
+    const rows = transactionIds.map((id) => CARD_ROW.replace("23466047999", `${id},${column}`));
+
+    for (const row of rows) {
+      expect((await post(row)).status).toBe(422);
+    }
+    expect((await post(rows.join("\n"))).status).toBe(422);
+    expect(sales.saved).toHaveLength(0);
+    expect(failedSales.saved.length).toBeGreaterThan(0);
+    expectNoCardDataStored();
+  });
+
+  it("answers 422 to a row cut down to its device and card id", async () => {
+    expect((await post(`"VJ300320551",${CARD_ID}`)).status).toBe(422);
+
+    expect(failedSales.saved).toHaveLength(1);
+    expectNoCardDataStored();
   });
 
   it("answers 200 when one failed row among unidentifiable ones still says which sale it is", async () => {
@@ -230,11 +267,8 @@ describe("SeedLiveIngestService: logs", () => {
   it("never keeps card details in a sale or failed sale, shifted or not", async () => {
     await post([CARD_ROW, BAD_ROW, SHIFTED_ROW].join("\n"));
 
-    const stored = JSON.stringify([sales.saved, failedSales.saved]);
     expect(sales.saved).toHaveLength(1);
     expect(failedSales.saved).toHaveLength(2);
-    for (const text of ["9876", "411111", CARD_ID]) {
-      expect(stored).not.toContain(text);
-    }
+    expectNoCardDataStored();
   });
 });

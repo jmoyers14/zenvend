@@ -50,7 +50,7 @@ can't read goes to `failedsales` with the card data removed.
 
 | Reply | When |
 |---|---|
-| 200 | any row was saved as a sale, or any failed row still has a readable device id and transaction number (a refund sent alone, for example); also an empty body |
+| 200 | any row was saved as a sale, or any failed row still says which sale it is (a refund sent alone, for example): all nine columns, with a readable device id, transaction number and type code; also an empty body |
 | 401 | the login is wrong, missing, unknown or disabled |
 | 413 | the body is over 1 MB |
 | 422 | there are rows but none meets that, which usually means the format changed; they are kept as failed sales |

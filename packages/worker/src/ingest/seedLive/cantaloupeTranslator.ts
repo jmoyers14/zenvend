@@ -9,7 +9,7 @@ export type TranslatedRow =
   | {
       isReadable: false;
       columnCount: number;
-      /** Whether the device and transaction number are readable, so we can tell which sale it is. */
+      /** Whether `failedSale` keeps its transaction number, so we can tell which sale it is. */
       isIdentifiable: boolean;
       failedSale: FailedSaleInput;
     };
@@ -36,7 +36,7 @@ const REQUIRED_COLUMN_COUNT = 9;
 // match a card number, its last four digits, or a card id.
 const DEVICE = /^[A-Z]{2}\d{6,12}$/;
 const TRANSACTION = /^\d{8,12}$/;
-const TYPE = /^[A-Za-z]{1,3}$/;
+const TYPE = /^[A-Za-z]{1,10}$/;
 const MONEY = /^\d{1,5}\.\d{1,2}$/;
 // A failed row keeps a negative total, so a retry still has the amount.
 const SIGNED_MONEY = /^-?\d{1,5}\.\d{1,2}$/;
@@ -82,7 +82,7 @@ function translateRow(cells: string[]): TranslatedRow {
   return {
     isReadable: false,
     columnCount,
-    isIdentifiable: DEVICE.test(cells[COLUMN.device] ?? "") && TRANSACTION.test(cells[COLUMN.transaction] ?? ""),
+    isIdentifiable: isSaleIdentifiable(cells),
     failedSale: { source: SOURCE, reason: reading.reason, cells: cardFreeCells(cells) },
   };
 }
@@ -180,10 +180,22 @@ function readInstant(date: string, time: string): string | null {
   return iso;
 }
 
+/**
+ * Decides both the reply and whether a failed row keeps its transaction number.
+ * A card id can look like one, so its neighbours must look right too.
+ */
+function isSaleIdentifiable(cells: string[]): boolean {
+  return (
+    cells.length >= REQUIRED_COLUMN_COUNT &&
+    DEVICE.test(cells[COLUMN.device]!) &&
+    TRANSACTION.test(cells[COLUMN.transaction]!) &&
+    TYPE.test(cells[COLUMN.type]!)
+  );
+}
+
 /** What a failed row may keep: cells that look right for their column, and only the shape of the rest. */
 function cardFreeCells(cells: string[]): string[] {
-  // A card id can look like a transaction number, so its neighbours must look right too.
-  const isTransactionInPlace = DEVICE.test(cells[COLUMN.device] ?? "") && TYPE.test(cells[COLUMN.type] ?? "");
+  const isTransactionKept = isSaleIdentifiable(cells);
 
   return cells.slice(0, REQUIRED_COLUMN_COUNT).map((cell, index) => {
     if (index === COLUMN.cardNumber) {
@@ -192,7 +204,7 @@ function cardFreeCells(cells: string[]): string[] {
     if (index === COLUMN.items) {
       return cardFreeItems(cell);
     }
-    if (index === COLUMN.transaction && !isTransactionInPlace) {
+    if (index === COLUMN.transaction && !isTransactionKept) {
       return shapeOf(cell);
     }
     return PATTERN_BY_COLUMN[index]?.test(cell) ? cell : shapeOf(cell);

@@ -92,7 +92,9 @@ describe("translateReport: readable rows", () => {
   });
 
   it("saves an unrecognized type code as other, with no payment method", () => {
-    expect(saleFrom(row({ type: `"Q"` }))).toMatchObject({ kind: "other", sourceTypeCode: "Q", paymentMethod: null });
+    for (const type of ["Q", "VOID", "ADJUSTMENT"]) {
+      expect(saleFrom(row({ type: `"${type}"` }))).toMatchObject({ kind: "other", sourceTypeCode: type, paymentMethod: null });
+    }
   });
 
   it("ignores columns after the ninth, and does without them", () => {
@@ -126,6 +128,10 @@ describe("translateReport: unreadable rows", () => {
     ["unreadable-device", row({ device: `"kiosk"` })],
     ["unreadable-transaction", row({ transaction: "n/a" })],
     ["unreadable-type", row({ type: `""` })],
+    ["unreadable-type", row({ type: `"  "` })],
+    ["unreadable-type", row({ type: `"C2"` })],
+    ["unreadable-type", row({ type: `"NO SALE"` })],
+    ["unreadable-type", row({ type: `"ADJUSTMENTS"` })],
     ["unreadable-total", row({ total: "free" })],
     ["unreadable-items", row({ items: `"0005"` })],
     ["unreadable-quantity", row({ quantity: "1.5" })],
@@ -137,12 +143,18 @@ describe("translateReport: unreadable rows", () => {
 
   it.each([
     ["the total is unreadable", row({ total: "free" }), true],
-    ["a column is added after the transaction number", row({ transaction: `23466047620,"new"` }), true],
+    ["the total is negative", row({ total: "-3.60" }), true],
+    ["a one-word column is added after the transaction number", row({ transaction: `23466047620,"Lobby"` }), true],
+    ["a two-word column is added after the transaction number", row({ transaction: `23466047620,"Break Room"` }), false],
+    ["an empty column is added after the transaction number", row({ transaction: `23466047620,""` }), false],
+    ["only the device and card id are left", `"VJ300320551",${CARD_ID}`, false],
+    ["the last required column is missing", row().split(",").slice(0, 8).join(","), false],
     ["the device is unreadable", row({ device: `"kiosk"` }), false],
     ["the transaction number is unreadable", row({ transaction: "n/a" }), false],
     ["a column is added at the front", `"new",${row()}`, false],
-  ])("says whether the sale is still identifiable when %s", (_case, csv, isIdentifiable) => {
+  ])("is identifiable exactly when it keeps its transaction number: %s", (_case, csv, isIdentifiable) => {
     expect(only(csv)).toMatchObject({ isReadable: false, isIdentifiable });
+    expect(failedSaleFrom(csv).cells[1] === "23466047620").toBe(isIdentifiable);
   });
 
   it("keeps cells that look right, and only the shape of one that doesn't", () => {
