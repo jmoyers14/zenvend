@@ -7,8 +7,8 @@ import { registerServerCore } from "@zenvend/platform/server";
 import type { JobRunner } from "../../jobs/runJob.ts";
 import { createRequestHandler } from "../../routes.ts";
 import { RecordingLogger } from "../../test-support/fakes.ts";
-import type { IngestService } from "../handler.ts";
-import { SeedLiveIngestService } from "./handler.ts";
+import type { ClerkIngestService } from "../clerk/ClerkIngestService.ts";
+import { SeedLiveIngestService } from "./SeedLiveIngestService.ts";
 import type { Login } from "./login.ts";
 
 /**
@@ -70,7 +70,7 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
     container.register(LOGGER_TOKEN, { useValue: logger });
     handleRequest = createRequestHandler({
       seedLive: container.resolve(SeedLiveIngestService),
-      ingest: {} as IngestService,
+      clerk: {} as ClerkIngestService,
       runner: {} as JobRunner,
       taskAuth: {} as TaskAuthenticator,
     });

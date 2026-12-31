@@ -1,6 +1,6 @@
 import type { TaskAuthenticator } from "@zenvend/platform";
-import type { IngestService } from "./ingest/handler.ts";
-import type { SeedLiveIngestService } from "./ingest/seedLive/handler.ts";
+import type { ClerkIngestService } from "./ingest/clerk/ClerkIngestService.ts";
+import type { SeedLiveIngestService } from "./ingest/seedLive/SeedLiveIngestService.ts";
 import type { JobRunner } from "./jobs/runJob.ts";
 
 /**
@@ -9,7 +9,7 @@ import type { JobRunner } from "./jobs/runJob.ts";
  * unit-testable with fakes, no container or port binding required.
  */
 export interface RouterDeps {
-  ingest: IngestService;
+  clerk: ClerkIngestService;
   seedLive: SeedLiveIngestService;
   runner: JobRunner;
   taskAuth: TaskAuthenticator;
@@ -18,7 +18,7 @@ export interface RouterDeps {
 /**
  * Builds the worker's request handler. Four surfaces, different callers:
  *  - `GET  /health`        — Cloud Run's startup/liveness probe.
- *  - `POST /ingest/clerk`  — Clerk's webhook sender. Delegated to IngestService,
+ *  - `POST /ingest/clerk`  — Clerk's webhook sender. Delegated to ClerkIngestService,
  *                            which verifies the signature before anything else.
  *  - `POST /ingest/seed-live` — Seed Live's report transport. Delegated to
  *                            SeedLiveIngestService, which checks the login first.
@@ -42,7 +42,7 @@ export function createRequestHandler(
     }
 
     if (method === "POST" && pathname === "/ingest/clerk") {
-      const result = await deps.ingest.handleClerk(request);
+      const result = await deps.clerk.receive(request);
       return json(result.body, result.status);
     }
 

@@ -1,14 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import type { TaskAuthenticator } from "@zenvend/platform";
 import { createRequestHandler, type RouterDeps } from "./routes.ts";
-import type { IngestService } from "./ingest/handler.ts";
-import type { SeedLiveIngestService } from "./ingest/seedLive/handler.ts";
+import type { ClerkIngestService } from "./ingest/clerk/ClerkIngestService.ts";
+import type { SeedLiveIngestService } from "./ingest/seedLive/SeedLiveIngestService.ts";
 import type { JobRunner } from "./jobs/runJob.ts";
 
 const deps = (overrides: Partial<RouterDeps> = {}): RouterDeps => ({
-  ingest: {
-    handleClerk: async () => ({ status: 202, body: { status: "queued" } }),
-  } as unknown as IngestService,
+  clerk: {
+    receive: async () => ({ status: 202, body: { status: "queued" } }),
+  } as unknown as ClerkIngestService,
   seedLive: {
     receive: async () => ({ status: 200, body: { status: "saved" } }),
   } as unknown as SeedLiveIngestService,

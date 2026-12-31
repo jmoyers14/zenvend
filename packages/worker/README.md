@@ -19,6 +19,8 @@ The service is deployed `--allow-unauthenticated` because Clerk cannot present a
 Google credential, and Cloud Run IAM gates a whole service rather than a path.
 All the guards therefore live in the app.
 
+In `src/ingest`, each source has a folder named after its route, and only shared code sits at the top.
+
 ## The pipeline
 
 ```

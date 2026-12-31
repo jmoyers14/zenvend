@@ -10,7 +10,7 @@ import {
   type SalesConnection,
   type SalesConnectionRepository,
 } from "@zenvend/platform";
-import type { IngestResult } from "../handler.ts";
+import type { IngestResult } from "../IngestResult.ts";
 import { translateReport, type TranslatedRow } from "./cantaloupeTranslator.ts";
 import { basicLoginFrom, hashPassword, isPasswordCorrect } from "./login.ts";
 

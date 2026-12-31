@@ -5,7 +5,7 @@ import {
   FakeSalesConnectionRepository,
   RecordingLogger,
 } from "../../test-support/fakes.ts";
-import { SeedLiveIngestService } from "./handler.ts";
+import { SeedLiveIngestService } from "./SeedLiveIngestService.ts";
 import { hashPassword } from "./login.ts";
 
 const SAMPLE_ROW = `"VJ300320551",23466047620,"C","",1.50,"0140($1.50)",1.0,"12/30/2026","19:33:49",`;

@@ -183,7 +183,7 @@ would only delay the failure becoming visible.
 
 Not a failure. `routeEvent` returned null, we answered 200, and Clerk correctly
 stopped retrying. Either the event type isn't in `ROUTES`
-(`packages/worker/src/ingest/eventRouting.ts`), or the endpoint isn't subscribed
+(`packages/worker/src/ingest/clerk/eventRouting.ts`), or the endpoint isn't subscribed
 to it in the Clerk dashboard.
 
 Add the route (plus a `JOB_TYPES` entry and a handler if it's a new kind of
