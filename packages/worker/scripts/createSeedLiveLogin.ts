@@ -39,15 +39,16 @@ if (!orgId?.startsWith("org_") || extra.length > 0) {
 }
 
 const { uri } = container.resolve<DatabaseConfig>(DATABASE_CONFIG_TOKEN);
-// Host and database only: the URI itself holds credentials.
-const { host, hostname, pathname } = new URL(uri.replace(/^mongodb(\+srv)?:/, "http:"));
+// Printed instead of the URI, which holds credentials.
+const { host, hostname } = new URL(uri.replace(/^mongodb(\+srv)?:/, "http:"));
 const isLocal = LOCAL_HOSTNAMES.includes(hostname);
-console.log(`database  ${host}${pathname}  (${isLocal ? "local" : "REMOTE"})`);
 
 // Otherwise connecting creates every model's collection and indexes, even on a dry run.
 mongoose.set("autoCreate", false);
 mongoose.set("autoIndex", false);
 await connectDatabase(uri);
+// Asked of the connection, because a URI without a database name still writes to one.
+console.log(`database  ${host}/${mongoose.connection.name}  (${isLocal ? "local" : "REMOTE"})`);
 const organization = await container
   .resolve<OrganizationRepository>(ORGANIZATION_REPOSITORY_TOKEN)
   .findByOrgId(orgId!);

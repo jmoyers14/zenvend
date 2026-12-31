@@ -121,6 +121,12 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
     expect(await collection("salesconnections").countDocuments()).toBe(0);
   });
 
+  it("names the database Mongo will use when the URI doesn't", () => {
+    const { output } = runScript(["org_1"], { database: "" });
+
+    expect(output).toMatch(/^database +127\.0\.0\.1:\d+\/test +\(local\)$/m);
+  });
+
   it("saves one sale and one failed sale when the same rows arrive many times at once", async () => {
     const login = createLogin("org_1");
     const body = `${CARD_ROW}\n${SHIFTED_ROW}`;
