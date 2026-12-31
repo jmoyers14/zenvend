@@ -1,8 +1,11 @@
 import type {
+  FailedSaleInput,
+  FailedSaleRepository,
   Job,
   JobInput,
   JobRepository,
   JobStatus,
+  LogFn,
   Logger,
   Organization,
   OrganizationInput,
@@ -11,6 +14,11 @@ import type {
   OrganizationMembershipRepository,
   OrganizationRepository,
   RecordedWebhookEvent,
+  SaleInput,
+  SaleRepository,
+  SalesConnection,
+  SalesConnectionInput,
+  SalesConnectionRepository,
   TaskQueue,
   TaskRequest,
   User,
@@ -277,5 +285,89 @@ export class FakeOrganizationMembershipRepository
     authUserId: string,
   ): Promise<void> {
     this.softDeleted.push({ orgId, authUserId });
+  }
+}
+
+export class FakeSaleRepository implements SaleRepository {
+  public saved: Array<SaleInput & { orgId: string }> = [];
+
+  async record(orgId: string, input: SaleInput): Promise<{ alreadySaved: boolean }> {
+    const alreadySaved = this.saved.some(
+      (sale) =>
+        sale.orgId === orgId && sale.source === input.source && sale.transactionId === input.transactionId,
+    );
+    if (!alreadySaved) {
+      this.saved.push({ orgId, ...input });
+    }
+    return { alreadySaved };
+  }
+}
+
+export class FakeFailedSaleRepository implements FailedSaleRepository {
+  public saved: Array<FailedSaleInput & { orgId: string }> = [];
+
+  async record(orgId: string, input: FailedSaleInput): Promise<void> {
+    const cells = JSON.stringify(input.cells);
+    if (!this.saved.some((row) => row.orgId === orgId && JSON.stringify(row.cells) === cells)) {
+      this.saved.push({ orgId, ...input });
+    }
+  }
+}
+
+export class FakeSalesConnectionRepository implements SalesConnectionRepository {
+  public connections: SalesConnection[] = [];
+
+  async create(orgId: string, input: SalesConnectionInput): Promise<SalesConnection> {
+    const connection: SalesConnection = {
+      id: `connection_${this.connections.length + 1}`,
+      orgId,
+      disabledAt: null,
+      createdAt: TIMESTAMP,
+      updatedAt: TIMESTAMP,
+      ...input,
+    };
+    this.connections.push(connection);
+    return connection;
+  }
+
+  async findByUsername(username: string): Promise<SalesConnection | null> {
+    return this.connections.find((connection) => connection.username === username) ?? null;
+  }
+}
+
+/** Keeps every line, child bindings and error stacks included, as one searchable string. */
+export class RecordingLogger implements Logger {
+  public readonly lines: string[];
+  private readonly bindings: Record<string, unknown>;
+
+  constructor(lines: string[] = [], bindings: Record<string, unknown> = {}) {
+    this.lines = lines;
+    this.bindings = bindings;
+  }
+
+  debug = this.write("debug");
+  info = this.write("info");
+  warn = this.write("warn");
+  error = this.write("error");
+  fatal = this.write("fatal");
+
+  child(bindings: Record<string, unknown>): Logger {
+    return new RecordingLogger(this.lines, { ...this.bindings, ...bindings });
+  }
+
+  get text(): string {
+    return this.lines.join("\n");
+  }
+
+  private write(level: string): LogFn {
+    return (first: string | Record<string, unknown>, message?: string): void => {
+      const isError = (value: unknown): value is Error => value instanceof Error;
+      const line = { level, ...this.bindings, first, message };
+      this.lines.push(
+        JSON.stringify(line, (_key, value) =>
+          isError(value) ? { ...value, message: value.message, stack: value.stack } : value,
+        ),
+      );
+    };
   }
 }

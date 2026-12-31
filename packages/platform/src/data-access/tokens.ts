@@ -15,6 +15,9 @@ export const VISIT_REPOSITORY_TOKEN = "VisitRepository";
 export const PACK_REPOSITORY_TOKEN = "PackRepository";
 export const STORAGE_COUNT_REPOSITORY_TOKEN = "StorageCountRepository";
 export const INVENTORY_REPORT_REPOSITORY_TOKEN = "InventoryReportRepository";
+export const SALE_REPOSITORY_TOKEN = "SaleRepository";
+export const FAILED_SALE_REPOSITORY_TOKEN = "FailedSaleRepository";
+export const SALES_CONNECTION_REPOSITORY_TOKEN = "SalesConnectionRepository";
 
 // Platform-infrastructure records, not tenant data: the raw webhook audit trail
 // and the background-job ledger. Neither is org-scoped — see their models.

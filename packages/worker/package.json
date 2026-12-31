@@ -6,6 +6,7 @@
     "dev": "bun --watch src/index.ts",
     "start": "bun run src/index.ts",
     "test": "bun test",
+    "test:integration": "ZENVEND_INTEGRATION=1 bun test",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -18,6 +19,7 @@
   },
   "devDependencies": {
     "bun-types": "^1.0.0",
+    "mongodb-memory-server": "^10.1.0",
     "standardwebhooks": "1.0.0",
     "typescript": "^5.3.3"
   }

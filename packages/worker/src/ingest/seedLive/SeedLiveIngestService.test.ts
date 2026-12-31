@@ -1,0 +1,274 @@
+import { beforeEach, describe, expect, it } from "bun:test";
+import {
+  FakeFailedSaleRepository,
+  FakeSaleRepository,
+  FakeSalesConnectionRepository,
+  RecordingLogger,
+} from "../../test-support/fakes.ts";
+import { SeedLiveIngestService } from "./SeedLiveIngestService.ts";
+import { hashPassword } from "./login.ts";
+
+const SAMPLE_ROW = `"VJ300320551",23466047620,"C","",1.50,"0140($1.50)",1.0,"12/30/2026","19:33:49",`;
+
+// Invented card details.
+const MASKED_CARD = "411111******9876";
+const CARD_ID = "7730018842";
+const CARD_ROW = `"VK100226336",23466047999,"R","${MASKED_CARD}",3.60,"0005($3.50), Two-Tier Pricing($0.10)",1.0,"12/30/2026","20:00:00",${CARD_ID}`;
+const BAD_ROW = CARD_ROW.replace("3.60", "free");
+const SHIFTED_ROW = CARD_ROW.replace(`"VK100226336",`, "");
+
+const LOGIN_1 = { username: "seedlive-1", password: "password-one" };
+const LOGIN_2 = { username: "seedlive-2", password: "password-two" };
+
+const MEBIBYTE = 1024 * 1024;
+
+let sales: FakeSaleRepository;
+let failedSales: FakeFailedSaleRepository;
+let connections: FakeSalesConnectionRepository;
+let logger: RecordingLogger;
+
+const post = async (
+  body: string,
+  { login = LOGIN_1, headers = {} }: { login?: typeof LOGIN_1 | null; headers?: Record<string, string> } = {},
+) => {
+  const authorization = login && `Basic ${btoa(`${login.username}:${login.password}`)}`;
+  const service = new SeedLiveIngestService(connections, sales, failedSales, logger);
+  return service.receive(
+    new Request("https://worker.local/ingest/seed-live", {
+      method: "POST",
+      body,
+      headers: { "content-type": "text/csv", ...(authorization ? { authorization } : {}), ...headers },
+    }),
+  );
+};
+
+const expectNoCardDataStored = (): void => {
+  const stored = JSON.stringify([sales.saved, failedSales.saved]);
+  for (const text of ["9876", "411111", CARD_ID]) {
+    expect(stored).not.toContain(text);
+  }
+};
+
+beforeEach(async () => {
+  sales = new FakeSaleRepository();
+  failedSales = new FakeFailedSaleRepository();
+  connections = new FakeSalesConnectionRepository();
+  logger = new RecordingLogger();
+  for (const [orgId, login] of [["org_1", LOGIN_1], ["org_2", LOGIN_2]] as const) {
+    const passwordHash = hashPassword(login.password);
+    await connections.create(orgId, { provider: "cantaloupe", username: login.username, passwordHash });
+  }
+});
+
+describe("SeedLiveIngestService: saving", () => {
+  it("saves a sale to the login's org, attached to no machine", async () => {
+    expect((await post(SAMPLE_ROW)).status).toBe(200);
+
+    expect(sales.saved).toEqual([
+      {
+        orgId: "org_1",
+        source: "cantaloupe",
+        transactionId: "23466047620",
+        deviceId: "VJ300320551",
+        machineId: null,
+        soldAt: "2026-12-30T19:33:49.000Z",
+        kind: "sale",
+        sourceTypeCode: "C",
+        paymentMethod: "cash",
+        items: [{ reportedSlotCode: "0140", priceCents: 150 }],
+        surchargeCents: 0,
+        totalCents: 150,
+        issues: [],
+      },
+    ]);
+  });
+
+  it("answers 200 to a repeat delivery and keeps one sale", async () => {
+    await post(SAMPLE_ROW);
+
+    expect((await post(SAMPLE_ROW)).status).toBe(200);
+    expect(sales.saved).toHaveLength(1);
+  });
+
+  it("saves the good rows, keeps the bad one, and answers 200", async () => {
+    expect((await post([SAMPLE_ROW, BAD_ROW, CARD_ROW].join("\r\n"))).status).toBe(200);
+
+    expect(sales.saved.map((sale) => sale.transactionId)).toEqual(["23466047620", "23466047999"]);
+    expect(failedSales.saved).toMatchObject([{ orgId: "org_1", reason: "unreadable-total" }]);
+  });
+
+  it("answers 200 to a lone refund, keeping it as a failed sale", async () => {
+    expect((await post(CARD_ROW.replace("3.60", "-3.60"))).status).toBe(200);
+
+    expect(sales.saved).toHaveLength(0);
+    expect(failedSales.saved).toMatchObject([{ orgId: "org_1", reason: "unreadable-total" }]);
+    expect(failedSales.saved[0]?.cells[1]).toBe("23466047999");
+    expectNoCardDataStored();
+  });
+
+  it("saves a VOID as other, not as a sale", async () => {
+    expect((await post(CARD_ROW.replace(`"R"`, `"VOID"`))).status).toBe(200);
+
+    expect(sales.saved).toMatchObject([{ kind: "other", sourceTypeCode: "VOID", paymentMethod: null }]);
+    expect(failedSales.saved).toHaveLength(0);
+    expectNoCardDataStored();
+  });
+
+  it.each([`"Break Room"`, `""`])("answers 422 to different sales with a %s column added", async (column) => {
+    const transactionIds = ["23466047991", "23466047992", "23466047993"];
+    const rows = transactionIds.map((id) => CARD_ROW.replace("23466047999", `${id},${column}`));
+
+    for (const row of rows) {
+      expect((await post(row)).status).toBe(422);
+    }
+    expect((await post(rows.join("\n"))).status).toBe(422);
+    expect(sales.saved).toHaveLength(0);
+    expect(failedSales.saved.length).toBeGreaterThan(0);
+    expectNoCardDataStored();
+  });
+
+  it("answers 422 to a row cut down to its device and card id", async () => {
+    expect((await post(`"VJ300320551",${CARD_ID}`)).status).toBe(422);
+
+    expect(failedSales.saved).toHaveLength(1);
+    expectNoCardDataStored();
+  });
+
+  it("answers 200 when one failed row among unidentifiable ones still says which sale it is", async () => {
+    expect((await post(`${SHIFTED_ROW}\n${BAD_ROW}`)).status).toBe(200);
+  });
+
+  it("answers 422 to a lone row with shifted columns, after keeping it", async () => {
+    expect((await post(SHIFTED_ROW)).status).toBe(422);
+    expect((await post(`"new column",${CARD_ROW}`)).status).toBe(422);
+
+    expect(sales.saved).toHaveLength(0);
+    expect(failedSales.saved).toHaveLength(2);
+  });
+
+  it("answers 422 to several rows when none says which sale it is, after keeping them", async () => {
+    const noTransaction = CARD_ROW.replace("23466047999", "n/a");
+    const noDevice = CARD_ROW.replace("VK100226336", "kiosk");
+
+    expect((await post([noTransaction, noDevice, SHIFTED_ROW].join("\n"))).status).toBe(422);
+
+    expect(sales.saved).toHaveLength(0);
+    expect(failedSales.saved).toHaveLength(3);
+  });
+
+  it("answers 200 to an empty body", async () => {
+    expect((await post("")).status).toBe(200);
+    expect((await post("\r\n")).status).toBe(200);
+    expect(failedSales.saved).toHaveLength(0);
+  });
+
+  it("accepts a body of exactly 1 MB and answers 413 to one byte more, saving nothing", async () => {
+    expect((await post(SAMPLE_ROW.padEnd(MEBIBYTE, "\n"))).status).toBe(200);
+    sales.saved = [];
+
+    expect((await post(SAMPLE_ROW.padEnd(MEBIBYTE + 1, "\n"))).status).toBe(413);
+    expect(sales.saved).toHaveLength(0);
+    expect(failedSales.saved).toHaveLength(0);
+  });
+});
+
+describe("SeedLiveIngestService: logins", () => {
+  it("saves each org's sales to that org only, whatever the body says", async () => {
+    await post(SAMPLE_ROW);
+    await post(`${SAMPLE_ROW}"org_1"\norg_1,${BAD_ROW}`, { login: LOGIN_2 });
+
+    expect(sales.saved.map((sale) => sale.orgId)).toEqual(["org_1", "org_2"]);
+    expect(failedSales.saved.map((row) => row.orgId)).toEqual(["org_2"]);
+  });
+
+  it("answers wrong, missing, unknown and disabled logins alike, and saves nothing", async () => {
+    connections.connections[1]!.disabledAt = "2026-12-31T00:00:00.000Z";
+
+    const results = await Promise.all([
+      post(SAMPLE_ROW, { login: { ...LOGIN_1, password: LOGIN_2.password } }),
+      post(SAMPLE_ROW, { login: null }),
+      post(SAMPLE_ROW, { login: null, headers: { authorization: "Bearer abc" } }),
+      post(SAMPLE_ROW, { login: { username: "nobody", password: LOGIN_1.password } }),
+      post(SAMPLE_ROW, { login: LOGIN_2 }),
+    ]);
+
+    for (const result of results) {
+      expect(result).toEqual(results[0]!);
+      expect(result.status).toBe(401);
+      expect(result.headers).toEqual({ "www-authenticate": 'Basic realm="seed-live"' });
+    }
+    expect(sales.saved).toHaveLength(0);
+    expect(failedSales.saved).toHaveLength(0);
+  });
+
+  it("checks the login before looking at the body", async () => {
+    expect((await post("x".repeat(MEBIBYTE + 1), { login: null })).status).toBe(401);
+  });
+});
+
+describe("SeedLiveIngestService: database outage", () => {
+  const outage = async (): Promise<never> => {
+    throw new Error("connection timed out");
+  };
+
+  it("answers 500, not 401, when the login can't be checked", async () => {
+    connections.findByUsername = outage;
+
+    expect((await post(SAMPLE_ROW)).status).toBe(500);
+  });
+
+  it("answers 500 when a sale or a failed sale can't be saved", async () => {
+    sales.record = outage;
+    failedSales.record = outage;
+
+    expect((await post(SAMPLE_ROW)).status).toBe(500);
+    expect((await post(BAD_ROW)).status).toBe(500);
+    expect(logger.text).toContain("connection timed out");
+  });
+});
+
+describe("SeedLiveIngestService: logs", () => {
+  it("logs the content type, body size and column counts", async () => {
+    await post(`${SAMPLE_ROW}\n${CARD_ROW},"extra"`);
+
+    const line = logger.lines.map((text) => JSON.parse(text)).find((entry) => entry.first.columnCounts);
+    expect(line.first).toEqual({
+      orgId: "org_1",
+      contentType: "text/csv",
+      bodyBytes: `${SAMPLE_ROW}\n${CARD_ROW},"extra"`.length,
+      columnCounts: [10, 11],
+    });
+  });
+
+  it("logs how many sales were already saved, so a resend stands out", async () => {
+    await post(SAMPLE_ROW);
+    await post(`${SAMPLE_ROW}\n${CARD_ROW}`);
+
+    const counts = logger.lines.map((text) => JSON.parse(text).first.alreadySavedCount);
+    expect(counts.filter((count) => count !== undefined)).toEqual([0, 1]);
+  });
+
+  it("never logs a password, a login attempt, or anything from a row", async () => {
+    await post([SAMPLE_ROW, CARD_ROW, BAD_ROW, SHIFTED_ROW].join("\n"));
+    await post(SAMPLE_ROW, { login: { username: "typed-secret", password: "wrong-secret" } });
+    sales.record = async () => {
+      throw new Error("down");
+    };
+    await post(CARD_ROW);
+
+    const secrets = [LOGIN_1.password, hashPassword(LOGIN_1.password), "typed-secret", "wrong-secret", btoa(`${LOGIN_1.username}:${LOGIN_1.password}`)];
+    const rowContents = ["9876", "411111", CARD_ID, "23466047", "VK100226336", "0005", "free"];
+    for (const text of [...secrets, ...rowContents]) {
+      expect(logger.text).not.toContain(text);
+    }
+    expect(logger.lines.length).toBeGreaterThan(3);
+  });
+
+  it("never keeps card details in a sale or failed sale, shifted or not", async () => {
+    await post([CARD_ROW, BAD_ROW, SHIFTED_ROW].join("\n"));
+
+    expect(sales.saved).toHaveLength(1);
+    expect(failedSales.saved).toHaveLength(2);
+    expectNoCardDataStored();
+  });
+});

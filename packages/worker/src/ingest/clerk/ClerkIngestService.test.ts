@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { JOB_TYPES, QUEUES, type VerifiedWebhook } from "@zenvend/platform";
-import { IngestService } from "./handler.ts";
+import { ClerkIngestService } from "./ClerkIngestService.ts";
 import {
   FakeJobRepository,
   FakeTaskQueue,
   FakeWebhookEventRepository,
   FakeWebhookVerifier,
   noopLogger,
-} from "../test-support/fakes.ts";
+} from "../../test-support/fakes.ts";
 
 /**
  * The orchestration this covers is the whole reason ingestion is a service and
@@ -35,8 +35,8 @@ let events: FakeWebhookEventRepository;
 let jobs: FakeJobRepository;
 let queue: FakeTaskQueue;
 
-const service = (result: VerifiedWebhook | null): IngestService =>
-  new IngestService(
+const service = (result: VerifiedWebhook | null): ClerkIngestService =>
+  new ClerkIngestService(
     new FakeWebhookVerifier(result),
     events,
     jobs,
@@ -54,9 +54,9 @@ beforeEach(() => {
   queue = new FakeTaskQueue();
 });
 
-describe("IngestService — rejection", () => {
+describe("ClerkIngestService — rejection", () => {
   it("answers 400 and persists absolutely nothing on a bad signature", async () => {
-    const result = await service(null).handleClerk(request());
+    const result = await service(null).receive(request());
 
     expect(result.status).toBe(400);
     expect(result.body).toEqual({ error: "invalid signature" });
@@ -68,11 +68,11 @@ describe("IngestService — rejection", () => {
   });
 });
 
-describe("IngestService — unrouted events", () => {
+describe("ClerkIngestService — unrouted events", () => {
   it("records an event it takes no action on and answers 200 so Clerk stops retrying", async () => {
     const result = await service(
       verified({ type: "session.created", payload: {} }),
-    ).handleClerk(request());
+    ).receive(request());
 
     expect(result.status).toBe(200);
     expect(result.body).toEqual({ status: "ignored", type: "session.created" });
@@ -84,9 +84,9 @@ describe("IngestService — unrouted events", () => {
   });
 });
 
-describe("IngestService — routed events", () => {
+describe("ClerkIngestService — routed events", () => {
   it("records, enqueues a pending job, then enqueues the task, and answers 202", async () => {
-    const result = await service(verified()).handleClerk(request());
+    const result = await service(verified()).receive(request());
 
     expect(result.status).toBe(202);
     expect(result.body).toEqual({
@@ -124,17 +124,17 @@ describe("IngestService — routed events", () => {
   });
 
   it("derives the dedup key from the source and the provider's delivery id", async () => {
-    await service(verified({ sourceEventId: "msg_xyz" })).handleClerk(request());
+    await service(verified({ sourceEventId: "msg_xyz" })).receive(request());
 
     expect(queue.enqueued[0]?.payload).toEqual({ dedupKey: "clerk:msg_xyz" });
   });
 });
 
-describe("IngestService — tenant tagging", () => {
+describe("ClerkIngestService — tenant tagging", () => {
   it("tags an organization job with the payload's own id", async () => {
     await service(
       verified({ type: "organization.created", payload: ORG_PAYLOAD }),
-    ).handleClerk(request());
+    ).receive(request());
 
     const job = await jobs.findByKey(JOB_TYPES.SYNC_ORG, "clerk:msg_1");
     expect(job?.orgId).toBe("org_abc");
@@ -148,7 +148,7 @@ describe("IngestService — tenant tagging", () => {
         type: "organizationMembership.created",
         payload: MEMBERSHIP_PAYLOAD,
       }),
-    ).handleClerk(request());
+    ).receive(request());
 
     const job = await jobs.findByKey(
       JOB_TYPES.SYNC_ORG_MEMBERSHIP,
@@ -158,7 +158,7 @@ describe("IngestService — tenant tagging", () => {
   });
 
   it("leaves a user job's org null rather than guessing", async () => {
-    await service(verified()).handleClerk(request());
+    await service(verified()).receive(request());
 
     const job = await jobs.findByKey(JOB_TYPES.SYNC_USER, "clerk:msg_1");
     expect(job?.orgId).toBeNull();
@@ -167,17 +167,17 @@ describe("IngestService — tenant tagging", () => {
   it("leaves the org null when an org-shaped payload has no usable id", async () => {
     await service(
       verified({ type: "organization.updated", payload: { id: 42 } }),
-    ).handleClerk(request());
+    ).receive(request());
 
     const job = await jobs.findByKey(JOB_TYPES.SYNC_ORG, "clerk:msg_1");
     expect(job?.orgId).toBeNull();
   });
 });
 
-describe("IngestService — redelivery", () => {
+describe("ClerkIngestService — redelivery", () => {
   it("converges without duplicating the event, the job, or the work", async () => {
-    const first = await service(verified()).handleClerk(request());
-    const second = await service(verified()).handleClerk(request());
+    const first = await service(verified()).receive(request());
+    const second = await service(verified()).receive(request());
 
     // Same answer both times — the provider can't tell, and shouldn't.
     expect(first.status).toBe(202);
@@ -195,8 +195,8 @@ describe("IngestService — redelivery", () => {
   });
 
   it("re-enqueues on redelivery rather than short-circuiting, so a crash mid-flow self-heals", async () => {
-    await service(verified()).handleClerk(request());
-    await service(verified()).handleClerk(request());
+    await service(verified()).receive(request());
+    await service(verified()).receive(request());
 
     // Nothing branches on `alreadySeen`: if the first run died between writing
     // the row and enqueuing, the second must still create the task. Re-enqueuing

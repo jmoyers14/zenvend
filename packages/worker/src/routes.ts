@@ -1,5 +1,6 @@
 import type { TaskAuthenticator } from "@zenvend/platform";
-import type { IngestService } from "./ingest/handler.ts";
+import type { ClerkIngestService } from "./ingest/clerk/ClerkIngestService.ts";
+import type { SeedLiveIngestService } from "./ingest/seedLive/SeedLiveIngestService.ts";
 import type { JobRunner } from "./jobs/runJob.ts";
 
 /**
@@ -8,16 +9,19 @@ import type { JobRunner } from "./jobs/runJob.ts";
  * unit-testable with fakes, no container or port binding required.
  */
 export interface RouterDeps {
-  ingest: IngestService;
+  clerk: ClerkIngestService;
+  seedLive: SeedLiveIngestService;
   runner: JobRunner;
   taskAuth: TaskAuthenticator;
 }
 
 /**
- * Builds the worker's request handler. Three surfaces, different callers:
+ * Builds the worker's request handler. Four surfaces, different callers:
  *  - `GET  /health`        — Cloud Run's startup/liveness probe.
- *  - `POST /ingest/clerk`  — Clerk's webhook sender. Delegated to IngestService,
+ *  - `POST /ingest/clerk`  — Clerk's webhook sender. Delegated to ClerkIngestService,
  *                            which verifies the signature before anything else.
+ *  - `POST /ingest/seed-live` — Seed Live's report transport. Delegated to
+ *                            SeedLiveIngestService, which checks the login first.
  *  - `POST /tasks/:type`   — Cloud Tasks delivering a job. Authenticated first
  *                            (the only guard on an otherwise-public endpoint),
  *                            then delegated to the JobRunner.
@@ -38,8 +42,13 @@ export function createRequestHandler(
     }
 
     if (method === "POST" && pathname === "/ingest/clerk") {
-      const result = await deps.ingest.handleClerk(request);
+      const result = await deps.clerk.receive(request);
       return json(result.body, result.status);
+    }
+
+    if (method === "POST" && pathname === "/ingest/seed-live") {
+      const result = await deps.seedLive.receive(request);
+      return json(result.body, result.status, result.headers);
     }
 
     if (method === "POST" && pathname.startsWith("/tasks/")) {
@@ -59,8 +68,8 @@ export function createRequestHandler(
   };
 }
 
-const json = (body: unknown, status: number): Response =>
+const json = (body: unknown, status: number, headers: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json" },
+    headers: { ...headers, "content-type": "application/json" },
   });

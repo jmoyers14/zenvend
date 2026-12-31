@@ -1,6 +1,7 @@
 import { container } from "./container.ts";
 import { createRequestHandler } from "./routes.ts";
-import { IngestService } from "./ingest/handler.ts";
+import { ClerkIngestService } from "./ingest/clerk/ClerkIngestService.ts";
+import { SeedLiveIngestService } from "./ingest/seedLive/SeedLiveIngestService.ts";
 import { JobRunner } from "./jobs/runJob.ts";
 import {
   TASK_AUTHENTICATOR_TOKEN,
@@ -49,7 +50,8 @@ const main = async (): Promise<void> => {
   // factory reads the Cloud Tasks config now, at startup, rather than on the
   // first task.
   const handleRequest = createRequestHandler({
-    ingest: container.resolve(IngestService),
+    clerk: container.resolve(ClerkIngestService),
+    seedLive: container.resolve(SeedLiveIngestService),
     runner: container.resolve(JobRunner),
     taskAuth: container.resolve<TaskAuthenticator>(TASK_AUTHENTICATOR_TOKEN),
   });

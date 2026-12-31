@@ -13,16 +13,11 @@ import {
   type WebhookSource,
   type WebhookVerifier,
 } from "@zenvend/platform";
+import type { IngestResult } from "../IngestResult.ts";
 import { routeEvent } from "./eventRouting.ts";
 
 /** The only source this endpoint serves. */
 const SOURCE: WebhookSource = "clerk";
-
-/** An HTTP outcome for the route to return. */
-export interface IngestResult {
-  status: number;
-  body: unknown;
-}
 
 /**
  * Owns the `/ingest/clerk` flow. Every write for an inbound webhook happens
@@ -48,7 +43,7 @@ export interface IngestResult {
  * otherwise a rejected signature or an ignored event would leave no trace.
  */
 @injectable()
-export class IngestService {
+export class ClerkIngestService {
   constructor(
     @inject(CLERK_WEBHOOK_VERIFIER_TOKEN)
     private readonly verifier: WebhookVerifier,
@@ -62,7 +57,7 @@ export class IngestService {
     private readonly logger: Logger,
   ) {}
 
-  async handleClerk(request: Request): Promise<IngestResult> {
+  async receive(request: Request): Promise<IngestResult> {
     const verified = await this.verifier.verify(request);
     if (!verified) {
       // Routine on a public endpoint (scanners, replays, rotated secret). 400

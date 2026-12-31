@@ -40,6 +40,9 @@ import {
   PACK_REPOSITORY_TOKEN,
   STORAGE_COUNT_REPOSITORY_TOKEN,
   INVENTORY_REPORT_REPOSITORY_TOKEN,
+  SALE_REPOSITORY_TOKEN,
+  FAILED_SALE_REPOSITORY_TOKEN,
+  SALES_CONNECTION_REPOSITORY_TOKEN,
   WEBHOOK_EVENT_REPOSITORY_TOKEN,
   JOB_REPOSITORY_TOKEN,
   USER_REPOSITORY_TOKEN,
@@ -57,6 +60,9 @@ import { VisitRepositoryImpl } from "./data-access/repositories/VisitRepository/
 import { PackRepositoryImpl } from "./data-access/repositories/PackRepository/PackRepositoryImpl.ts";
 import { StorageCountRepositoryImpl } from "./data-access/repositories/StorageCountRepository/StorageCountRepositoryImpl.ts";
 import { InventoryReportRepositoryImpl } from "./data-access/repositories/InventoryReportRepository/InventoryReportRepositoryImpl.ts";
+import { SaleRepositoryImpl } from "./data-access/repositories/SaleRepository/SaleRepositoryImpl.ts";
+import { FailedSaleRepositoryImpl } from "./data-access/repositories/FailedSaleRepository/FailedSaleRepositoryImpl.ts";
+import { SalesConnectionRepositoryImpl } from "./data-access/repositories/SalesConnectionRepository/SalesConnectionRepositoryImpl.ts";
 import { WebhookEventRepositoryImpl } from "./data-access/repositories/WebhookEventRepository/WebhookEventRepositoryImpl.ts";
 import { JobRepositoryImpl } from "./data-access/repositories/JobRepository/JobRepositoryImpl.ts";
 import { UserRepositoryImpl } from "./data-access/repositories/UserRepository/UserRepositoryImpl.ts";
@@ -112,6 +118,9 @@ export function registerServerCore(container: DependencyContainer): void {
   container.registerSingleton(PACK_REPOSITORY_TOKEN, PackRepositoryImpl);
   container.registerSingleton(STORAGE_COUNT_REPOSITORY_TOKEN, StorageCountRepositoryImpl);
   container.registerSingleton(INVENTORY_REPORT_REPOSITORY_TOKEN, InventoryReportRepositoryImpl);
+  container.registerSingleton(SALE_REPOSITORY_TOKEN, SaleRepositoryImpl);
+  container.registerSingleton(FAILED_SALE_REPOSITORY_TOKEN, FailedSaleRepositoryImpl);
+  container.registerSingleton(SALES_CONNECTION_REPOSITORY_TOKEN, SalesConnectionRepositoryImpl);
 
   // Webhook-fed infrastructure and identity mirrors. On registerServerCore
   // rather than registerWebhookCore because these are ordinary repositories —
