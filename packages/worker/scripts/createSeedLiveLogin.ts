@@ -51,7 +51,7 @@ await connectDatabase(uri);
 const organization = await container
   .resolve<OrganizationRepository>(ORGANIZATION_REPOSITORY_TOKEN)
   .findByOrgId(orgId!);
-console.log(`org       ${orgId}  (${organization?.name ?? "NOT FOUND in this database; check the id"})`);
+console.log(`org       ${orgId}  (${organization?.name ?? "NOT FOUND in this database"})`);
 
 if (!options.apply) {
   console.log("\nDry run: nothing written. Pass --apply to create the login.");
@@ -59,6 +59,10 @@ if (!options.apply) {
 }
 if (!isLocal && !options["allow-remote"]) {
   fail("the database is not local; pass --allow-remote to write to it");
+}
+
+if (!organization) {
+  fail(`${orgId} is not in this database, so nobody could see its sales; check the id`);
 }
 
 const { username, password } = buildLogin();

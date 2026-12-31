@@ -83,7 +83,13 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
   });
 
   beforeEach(async () => {
-    await Promise.all(["sales", "failedsales", "salesconnections"].map((name) => collection(name).deleteMany({})));
+    const names = ["sales", "failedsales", "salesconnections", "organizations"];
+    await Promise.all(names.map((name) => collection(name).deleteMany({})));
+    const now = new Date();
+    await collection("organizations").insertMany([
+      { orgId: "org_1", name: "First Vending", createdAt: now, updatedAt: now },
+      { orgId: "org_2", name: "Second Vending", createdAt: now, updatedAt: now },
+    ]);
   });
 
   it("makes a login that works, storing no trace of its password", async () => {
@@ -104,6 +110,15 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
     expect(output).not.toMatch(/^password/m);
     const untouched = mongoose.connection.useDb("untouched").db!;
     expect(await untouched.listCollections().toArray()).toEqual([]);
+  });
+
+  it("refuses to create a login for an org the database doesn't have", async () => {
+    const { exitCode, output } = runScript(["org_typo", "--apply"]);
+
+    expect(exitCode).toBe(1);
+    expect(output).toContain("org_typo");
+    expect(output).not.toMatch(/^password/m);
+    expect(await collection("salesconnections").countDocuments()).toBe(0);
   });
 
   it("saves one sale and one failed sale when the same rows arrive many times at once", async () => {
