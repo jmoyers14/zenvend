@@ -123,17 +123,21 @@ with no slow work to queue. Jeremy agreed on 2026-12-30.
 delivery on its own, because Seed Live can disable a transport that keeps failing.
 The log gets the reason and column count, never the contents.
 
-**The reply** depends on whether we can still tell which sale a row is, meaning its
-device id and transaction number are readable. The report sends single transactions,
-so one odd sale may be a whole delivery:
+**The reply** depends on whether we can still tell which sale a row is. A failed row
+is identifiable exactly when its transaction number is kept, which takes at least nine
+columns, a valid device serial, a valid transaction number and a type code of 1 to 10
+letters. The type code is required because without it, the number could be a card id.
+The report sends single transactions, so one odd sale may be a whole delivery:
 
-- **200** if any row was saved as a sale, or any failed row has both readable. A
+- **200** if any row was saved as a sale, or any failed row is identifiable. A
   refund sent on its own is a 200. An empty body is too.
 - **422** if there are rows and none meets that. The format has probably changed, and
   a 200 would lose every sale while Seed Live reported success. The 422 should show
   up in its failing transports and trigger its delivery-error email.
 
-If only later columns change, Seed Live gets 200s and won't warn anyone. The failed
+If only later columns change, Seed Live gets 200s and won't warn anyone. The same goes
+for a one-word column added after the transaction number, which reads as a type code:
+each row is kept, with its number intact. The failed
 sales count on the machines list is what shows it, so until that ships, check
 `FailedSale` by hand during the live test.
 
