@@ -181,6 +181,14 @@ describe("SeedLiveIngestService: logs", () => {
     });
   });
 
+  it("logs how many sales were already saved, so a resend stands out", async () => {
+    await post(SAMPLE_ROW);
+    await post(`${SAMPLE_ROW}\n${CARD_ROW}`);
+
+    const counts = logger.lines.map((text) => JSON.parse(text).first.alreadySavedCount);
+    expect(counts.filter((count) => count !== undefined)).toEqual([0, 1]);
+  });
+
   it("never logs a password, a login attempt, or anything from a row", async () => {
     await post([SAMPLE_ROW, CARD_ROW, BAD_ROW, SHIFTED_ROW].join("\n"));
     await post(SAMPLE_ROW, { login: { username: "typed-secret", password: "wrong-secret" } });

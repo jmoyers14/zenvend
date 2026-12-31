@@ -73,9 +73,12 @@ export class SeedLiveIngestService {
     const columnCounts = [...new Set(rows.map((row) => row.columnCount))];
     this.logger.info({ orgId, contentType, bodyBytes: body.byteLength, columnCounts }, "received a Seed Live delivery");
 
+    let alreadySavedCount = 0;
     for (const row of rows) {
-      await this.saveRow(orgId, row);
+      const { alreadySaved } = await this.saveRow(orgId, row);
+      alreadySavedCount += alreadySaved ? 1 : 0;
     }
+    this.logger.info({ orgId, alreadySavedCount }, "processed a Seed Live delivery");
 
     const isNothingReadable = rows.length > 0 && rows.every((row) => !row.isReadable);
     if (isNothingReadable) {
@@ -101,14 +104,14 @@ export class SeedLiveIngestService {
     return connection;
   }
 
-  private async saveRow(orgId: string, row: TranslatedRow): Promise<void> {
+  private async saveRow(orgId: string, row: TranslatedRow): Promise<{ alreadySaved: boolean }> {
     if (row.isReadable) {
-      await this.sales.record(orgId, { ...row.sale, machineId: null });
-      return;
+      return this.sales.record(orgId, { ...row.sale, machineId: null });
     }
     const { reason } = row.failedSale;
     this.logger.warn({ orgId, reason, columnCount: row.columnCount }, "kept an unreadable Seed Live row");
     await this.failedSales.record(orgId, row.failedSale);
+    return { alreadySaved: false };
   }
 }
 
