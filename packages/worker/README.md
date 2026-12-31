@@ -12,11 +12,12 @@ queue, plus the inbound endpoints that enqueue it.
 |---|---|---|
 | `GET /health` | Cloud Run probe | none |
 | `POST /ingest/clerk` | Clerk's webhook sender | svix signature (`ClerkWebhookVerifier`) |
+| `POST /ingest/seed-live` | Seed Live's report transport (card reader sales, as CSV) | HTTP Basic, one login per org (`SalesConnection`) |
 | `POST /tasks/:jobType` | Cloud Tasks | OIDC token (`GoogleOidcTaskAuthenticator`) |
 
 The service is deployed `--allow-unauthenticated` because Clerk cannot present a
 Google credential, and Cloud Run IAM gates a whole service rather than a path.
-Both guards therefore live in the app.
+All the guards therefore live in the app.
 
 ## The pipeline
 
@@ -38,6 +39,30 @@ Four independent layers make a redelivery harmless: the unique index on
 `webhookevents`, `$setOnInsert` on `jobs`, Cloud Tasks' task-name dedup, and the
 runner's already-succeeded short-circuit. The handlers are idempotent on top of
 all that, because the queue only promises at-least-once.
+
+## Card reader sales
+
+`/ingest/seed-live` saves each row straight to `sales`, without a webhook event
+or a job, because the raw body has card data that must not be stored. A row it
+can't read goes to `failedsales` with the card data removed.
+
+| Reply | When |
+|---|---|
+| 200 | every row saved, or some saved and the rest kept as failed sales; also an empty body |
+| 401 | the login is wrong, missing, unknown or disabled |
+| 413 | the body is over 1 MB |
+| 422 | no row could be read, which usually means the format changed |
+| 500 | the database is down, even if only the login check needed it |
+
+Create a login with the script below. It names the database and writes nothing
+until you add `--apply` (plus `--allow-remote` when the database isn't local).
+
+```sh
+MONGODB_URI=... bun scripts/createSeedLiveLogin.ts org_2abc
+```
+
+To replace a password, create a second login, switch Seed Live to it, wait for a
+sale to arrive, then set `disabledAt` on the first in `salesconnections`.
 
 ## When something breaks
 
