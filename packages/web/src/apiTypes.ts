@@ -45,6 +45,8 @@ export type ApiPackContent = ApiPack["contents"][number];
 export type ApiPurchase = NonNullable<Outputs["purchases"]["get"]>;
 export type ApiLocation = Outputs["locations"]["list"][number];
 export type ApiMachine = Outputs["machines"]["list"][number];
+export type ApiUnfinishedCardReaderLink =
+  Outputs["machines"]["unfinishedCardReaderLinks"][number];
 export type ApiReportedSlotCode = Outputs["sales"]["reportedSlotCodes"][number];
 export type ApiUnattachedSales = Outputs["sales"]["needingAttention"]["unattached"][number];
 export type ApiMachineTemplate = Outputs["machineTemplates"]["list"][number];

@@ -6,6 +6,7 @@ import { ActionMenu, Alert, ErrorNote, focusRing } from "../../ui.tsx";
 import { formatShortDateTime } from "../../utils/dates.ts";
 import { plural } from "../../utils/text.ts";
 import { machineWithReader } from "./cardReader.ts";
+import { UnfinishedLinks } from "./UnfinishedLinks.tsx";
 
 const SALES = { one: "sale", many: "sales" };
 
@@ -18,7 +19,13 @@ export function ReportedSalesNotice({
   locationNameById: ReadonlyMap<string, string>;
 }) {
   const attentionQuery = useQuery(trpc.sales.needingAttention.queryOptions());
-  const { unattached = [], failedSaleCount = 0 } = attentionQuery.data ?? {};
+  const unfinishedLinksQuery = useQuery(trpc.machines.unfinishedCardReaderLinks.queryOptions());
+  const { failedSaleCount = 0 } = attentionQuery.data ?? {};
+  // A reader that hasn't finished moving has its own notice, and its sales aren't "from before" yet.
+  const movingReaders = unfinishedLinksQuery.data ?? [];
+  const unattached = (attentionQuery.data?.unattached ?? []).filter(
+    ({ cardReader }) => !machineWithReader(movingReaders, cardReader),
+  );
 
   return (
     <>
@@ -29,6 +36,7 @@ export function ReportedSalesNotice({
             : null
         }
       />
+      <UnfinishedLinks machines={machines} />
       {unattached.length > 0 ? (
         <Alert tone="warning" title="Some reported sales don't belong to a machine">
           <ul className="grid gap-2 pt-1.5">

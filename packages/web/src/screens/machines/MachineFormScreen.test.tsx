@@ -34,6 +34,7 @@ const linkedMachine = machine({ cardReader: READER, cardReaderLinkedAt: DEC_1, s
 
 /** What the stand-in API holds, and what the form sent it. */
 let savedMachine: ApiMachine;
+let isLinkUnfinished: boolean;
 let mutations: { path: string; input: Record<string, unknown> }[];
 let failingPath: string | null;
 
@@ -44,13 +45,23 @@ const answer = (path: string, input: Record<string, unknown>) => {
   if (path === "machines.list") {
     return { result: { data: [savedMachine] } };
   }
+  if (path === "machines.unfinishedCardReaderLinks") {
+    const { id: machineId, cardReader, cardReaderLinkedAt: linkedAt } = savedMachine;
+    return { result: { data: isLinkUnfinished ? [{ machineId, cardReader, linkedAt }] : [] } };
+  }
+  if (path === "sales.needingAttention") {
+    return { result: { data: { unattached: [{ cardReader: READER, saleCount: 3 }], failedSaleCount: 0 } } };
+  }
   if (path === "planograms.getCurrent") {
     return { result: { data: null } };
   }
-  if (!/\.(update|linkCardReader|setSlotCodeMappings)$/.test(path)) {
+  if (!/\.(update|linkCardReader|finishCardReaderLink|setSlotCodeMappings)$/.test(path)) {
     return { result: { data: [] } };
   }
   mutations.push({ path, input });
+  if (path === "machines.finishCardReaderLink" && path !== failingPath) {
+    isLinkUnfinished = false;
+  }
   return path === failingPath
     ? { error: { message: "The database went away", code: -32603, data: { code: "INTERNAL_SERVER_ERROR", httpStatus: 500 } } }
     : { result: { data: savedMachine } };
@@ -73,15 +84,16 @@ describe("MachineFormScreen", () => {
 
   // Imported after the globals: React and the router look for a browser as they load.
   const loadModules = async () => {
-    const [React, { createRoot }, query, router, { MachineFormScreen }, { queryClient, trpc }] = await Promise.all([
+    const [React, { createRoot }, query, router, { MachineFormScreen }, { MachinesScreen }, { queryClient, trpc }] = await Promise.all([
       import("react"),
       import("react-dom/client"),
       import("@tanstack/react-query"),
       import("@tanstack/react-router"),
       import("./MachineFormScreen.tsx"),
+      import("./MachinesScreen.tsx"),
       import("../../trpc.ts"),
     ]);
-    return { React, createRoot, query, router, MachineFormScreen, queryClient, trpc };
+    return { React, createRoot, query, router, MachineFormScreen, MachinesScreen, queryClient, trpc };
   };
   let modules: Awaited<ReturnType<typeof loadModules>>;
 
@@ -109,6 +121,7 @@ describe("MachineFormScreen", () => {
   beforeEach(() => {
     mutations = [];
     failingPath = null;
+    isLinkUnfinished = false;
     savedMachine = linkedMachine;
   });
   afterEach(() => {
@@ -127,8 +140,8 @@ describe("MachineFormScreen", () => {
     }
   };
 
-  const openForm = async () => {
-    const { React, createRoot, query, router, MachineFormScreen, queryClient } = modules;
+  const open = async (path: "/edit" | "/machines") => {
+    const { React, createRoot, query, router, MachineFormScreen, MachinesScreen, queryClient } = modules;
     const rootRoute = router.createRootRoute();
     const routes = [
       router.createRoute({
@@ -136,11 +149,11 @@ describe("MachineFormScreen", () => {
         path: "/edit",
         component: () => React.createElement(MachineFormScreen, { machineId: "machine-a" }),
       }),
-      router.createRoute({ getParentRoute: () => rootRoute, path: "/machines", component: () => "Saved" }),
+      router.createRoute({ getParentRoute: () => rootRoute, path: "/machines", component: MachinesScreen }),
     ];
     const testRouter = router.createRouter({
       routeTree: rootRoute.addChildren(routes),
-      history: router.createMemoryHistory({ initialEntries: ["/edit"] }),
+      history: router.createMemoryHistory({ initialEntries: [path] }),
     });
     const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
@@ -152,8 +165,9 @@ describe("MachineFormScreen", () => {
         React.createElement(router.RouterProvider, { router: testRouter as never }),
       ),
     );
-    await waitUntil(() => document.querySelector("form") !== null && queryClient.isFetching() === 0);
+    await waitUntil(() => isOnScreen("Machine A") && queryClient.isFetching() === 0);
   };
+  const openForm = () => open("/edit");
 
   const fieldLabeled = (label: string): HTMLInputElement => {
     const found = [...document.querySelectorAll("label")].find(({ textContent }) => textContent?.startsWith(label));
@@ -172,6 +186,14 @@ describe("MachineFormScreen", () => {
   const save = async () => {
     const sentBefore = mutations.length;
     document.querySelector("form")?.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+    await waitUntil(() => mutations.length > sentBefore && modules.queryClient.isMutating() === 0);
+  };
+  const UNFINISHED = "hasn't finished moving";
+  const isOnScreen = (text: string) => document.body.textContent?.includes(text) ?? false;
+  const finishLink = async () => {
+    const sentBefore = mutations.length;
+    const button = [...document.querySelectorAll("button")].find(({ textContent }) => textContent === "Finish");
+    button?.click();
     await waitUntil(() => mutations.length > sentBefore && modules.queryClient.isMutating() === 0);
   };
   const sentPaths = () => mutations.map(({ path }) => path);
@@ -235,5 +257,44 @@ describe("MachineFormScreen", () => {
     await save();
 
     expect(mutations[1]).toMatchObject({ path: "machines.linkCardReader", input: { linkedAt: DEC_1 } });
+  });
+
+  test("a link that failed partway still shows as unfinished when the page is reopened, until it's finished", async () => {
+    isLinkUnfinished = true;
+    await openForm();
+    expect(isOnScreen(UNFINISHED)).toBe(true);
+
+    await finishLink();
+    await waitUntil(() => !isOnScreen(UNFINISHED));
+
+    expect(mutations).toEqual([{ path: "machines.finishCardReaderLink", input: { id: "machine-a" } }]);
+  });
+
+  test("a link that can't be finished says why and stays unfinished", async () => {
+    isLinkUnfinished = true;
+    failingPath = "machines.finishCardReaderLink";
+    await openForm();
+
+    await finishLink();
+    await waitUntil(() => isOnScreen("The database went away"));
+
+    expect(isOnScreen(UNFINISHED)).toBe(true);
+  });
+
+  test("the machines list shows an unfinished link instead of calling its sales too early", async () => {
+    isLinkUnfinished = true;
+    await open("/machines");
+    expect(isOnScreen(UNFINISHED)).toBe(true);
+    expect(isOnScreen("from before it went on")).toBe(false);
+
+    await finishLink();
+
+    await waitUntil(() => !isOnScreen(UNFINISHED) && isOnScreen("from before it went on"));
+  });
+
+  test("a finished link shows no warning", async () => {
+    await openForm();
+
+    expect(isOnScreen(UNFINISHED)).toBe(false);
   });
 });
