@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.0](https://github.com/jmoyers14/zenvend/compare/v1.7.0...v1.8.0) (2027-01-01)
+
+
+### Features
+
+* email members when a card reader reports a sale ([#134](https://github.com/jmoyers14/zenvend/issues/134)) ([ecb7de8](https://github.com/jmoyers14/zenvend/commit/ecb7de870e7e036577d152833d1c7eb41785f831))
+
 ## [1.7.0](https://github.com/jmoyers14/zenvend/compare/v1.6.1...v1.7.0) (2027-01-01)
 
 
