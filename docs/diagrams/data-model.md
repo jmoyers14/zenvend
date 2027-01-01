@@ -145,6 +145,7 @@ erDiagram
         string tagCode "QR/NFC, unique per org, service-enforced"
         string_grid slots "string[][] own copy of the face"
         date cardReaderLinkedAt "nullable, when the reader went on"
+        object unfinishedCardReaderLink "nullable, set until the link's sales are moved"
         boolean active
         date deletedAt "soft delete"
     }

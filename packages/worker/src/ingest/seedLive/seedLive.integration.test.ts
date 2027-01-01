@@ -7,6 +7,7 @@ import {
   LOGGER_TOKEN,
   MACHINE_REPOSITORY_TOKEN,
   type MachineRepository,
+  type MachineWrite,
   SALE_REPOSITORY_TOKEN,
   type SaleRepository,
   TASK_QUEUE_TOKEN,
@@ -36,6 +37,20 @@ const MASKED_CARD = "411111******9876";
 const CARD_ID = "7730018842";
 const CARD_ROW = `"VK000000001",23466047999,"R","${MASKED_CARD}",3.60,"0005($3.50), Two-Tier Pricing($0.10)",1.0,"12/30/2026","20:00:00",${CARD_ID}`;
 const SHIFTED_ROW = CARD_ROW.replace(`"VK000000001",`, "");
+
+const RESIDENTS = {
+  locationId: oidHex("location"),
+  name: "Residents",
+  kind: "combo",
+  make: null,
+  model: null,
+  serial: null,
+  tagCode: null,
+  templateId: null,
+  slots: [["140"]],
+  cardReader: null,
+  active: true,
+} satisfies MachineWrite;
 
 describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
   let mongo: MongoMemoryServer;
@@ -169,21 +184,15 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
     const sales = container.resolve<SaleRepository>(SALE_REPOSITORY_TOKEN);
     const cardReader = { provider: "cantaloupe", deviceId: "VJ000000001" } as const;
     const linkedAt = "2026-12-30T00:00:00.000Z";
-    const machine = await machines.create("org_1", {
-      locationId: oidHex("location"),
-      name: "Residents",
-      kind: "combo",
-      make: null,
-      model: null,
-      serial: null,
-      tagCode: null,
-      templateId: null,
-      slots: [["140"]],
-      cardReader: null,
-      active: true,
-    });
+    const machine = await machines.create("org_1", RESIDENTS);
     const link = async () => {
-      await machines.linkCardReader("org_1", machine.id, { cardReader, linkedAt });
+      await machines.linkCardReader("org_1", {
+        machineId: machine.id,
+        cardReader,
+        linkedAt,
+        attemptId: "attempt_1",
+        previouslyLinkedAt: null,
+      });
       await sales.attachAllFromReader("org_1", { cardReader, machineId: machine.id, soldFrom: linkedAt });
     };
 
@@ -195,6 +204,24 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
 
     expect(await collection("sales").countDocuments()).toBe(40);
     expect(await collection("sales").countDocuments({ machineId: null })).toBe(0);
+  });
+
+  it("attaches a sale that arrives while its reader's link is unfinished", async () => {
+    const machines = container.resolve<MachineRepository>(MACHINE_REPOSITORY_TOKEN);
+    const machine = await machines.create("org_1", RESIDENTS);
+    await machines.linkCardReader("org_1", {
+      machineId: machine.id,
+      cardReader: { provider: "cantaloupe", deviceId: "VJ000000001" },
+      linkedAt: "2026-12-30T00:00:00.000Z",
+      attemptId: "attempt_1",
+      previouslyLinkedAt: null,
+    });
+
+    await post(SAMPLE_ROW, createLogin("org_1"));
+
+    const sale = await collection("sales").findOne();
+    expect(String(sale?.machineId)).toBe(machine.id);
+    expect(await machines.findUnfinishedCardReaderLinks("org_1")).toHaveLength(1);
   });
 
   it("emails a new sale once to each member who wants it, however often it's delivered", async () => {

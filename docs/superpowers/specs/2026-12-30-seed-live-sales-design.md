@@ -273,6 +273,13 @@ know about it can't erase it. If the device id changes any other way,
 - **A new sale** goes to the reader's machine if `soldAt` is at or after
   `cardReaderLinkedAt`. Otherwise it is saved unattached.
 
+Saving a link and moving its sales are separate writes, so a link is saved as
+**unfinished** (`Machine.unfinishedCardReaderLink`) and marked finished once its sales have
+moved. One that failed in between shows on the machines list and the machine's edit page,
+with a button that finishes it. Linking, changing or removing the reader finishes it first.
+It isn't one transaction, because a sale saved while an uncommitted link is in flight could
+be missed by both: the worker wouldn't see the link, nor the link the sale.
+
 So moving a reader keeps its old sales on the old machine, and a wrong machine or
 date is fixed by linking again with the right one.
 

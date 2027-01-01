@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { inject, injectable } from "tsyringe";
 import { normalizeSlots } from "@zenvend/domain";
 import {
@@ -18,6 +19,7 @@ import type {
   PlanogramRepository,
   SaleRepository,
   SlotCodeMapping,
+  UnfinishedCardReaderLink,
 } from "@zenvend/platform";
 import { isDuplicateKey, ServiceError } from "../errors.ts";
 import type { MachineService } from "./MachineService.ts";
@@ -35,6 +37,21 @@ const linkOf = (machine: Machine | null, cardReader: CardReader): CardReaderLink
   machine?.cardReaderLinkedAt && isSameReader(machine.cardReader, cardReader)
     ? { machineId: machine.id, linkedAt: machine.cardReaderLinkedAt }
     : null;
+
+const buildLink = ({
+  cardReader,
+  linkedAt,
+}: {
+  cardReader: CardReader;
+  linkedAt: string;
+}): Omit<UnfinishedCardReaderLink, "machineId"> => ({
+  cardReader,
+  linkedAt,
+  attemptId: randomUUID(),
+  previouslyLinkedAt: null,
+});
+
+const earliestOf = (a: string | null, b: string | null): string | null => (a && b ? (a < b ? a : b) : (a ?? b));
 
 /**
  * Machine business rules: the referenced location must exist, slot codes are
@@ -80,10 +97,15 @@ export class MachineServiceImpl implements MachineService {
       return this.machines.create(orgId, data);
     }
     await this.ensureReaderIsFree(orgId, data.cardReader);
+    const link = buildLink({ cardReader: data.cardReader, linkedAt: new Date().toISOString() });
     const created = await this.saveWithReader(() =>
-      this.machines.create(orgId, { ...data, cardReaderLinkedAt: new Date().toISOString() }),
+      this.machines.create(orgId, {
+        ...data,
+        cardReaderLinkedAt: link.linkedAt,
+        unfinishedCardReaderLink: { attemptId: link.attemptId },
+      }),
     );
-    await this.claimSales(orgId, created, { previousLink: null });
+    await this.moveSales(orgId, { ...link, machineId: created.id });
     return created;
   }
 
@@ -102,9 +124,21 @@ export class MachineServiceImpl implements MachineService {
     if (data.cardReader) {
       await this.ensureReaderIsFree(orgId, data.cardReader);
     }
-    const cardReaderLinkedAt = data.cardReader ? new Date().toISOString() : null;
-    const updated = await this.write(orgId, id, { ...data, cardReaderLinkedAt }, { currentCardReader });
-    await this.claimSales(orgId, updated, { previousLink: null });
+    await this.finishLinksOf(orgId, { machineId: id, cardReader: data.cardReader });
+    const link = data.cardReader && buildLink({ cardReader: data.cardReader, linkedAt: new Date().toISOString() });
+    const updated = await this.write(
+      orgId,
+      id,
+      {
+        ...data,
+        cardReaderLinkedAt: link?.linkedAt ?? null,
+        unfinishedCardReaderLink: link && { attemptId: link.attemptId },
+      },
+      { currentCardReader },
+    );
+    if (link) {
+      await this.moveSales(orgId, { ...link, machineId: id });
+    }
     return updated;
   }
 
@@ -119,22 +153,28 @@ export class MachineServiceImpl implements MachineService {
     const current = await this.load(orgId, id);
     const cardReader = { ...link.cardReader, deviceId: link.cardReader.deviceId.trim() };
     const previousLink = linkOf(current, cardReader);
+    const newLink: UnfinishedCardReaderLink = {
+      ...buildLink({ cardReader, linkedAt: new Date(link.linkedAt).toISOString() }),
+      machineId: id,
+      previouslyLinkedAt: previousLink?.linkedAt ?? null,
+    };
 
-    // Before the new date is saved, so a retry after a failure still sees the
-    // old one. claimSales repeats it, for a sale that arrives in between.
-    await this.detachSalesBetween(orgId, cardReader, {
-      previousLink,
-      link: { machineId: id, linkedAt: link.linkedAt },
-    });
+    await this.finishLinksOf(orgId, { machineId: id, cardReader });
     await this.machines.removeCardReader(orgId, cardReader, { exceptMachineId: id });
-    const linked = await this.saveWithReader(() =>
-      this.machines.linkCardReader(orgId, id, { cardReader, linkedAt: link.linkedAt }),
-    );
+    const linked = await this.saveWithReader(() => this.machines.linkCardReader(orgId, newLink));
     if (!linked) {
       throw new ServiceError("NOT_FOUND", "Machine not found");
     }
-    await this.claimSales(orgId, linked, { previousLink });
+    await this.moveSales(orgId, newLink);
     return linked;
+  }
+
+  listUnfinishedCardReaderLinks(orgId: string): Promise<UnfinishedCardReaderLink[]> {
+    return this.machines.findUnfinishedCardReaderLinks(orgId);
+  }
+
+  finishCardReaderLink(orgId: string, machineId: string): Promise<void> {
+    return this.finishLinksOf(orgId, { machineId, cardReader: null });
   }
 
   async setSlotCodeMappings(
@@ -227,46 +267,73 @@ export class MachineServiceImpl implements MachineService {
   }
 
   /**
-   * Gives a newly linked machine its reader's sales. If the reader was linked
-   * again meanwhile, moves them on to that link, so the last one always decides
-   * whichever finishes first.
+   * Finishes what earlier links of this machine or card reader left undone.
+   * Their machine is about to lose the link that says which sales to move.
    */
-  private async claimSales(
+  private async finishLinksOf(
     orgId: string,
-    machine: Machine,
-    { previousLink }: { previousLink: CardReaderLink | null },
+    { machineId, cardReader }: { machineId: string; cardReader: CardReader | null },
   ): Promise<void> {
-    const { cardReader } = machine;
-    const link = cardReader && linkOf(machine, cardReader);
-    if (!cardReader || !link) {
-      return;
-    }
-    const { machineId, linkedAt } = link;
-    await this.detachSalesBetween(orgId, cardReader, { previousLink, link });
-    await this.sales.attachAllFromReader(orgId, { cardReader, machineId, soldFrom: linkedAt });
-
-    const holder = await this.machines.findByCardReader(orgId, cardReader);
-    const latestLink = linkOf(holder, cardReader);
-    if (holder && latestLink && (latestLink.machineId !== machineId || latestLink.linkedAt !== linkedAt)) {
-      await this.claimSales(orgId, holder, { previousLink: link });
+    const unfinished = await this.machines.findUnfinishedCardReaderLinks(orgId);
+    for (const link of unfinished) {
+      if (link.machineId === machineId || isSameReader(link.cardReader, cardReader)) {
+        await this.moveSales(orgId, link);
+      }
     }
   }
 
-  /** When a link's date moves later on the same machine, lets go of the sales in between. */
-  private async detachSalesBetween(
-    orgId: string,
-    cardReader: CardReader,
-    { previousLink, link }: { previousLink: CardReaderLink | null; link: CardReaderLink },
-  ): Promise<void> {
-    if (previousLink?.machineId !== link.machineId || previousLink.linkedAt >= link.linkedAt) {
+  /** Puts the reader's sales where the link says, then marks it finished. Safe to repeat. */
+  private async moveSales(orgId: string, link: UnfinishedCardReaderLink): Promise<void> {
+    const { machineId, cardReader, linkedAt, previouslyLinkedAt, attemptId } = link;
+    if (previouslyLinkedAt && previouslyLinkedAt < linkedAt) {
+      await this.sales.detachAllFromReader(orgId, {
+        cardReader,
+        machineId,
+        soldFrom: previouslyLinkedAt,
+        soldBefore: linkedAt,
+      });
+    }
+    await this.sales.attachAllFromReader(orgId, { cardReader, machineId, soldFrom: linkedAt });
+
+    const isFinished = await this.machines.finishCardReaderLink(orgId, { machineId, attemptId });
+    if (!isFinished) {
+      await this.restoreLatestLink(orgId, link);
+    }
+  }
+
+  /**
+   * The reader was linked again while an older link moved its sales, which may
+   * have undone some of the newer one's. Moves them again for the newer link,
+   * so the last one always decides, whichever finishes first.
+   */
+  private async restoreLatestLink(orgId: string, olderLink: UnfinishedCardReaderLink): Promise<void> {
+    const { cardReader } = olderLink;
+    const holder = await this.machines.findByCardReader(orgId, cardReader);
+    const latest = linkOf(holder, cardReader);
+    if (!latest) {
       return;
     }
-    await this.sales.detachAllFromReader(orgId, {
+    const isSameMachine = latest.machineId === olderLink.machineId;
+    if (isSameMachine && latest.linkedAt === olderLink.linkedAt) {
+      return;
+    }
+
+    const unfinished = await this.machines.findUnfinishedCardReaderLinks(orgId);
+    const latestAttempt = unfinished.find(({ machineId }) => machineId === latest.machineId);
+    const reopened: UnfinishedCardReaderLink = {
+      ...latest,
       cardReader,
-      machineId: link.machineId,
-      soldFrom: previousLink.linkedAt,
-      soldBefore: link.linkedAt,
-    });
+      attemptId: randomUUID(),
+      previouslyLinkedAt: earliestOf(
+        latestAttempt?.previouslyLinkedAt ?? null,
+        isSameMachine ? olderLink.linkedAt : null,
+      ),
+    };
+    const isReopened = await this.machines.reopenCardReaderLink(orgId, reopened);
+    if (!isReopened) {
+      return this.restoreLatestLink(orgId, olderLink);
+    }
+    await this.moveSales(orgId, reopened);
   }
 
   private async validate(

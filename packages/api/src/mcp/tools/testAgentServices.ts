@@ -75,6 +75,8 @@ export const buildTestAgentServices = (
       update: unused("machineService.update"),
       remove: unused("machineService.remove"),
       linkCardReader: unused("machineService.linkCardReader"),
+      listUnfinishedCardReaderLinks: unused("machineService.listUnfinishedCardReaderLinks"),
+      finishCardReaderLink: unused("machineService.finishCardReaderLink"),
       setSlotCodeMappings: unused("machineService.setSlotCodeMappings"),
     },
     locationService: {

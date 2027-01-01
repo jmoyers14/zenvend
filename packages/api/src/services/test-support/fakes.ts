@@ -1,6 +1,7 @@
 import type { CostBasisLine, ReplacementCostLine } from "@zenvend/domain";
 import type {
   CardReader,
+  UnfinishedCardReaderLink,
   Category,
   CategoryInput,
   CategoryRepository,
@@ -150,11 +151,18 @@ export class FakeLocationRepository implements LocationRepository {
   }
 }
 
+/** Stored beside the machine, and never part of it as read. */
+interface UnfinishedLinkField {
+  unfinishedCardReaderLink?:
+    | (Pick<UnfinishedCardReaderLink, "attemptId"> & Partial<UnfinishedCardReaderLink>)
+    | null;
+}
+
 const isSameReader = (a: CardReader | null, b: CardReader | null): boolean =>
   a?.provider === b?.provider && a?.deviceId === b?.deviceId;
 
 export class FakeMachineRepository implements MachineRepository {
-  rows: Stored<Machine>[] = [];
+  rows: (Stored<Machine> & UnfinishedLinkField)[] = [];
 
   seed(
     orgId: string,
@@ -225,10 +233,43 @@ export class FakeMachineRepository implements MachineRepository {
   }
   async linkCardReader(
     orgId: string,
-    id: string,
-    { cardReader, linkedAt }: { cardReader: CardReader; linkedAt: string },
+    { machineId, cardReader, linkedAt, attemptId, previouslyLinkedAt }: UnfinishedCardReaderLink,
   ): Promise<Machine | null> {
-    return this.write(orgId, id, { cardReader, cardReaderLinkedAt: new Date(linkedAt).toISOString() });
+    return this.write(orgId, machineId, {
+      cardReader,
+      cardReaderLinkedAt: new Date(linkedAt).toISOString(),
+      unfinishedCardReaderLink: { attemptId, previouslyLinkedAt },
+    });
+  }
+  async findUnfinishedCardReaderLinks(orgId: string): Promise<UnfinishedCardReaderLink[]> {
+    return this.rows.flatMap((row) => {
+      const { id: machineId, cardReader, cardReaderLinkedAt: linkedAt, unfinishedCardReaderLink } = row;
+      return row.orgId === orgId && !row.deleted && cardReader && linkedAt && unfinishedCardReaderLink
+        ? [{ machineId, cardReader, linkedAt, previouslyLinkedAt: null, ...unfinishedCardReaderLink }]
+        : [];
+    });
+  }
+  async finishCardReaderLink(
+    orgId: string,
+    { machineId, attemptId }: { machineId: string; attemptId: string },
+  ): Promise<boolean> {
+    const links = await this.findUnfinishedCardReaderLinks(orgId);
+    if (!links.some((link) => link.machineId === machineId && link.attemptId === attemptId)) {
+      return false;
+    }
+    await this.write(orgId, machineId, { unfinishedCardReaderLink: null });
+    return true;
+  }
+  async reopenCardReaderLink(
+    orgId: string,
+    { machineId, cardReader, linkedAt, attemptId, previouslyLinkedAt }: UnfinishedCardReaderLink,
+  ): Promise<boolean> {
+    const machine = await this.findById(orgId, machineId);
+    if (!machine || !isSameReader(machine.cardReader, cardReader) || machine.cardReaderLinkedAt !== linkedAt) {
+      return false;
+    }
+    await this.write(orgId, machineId, { unfinishedCardReaderLink: { attemptId, previouslyLinkedAt } });
+    return true;
   }
   async removeCardReader(
     orgId: string,
@@ -237,7 +278,11 @@ export class FakeMachineRepository implements MachineRepository {
   ): Promise<void> {
     const holder = await this.findByCardReader(orgId, cardReader);
     if (holder && holder.id !== exceptMachineId) {
-      await this.write(orgId, holder.id, { cardReader: null, cardReaderLinkedAt: null });
+      await this.write(orgId, holder.id, {
+        cardReader: null,
+        cardReaderLinkedAt: null,
+        unfinishedCardReaderLink: null,
+      });
     }
   }
   async setSlotCodeMappings(
@@ -247,7 +292,7 @@ export class FakeMachineRepository implements MachineRepository {
   ): Promise<Machine | null> {
     return this.write(orgId, id, { slotCodeMappings });
   }
-  private async write(orgId: string, id: string, data: Partial<Machine>): Promise<Machine | null> {
+  private async write(orgId: string, id: string, data: Partial<Machine> & UnfinishedLinkField): Promise<Machine | null> {
     const row = this.rows.find(
       (r) => r.orgId === orgId && r.id === id && !r.deleted,
     );

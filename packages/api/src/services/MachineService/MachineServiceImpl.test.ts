@@ -138,6 +138,15 @@ describe("MachineService", () => {
     };
   };
 
+  /** A link as the repository takes it, for one that lands mid-operation. */
+  const repositoryLink = (machineId: string) => ({
+    machineId,
+    cardReader: READER,
+    linkedAt: DEC_1,
+    attemptId: "someone else's",
+    previouslyLinkedAt: null,
+  });
+
   const createMachine = (name: string) => service.create(ORG, machineInput({ locationId, name }));
 
   describe("removing a machine with reported sales", () => {
@@ -299,6 +308,184 @@ describe("MachineService", () => {
       expect(sale()).toBe(machine.id);
     });
 
+    describe("that fails after it's saved", () => {
+      const unfinishedMachineIds = async () => {
+        const links = await service.listUnfinishedCardReaderLinks(ORG);
+        return links.map(({ machineId }) => machineId);
+      };
+      const failLink = async (
+        method: Parameters<typeof failOnce>[0],
+        { id, linkedAt }: { id: string; linkedAt: string },
+      ) => {
+        failOnce(method);
+        await expect(service.linkCardReader(ORG, id, { cardReader: READER, linkedAt })).rejects.toThrow(
+          "The database went away",
+        );
+      };
+
+      it("stays unfinished until its sales are attached", async () => {
+        const machine = await createMachine("Break Room");
+        const sale = await seedSale(DEC_10);
+        await failLink("attachAllFromReader", { id: machine.id, linkedAt: DEC_1 });
+        expect(await unfinishedMachineIds()).toEqual([machine.id]);
+
+        await service.finishCardReaderLink(ORG, machine.id);
+
+        expect(sale()).toBe(machine.id);
+        expect(await unfinishedMachineIds()).toEqual([]);
+      });
+
+      it.each(["detachAllFromReader", "attachAllFromReader"] as const)(
+        "still lets go of the sales before a later date when %s failed",
+        async (method) => {
+          const machine = await createMachine("Break Room");
+          const [between, after] = [await seedSale(DEC_10), await seedSale(DEC_20)];
+          await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_1 });
+          await failLink(method, { id: machine.id, linkedAt: DEC_20 });
+          expect(await unfinishedMachineIds()).toEqual([machine.id]);
+
+          await service.finishCardReaderLink(ORG, machine.id);
+
+          expect([between(), after()]).toEqual([null, machine.id]);
+          expect(await unfinishedMachineIds()).toEqual([]);
+        },
+      );
+
+      it("is unfinished when only marking it finished failed", async () => {
+        const machine = await createMachine("Break Room");
+        const finish = machines.finishCardReaderLink.bind(machines);
+        machines.finishCardReaderLink = async () => {
+          machines.finishCardReaderLink = finish;
+          throw new Error("The database went away");
+        };
+        await expect(
+          service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_1 }),
+        ).rejects.toThrow("The database went away");
+
+        expect(await unfinishedMachineIds()).toEqual([machine.id]);
+      });
+
+      it("finishes a reader moved from another machine, which keeps its earlier sales", async () => {
+        const [old, next] = [await createMachine("Old"), await createMachine("Next")];
+        const [before, after] = [await seedSale(DEC_10), await seedSale(DEC_30)];
+        await service.linkCardReader(ORG, old.id, { cardReader: READER, linkedAt: DEC_1 });
+        await failLink("attachAllFromReader", { id: next.id, linkedAt: DEC_20 });
+
+        await service.finishCardReaderLink(ORG, next.id);
+
+        expect([before(), after()]).toEqual([old.id, next.id]);
+      });
+
+      it("is finished first when its reader moves on to another machine", async () => {
+        const [old, next] = [await createMachine("Old"), await createMachine("Next")];
+        const [between, during, after] = [await seedSale(DEC_1), await seedSale(DEC_10), await seedSale(DEC_30)];
+        await service.linkCardReader(ORG, old.id, { cardReader: READER, linkedAt: DEC_1 });
+        await failLink("detachAllFromReader", { id: old.id, linkedAt: DEC_10 });
+
+        await service.linkCardReader(ORG, next.id, { cardReader: READER, linkedAt: DEC_20 });
+
+        expect([between(), during(), after()]).toEqual([null, old.id, next.id]);
+        expect(await unfinishedMachineIds()).toEqual([]);
+      });
+
+      it.each([
+        ["another reader is linked", { ...READER, deviceId: "VJ000000001" }],
+        ["the reader is taken off", null],
+      ])("is finished first when %s", async (_what, cardReader) => {
+        const machine = await createMachine("Break Room");
+        const [between, after] = [await seedSale(DEC_10), await seedSale(DEC_20)];
+        await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_1 });
+        await failLink("detachAllFromReader", { id: machine.id, linkedAt: DEC_20 });
+
+        if (cardReader) {
+          await service.linkCardReader(ORG, machine.id, { cardReader, linkedAt: DEC_30 });
+        } else {
+          await service.update(ORG, machine.id, machineInput({ locationId }));
+        }
+
+        expect([between(), after()]).toEqual([null, machine.id]);
+        expect(await unfinishedMachineIds()).toEqual([]);
+      });
+
+      it("stays unfinished through a save that leaves the reader alone", async () => {
+        const machine = await createMachine("Break Room");
+        await failLink("attachAllFromReader", { id: machine.id, linkedAt: DEC_1 });
+
+        await service.update(ORG, machine.id, machineInput({ locationId, name: "Renamed", cardReader: READER }));
+
+        expect(await unfinishedMachineIds()).toEqual([machine.id]);
+      });
+
+      it.each(["the same machine", "another machine"])(
+        "isn't marked finished by an older link finishing, on %s",
+        async (where) => {
+          const first = await createMachine("First");
+          const last = where === "the same machine" ? first : await createMachine("Last");
+          const sale = await seedSale(DEC_30);
+          const attachAll = sales.attachAllFromReader.bind(sales);
+          const attachments: string[] = [];
+          sales.attachAllFromReader = async (orgId, attachment) => {
+            attachments.push(attachment.soldFrom);
+            if (attachments.length === 1) {
+              // The newer link finishes the older one, then fails on its own sales.
+              await service
+                .linkCardReader(ORG, last.id, { cardReader: READER, linkedAt: DEC_20 })
+                .catch(() => undefined);
+              return attachAll(orgId, attachment);
+            }
+            if (attachment.soldFrom === DEC_20) {
+              throw new Error("The database went away");
+            }
+            return attachAll(orgId, attachment);
+          };
+
+          await expect(
+            service.linkCardReader(ORG, first.id, { cardReader: READER, linkedAt: DEC_10 }),
+          ).rejects.toThrow("The database went away");
+          expect(await unfinishedMachineIds()).toEqual([last.id]);
+
+          sales.attachAllFromReader = attachAll;
+          await service.finishCardReaderLink(ORG, last.id);
+          expect(sale()).toBe(last.id);
+          expect(await unfinishedMachineIds()).toEqual([]);
+        },
+      );
+
+      it("is unfinished again when an older link moved its sales and couldn't put them back", async () => {
+        const [first, last] = [await createMachine("First"), await createMachine("Last")];
+        const sale = await seedSale(DEC_30);
+        const attachAll = sales.attachAllFromReader.bind(sales);
+        sales.attachAllFromReader = async (orgId, attachment) => {
+          sales.attachAllFromReader = attachAll;
+          await service.linkCardReader(ORG, last.id, { cardReader: READER, linkedAt: DEC_20 });
+          expect(await unfinishedMachineIds()).toEqual([]);
+          await attachAll(orgId, attachment);
+          failOnce("attachAllFromReader");
+        };
+        await expect(
+          service.linkCardReader(ORG, first.id, { cardReader: READER, linkedAt: DEC_10 }),
+        ).rejects.toThrow("The database went away");
+        expect(sale()).toBe(first.id);
+        expect(await unfinishedMachineIds()).toEqual([last.id]);
+
+        await service.finishCardReaderLink(ORG, last.id);
+
+        expect(sale()).toBe(last.id);
+      });
+
+      it("is neither listed nor finished for another org", async () => {
+        const machine = await createMachine("Break Room");
+        const sale = await seedSale(DEC_10);
+        await failLink("attachAllFromReader", { id: machine.id, linkedAt: DEC_1 });
+
+        await service.finishCardReaderLink("org_2", machine.id);
+
+        expect(await service.listUnfinishedCardReaderLinks("org_2")).toEqual([]);
+        expect(sale()).toBeNull();
+        expect(await unfinishedMachineIds()).toEqual([machine.id]);
+      });
+    });
+
     it("lets go of a sale the worker attaches under the old date just before the new one is saved", async () => {
       const machine = await createMachine("Break Room");
       await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_1 });
@@ -319,7 +506,7 @@ describe("MachineService", () => {
       const remove = machines.removeCardReader.bind(machines);
       machines.removeCardReader = async (...args) => {
         await remove(...args);
-        await machines.linkCardReader(ORG, other.id, { cardReader: READER, linkedAt: DEC_1 });
+        await machines.linkCardReader(ORG, repositoryLink(other.id));
       };
 
       await expect(
@@ -421,7 +608,7 @@ describe("MachineService", () => {
         machines.findById = find;
         const found = await find(orgId, machineId);
         const stale = found && { ...found };
-        await machines.linkCardReader(ORG, id, { cardReader: READER, linkedAt: DEC_1 });
+        await machines.linkCardReader(ORG, repositoryLink(id));
         return stale;
       };
 

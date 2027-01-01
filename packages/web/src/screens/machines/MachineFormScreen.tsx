@@ -51,6 +51,7 @@ import { ReportedSlotCodes, type SlotOption } from "./ReportedSlotCodes.tsx";
 import { SlotsField } from "./SlotsField.tsx";
 import { slotsValueToShelves } from "./slotGrid.ts";
 import { buildTemplateInput } from "./templateForm.ts";
+import { UnfinishedLinks } from "./UnfinishedLinks.tsx";
 
 const FORM_ID = "machine-form";
 
@@ -252,6 +253,7 @@ export function MachineFormScreen({
           message={machineQuery.error ? `Couldn't load this machine: ${machineQuery.error.message}` : null}
         />
         <ErrorNote message={form.isMissing ? "This machine doesn't exist. It may have been deleted." : null} />
+        {savedMachine ? <UnfinishedLinks machines={[savedMachine]} /> : null}
         {isEditing && machineQuery.isLoading ? (
           <p className="text-body text-muted-strong">Loading…</p>
         ) : null}

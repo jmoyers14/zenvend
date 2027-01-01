@@ -4,7 +4,7 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import { oidHex } from "../../../test-support/ids.ts";
 import { MachineModel } from "../../models/Machine.ts";
 import { MachineRepositoryImpl } from "./MachineRepositoryImpl.ts";
-import type { CardReader, MachineWrite } from "./MachineRepository.ts";
+import type { CardReader, MachineWrite, UnfinishedCardReaderLink } from "./MachineRepository.ts";
 
 /** Skipped by default; run it with `bun run test:integration`. */
 const ENABLED = process.env.ZENVEND_INTEGRATION === "1";
@@ -12,6 +12,15 @@ const ENABLED = process.env.ZENVEND_INTEGRATION === "1";
 const ORG = "org_1";
 const READER: CardReader = { provider: "cantaloupe", deviceId: "VJ000000002" };
 const LINKED_AT = "2026-12-28T18:00:00.000Z";
+
+const linkTo = (machineId: string, over: Partial<UnfinishedCardReaderLink> = {}): UnfinishedCardReaderLink => ({
+  machineId,
+  cardReader: READER,
+  linkedAt: LINKED_AT,
+  attemptId: "attempt_1",
+  previouslyLinkedAt: null,
+  ...over,
+});
 
 const input = (over: Partial<MachineWrite> = {}): MachineWrite => ({
   locationId: oidHex("location_1"),
@@ -49,7 +58,7 @@ describe.skipIf(!ENABLED)("MachineRepositoryImpl against MongoDB", () => {
 
   it("keeps the link date and mappings when a save doesn't mention them", async () => {
     const machine = await repo.create(ORG, input());
-    await repo.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: LINKED_AT });
+    await repo.linkCardReader(ORG, linkTo(machine.id));
     const mappings = [{ reportedSlotCode: "0005", slotCode: "112" }];
     await repo.setSlotCodeMappings(ORG, machine.id, mappings);
 
@@ -73,7 +82,7 @@ describe.skipIf(!ENABLED)("MachineRepositoryImpl against MongoDB", () => {
 
   it("refuses a save once the card reader isn't the one it was based on", async () => {
     const machine = await repo.create(ORG, input());
-    await repo.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: LINKED_AT });
+    await repo.linkCardReader(ORG, linkTo(machine.id));
 
     expect(await repo.update(ORG, machine.id, input(), { currentCardReader: null })).toBeNull();
     expect(await repo.findById(ORG, machine.id)).toMatchObject({ cardReader: READER, cardReaderLinkedAt: LINKED_AT });
@@ -83,7 +92,7 @@ describe.skipIf(!ENABLED)("MachineRepositoryImpl against MongoDB", () => {
     const machines = await Promise.all(Array.from({ length: 10 }, () => repo.create(ORG, input())));
 
     const results = await Promise.allSettled(
-      machines.map(({ id }) => repo.linkCardReader(ORG, id, { cardReader: READER, linkedAt: LINKED_AT })),
+      machines.map(({ id }) => repo.linkCardReader(ORG, linkTo(id))),
     );
 
     expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
@@ -125,8 +134,55 @@ describe.skipIf(!ENABLED)("MachineRepositoryImpl against MongoDB", () => {
   it("never links or maps another org's machine", async () => {
     const { id } = await repo.create(ORG, input());
 
-    expect(await repo.linkCardReader("org_2", id, { cardReader: READER, linkedAt: LINKED_AT })).toBeNull();
+    expect(await repo.linkCardReader("org_2", linkTo(id))).toBeNull();
     expect(await repo.setSlotCodeMappings("org_2", id, [{ reportedSlotCode: "1", slotCode: "5" }])).toBeNull();
     expect(await repo.findById(ORG, id)).toMatchObject({ cardReader: null, slotCodeMappings: [] });
+  });
+
+  describe("an unfinished link", () => {
+    it("is listed in its own org until the attempt that saved it is finished", async () => {
+      const { id } = await repo.create(ORG, input());
+      const link = linkTo(id, { previouslyLinkedAt: "2026-12-01T18:00:00.000Z" });
+      await repo.linkCardReader(ORG, link);
+      const listed = [link];
+      expect(await repo.findUnfinishedCardReaderLinks(ORG)).toEqual(listed);
+      expect(await repo.findUnfinishedCardReaderLinks("org_2")).toEqual([]);
+
+      expect(await repo.finishCardReaderLink(ORG, { machineId: id, attemptId: "attempt_0" })).toBe(false);
+      expect(await repo.finishCardReaderLink("org_2", { machineId: id, attemptId: "attempt_1" })).toBe(false);
+      expect(await repo.findUnfinishedCardReaderLinks(ORG)).toEqual(listed);
+
+      expect(await repo.finishCardReaderLink(ORG, { machineId: id, attemptId: "attempt_1" })).toBe(true);
+      expect(await repo.findUnfinishedCardReaderLinks(ORG)).toEqual([]);
+    });
+
+    it("isn't what a machine linked before attempts were saved has", async () => {
+      await repo.create(ORG, input({ cardReader: READER, cardReaderLinkedAt: LINKED_AT }));
+      await MachineModel.collection.updateOne({}, { $unset: { unfinishedCardReaderLink: "" } });
+
+      expect(await repo.findUnfinishedCardReaderLinks(ORG)).toEqual([]);
+    });
+
+    it("reopens only while the machine still has that link", async () => {
+      const { id } = await repo.create(ORG, input());
+      await repo.linkCardReader(ORG, linkTo(id));
+      const reopened = linkTo(id, { attemptId: "attempt_2" });
+
+      expect(await repo.reopenCardReaderLink(ORG, { ...reopened, linkedAt: "2026-12-29T18:00:00.000Z" })).toBe(false);
+      expect(await repo.reopenCardReaderLink("org_2", reopened)).toBe(false);
+      expect(await repo.reopenCardReaderLink(ORG, reopened)).toBe(true);
+      expect(await repo.findUnfinishedCardReaderLinks(ORG)).toEqual([reopened]);
+    });
+
+    it("goes with the reader, and survives a save that keeps it", async () => {
+      const { id } = await repo.create(ORG, input());
+      await repo.linkCardReader(ORG, linkTo(id));
+
+      await repo.update(ORG, id, input({ cardReader: READER }), { currentCardReader: READER });
+      expect(await repo.findUnfinishedCardReaderLinks(ORG)).toHaveLength(1);
+
+      await repo.removeCardReader(ORG, READER, { exceptMachineId: oidHex("another machine") });
+      expect(await repo.findUnfinishedCardReaderLinks(ORG)).toEqual([]);
+    });
   });
 });
