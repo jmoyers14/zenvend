@@ -89,11 +89,13 @@ export function MachineFormScreen({
     listPath: "/machines",
     savedQueryKey: trpc.machines.pathKey(),
   });
-  const { draft, errors, isEditing } = form;
+  // Edits are told from what the form loaded, not the live machine: a reader
+  // moved elsewhere meanwhile would look like an edit here, and be taken back.
+  const { draft, saved: savedDraft, errors, isEditing } = form;
   const savedMachine = machineQuery.data;
-  const savedDraft = savedMachine ? draftFor(savedMachine) : EMPTY_MACHINE_DRAFT;
   // Kept so a retry finishes a new machine whose reader didn't link, instead of adding it twice.
   const createdMachineIdRef = useRef<string | null>(null);
+  const hasSentLinkRef = useRef(false);
 
   const saveMachine = async (input: ReturnType<typeof buildMachineInput>): Promise<void> => {
     const existingId = machineId ?? createdMachineIdRef.current;
@@ -104,8 +106,9 @@ export function MachineFormScreen({
       createdMachineIdRef.current = id;
     }
     // Before the update, which would otherwise date a changed reader from now.
-    const link = changedReaderLinkFor({ draft, savedDraft });
+    const link = changedReaderLinkFor({ draft, savedDraft, hasSentLink: hasSentLinkRef.current });
     if (link) {
+      hasSentLinkRef.current = true;
       await trpcClient.machines.linkCardReader.mutate({ id, ...link });
     }
     if (existingId) {
@@ -365,7 +368,7 @@ export function MachineFormScreen({
                     machineId={machineId}
                     slotOptions={slotOptions}
                     slotCodeByReportedCode={draft.slotCodeByReportedCode}
-                    savedSlotCodeByReportedCode={savedDraft.slotCodeByReportedCode}
+                    savedSlotCodeByReportedCode={draftFor(savedMachine).slotCodeByReportedCode}
                     onChange={(slotCodeByReportedCode) => editDraft({ slotCodeByReportedCode })}
                   />
                 </>

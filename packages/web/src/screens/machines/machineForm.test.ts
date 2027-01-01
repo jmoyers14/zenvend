@@ -132,13 +132,13 @@ describe("changedReaderLinkFor", () => {
   });
 
   test("links nothing when the reader and date are as saved, or there's no reader", () => {
-    expect(changedReaderLinkFor({ draft: savedDraft, savedDraft })).toBeNull();
-    expect(changedReaderLinkFor({ draft: draft(), savedDraft })).toBeNull();
+    expect(changedReaderLinkFor({ draft: savedDraft, savedDraft, hasSentLink: false })).toBeNull();
+    expect(changedReaderLinkFor({ draft: draft(), savedDraft, hasSentLink: false })).toBeNull();
   });
 
   test("links a new date for the same reader", () => {
     const readerLinkedAt = "2026-12-20T10:00";
-    expect(changedReaderLinkFor({ draft: { ...savedDraft, readerLinkedAt }, savedDraft })).toEqual({
+    expect(changedReaderLinkFor({ draft: { ...savedDraft, readerLinkedAt }, savedDraft, hasSentLink: false })).toEqual({
       cardReader: { provider: "cantaloupe", deviceId: "VJ1" },
       linkedAt: new Date(readerLinkedAt).toISOString(),
     });
@@ -148,6 +148,7 @@ describe("changedReaderLinkFor", () => {
     const link = changedReaderLinkFor({
       draft: savedDraft,
       savedDraft: { ...savedDraft, readerLinkedAt: "" },
+      hasSentLink: false,
     });
     expect(link?.cardReader.deviceId).toBe("VJ1");
   });

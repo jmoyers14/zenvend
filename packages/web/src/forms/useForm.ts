@@ -7,7 +7,7 @@ import { useFormDraft } from "./useFormDraft.ts";
  * field, and one for the whole form when a save is refused.
  */
 export const useForm = <Draft extends object>(initialDraft: Draft) => {
-  const { draft, set, load, discard, isDirty } = useFormDraft<Draft>(initialDraft);
+  const { draft, saved, set, load, discard, isDirty } = useFormDraft<Draft>(initialDraft);
   const [errors, setErrors] = useState<FieldErrors<Draft>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const formErrorRef = useRef<HTMLDivElement>(null);
@@ -44,6 +44,8 @@ export const useForm = <Draft extends object>(initialDraft: Draft) => {
 
   return {
     draft,
+    /** What the draft started from, which a refetch doesn't change. */
+    saved,
     isDirty,
     load,
     editDraft,

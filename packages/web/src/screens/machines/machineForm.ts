@@ -177,18 +177,24 @@ export const readerPatchFor = ({
   return { ...patch, readerLinkedAt: readerLinkedAt === savedDraft.readerLinkedAt ? "" : readerLinkedAt };
 };
 
-/** The link to make when this draft saves. Null without a reader, or when neither it nor its date changed. */
+/**
+ * The link to make when this draft saves. Null without a reader, or when
+ * neither it nor its date changed. Once a link was sent it's always sent
+ * again: it may have saved its date and failed before moving the sales.
+ */
 export const changedReaderLinkFor = ({
   draft,
   savedDraft,
+  hasSentLink,
 }: {
   draft: MachineDraft;
   savedDraft: MachineDraft;
+  hasSentLink: boolean;
 }): { cardReader: CardReader; linkedAt: string } | null => {
   const cardReader = readerOf(draft);
   const linkedAt = localDateTimeToIso(draft.readerLinkedAt);
   const isUnchanged = isSameReader(draft, savedDraft) && draft.readerLinkedAt === savedDraft.readerLinkedAt;
-  return cardReader && linkedAt && !isUnchanged ? { cardReader, linkedAt } : null;
+  return cardReader && linkedAt && (hasSentLink || !isUnchanged) ? { cardReader, linkedAt } : null;
 };
 
 export const buildSlotCodeMappings = (draft: MachineDraft) =>
