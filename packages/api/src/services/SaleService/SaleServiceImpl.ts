@@ -99,7 +99,7 @@ export class SaleServiceImpl implements SaleService {
     );
     const firstSoldAt = fromThisReader.at(-1)?.soldAt ?? null;
     const latestVisitAt = visits.at(-1)?.countedAt ?? null;
-    const isSinceLatestVisit = ({ soldAt }: { soldAt: string }) => isAfter(soldAt, latestVisitAt);
+    const isSinceLatestVisit = ({ soldAt }: { soldAt: string }) => isSoldAfter({ soldAt, countedAt: latestVisitAt });
     const salesSinceVisit = sales.filter(isSinceLatestVisit);
     const { itemsBySlot, unmatchedItems } = matchToSlots(sales.flatMap(soldItemsOf), machine);
 
@@ -137,7 +137,8 @@ export class SaleServiceImpl implements SaleService {
 }
 
 /** Everything is after a visit that never happened. */
-const isAfter = (soldAt: string, countedAt: string | null): boolean => countedAt === null || soldAt > countedAt;
+const isSoldAfter = ({ soldAt, countedAt }: { soldAt: string; countedAt: string | null }): boolean =>
+  countedAt === null || soldAt > countedAt;
 
 const missingBefore = ({
   firstSoldAt,
@@ -197,7 +198,7 @@ const buildExpectedSlot = ({
   const lines = visit?.lines.filter((line) => line.slotCode === slotCode) ?? [];
   const countedAt = visit?.countedAt ?? null;
   const unitsLeft = lines.reduce((total, line) => total + levelAfter(line), 0);
-  const itemsSince = items.filter(({ soldAt }) => isAfter(soldAt, countedAt));
+  const itemsSince = items.filter(({ soldAt }) => isSoldAfter({ soldAt, countedAt }));
 
   const stockedLines = lines.filter((line) => levelAfter(line) > 0);
   const plannedSlots = planograms[0]?.slots.filter((slot) => slot.slotCode === slotCode) ?? [];
