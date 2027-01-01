@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.8.1](https://github.com/jmoyers14/zenvend/compare/v1.8.0...v1.8.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* let go of the right sales when two card reader links race ([#138](https://github.com/jmoyers14/zenvend/issues/138)) ([aced4c4](https://github.com/jmoyers14/zenvend/commit/aced4c4a7f5f7cfb9586ebb0e6634e5ad825e2e7))
+* show a card reader link that failed partway, and let it be finished ([#136](https://github.com/jmoyers14/zenvend/issues/136)) ([6d3594a](https://github.com/jmoyers14/zenvend/commit/6d3594ae65c901d72115d618977b8169b017a6f8))
+
 ## [1.8.0](https://github.com/jmoyers14/zenvend/compare/v1.7.0...v1.8.0) (2027-01-01)
 
 
