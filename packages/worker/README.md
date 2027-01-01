@@ -78,6 +78,20 @@ MONGODB_URI=... bun scripts/createSeedLiveLogin.ts org_2abc
 To replace a password, create a second login, switch Seed Live to it, wait for a
 sale to arrive, then set `disabledAt` on the first in `salesconnections`.
 
+### Sale emails
+
+Each newly saved sale queues one `sendSaleEmail` job per member who turned sale
+emails on in Settings. `SaleEmailScheduler` decides who that is, and never fails or
+holds up a delivery: what goes wrong is logged, and Seed Live gets the same reply.
+Nothing is queued for a repeat, a sale over 24 hours old, a transaction that isn't a
+sale, or a row that couldn't be read.
+
+The handler checks the member's choice again, writes the message and sends it through
+Resend under the job's own idempotency key, which Resend remembers for 24 hours. An
+email Resend rejects is poison; anything else is retried for up to an hour.
+Locally, or without `RESEND_API_KEY`, emails are only logged. Setup is in
+`DEPLOY.md`, under "Sale emails".
+
 ## When something breaks
 
 `docs/runbooks/job-recovery.md` — triage queries, a symptom table, and the

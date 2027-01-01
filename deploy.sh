@@ -43,6 +43,7 @@ CLERK_SECRET_NAME="zenvend-clerk-secret-key" # Secret Manager secret holding the
 MONGO_SECRET_NAME="zenvend-mongodb-uri"      # Secret Manager secret holding the Atlas connection string
 MAPS_SECRET_NAME="zenvend-google-maps-api-key" # Secret Manager secret holding the Places key (optional)
 CLERK_WEBHOOK_SECRET_NAME="zenvend-clerk-webhook-signing-secret" # the whsec_ key that verifies inbound webhooks
+RESEND_SECRET_NAME="zenvend-resend-api-key"   # Resend key that can only send email (optional)
 
 # Cloud Tasks: one queue per job kind. These names MUST match
 # packages/platform/src/jobs/jobTypes.ts — a queue missing here means the worker
@@ -50,6 +51,7 @@ CLERK_WEBHOOK_SECRET_NAME="zenvend-clerk-webhook-signing-secret" # the whsec_ ke
 ORG_SYNC_QUEUE="org-sync-queue"
 USER_SYNC_QUEUE="user-sync-queue"
 ORG_MEMBERSHIP_SYNC_QUEUE="org-membership-sync-queue"
+SALE_EMAIL_QUEUE="send-sale-email-queue"
 # The identity Cloud Tasks mints OIDC tokens as when it calls /tasks/* back.
 TASKS_INVOKER_SA="cloud-tasks-invoker@${PROJECT}.iam.gserviceaccount.com"
 
@@ -293,6 +295,18 @@ for QUEUE in "$USER_SYNC_QUEUE" "$ORG_SYNC_QUEUE" "$ORG_MEMBERSHIP_SYNC_QUEUE"; 
   fi
 done
 
+# A "just sold" email is no use hours later, so this queue gives up after an hour.
+# Cloud Tasks stops only once BOTH limits are reached, so the attempts must run
+# out well inside the hour for the hour to be what decides.
+if ! gcloud tasks queues describe "$SALE_EMAIL_QUEUE" \
+    --location "$REGION" --project "$PROJECT" >/dev/null 2>&1; then
+  echo "Creating Cloud Tasks queue: $SALE_EMAIL_QUEUE"
+  gcloud tasks queues create "$SALE_EMAIL_QUEUE" \
+    --location "$REGION" --project "$PROJECT" \
+    --max-retry-duration=3600s --max-attempts=5 \
+    --min-backoff=10s --max-backoff=300s --max-doublings=5 >/dev/null
+fi
+
 # The service account Cloud Tasks mints OIDC tokens as when it calls /tasks/*
 # back. The worker verifies each callback was issued as exactly this identity —
 # the only thing gating those endpoints on an otherwise-public service.
@@ -317,12 +331,12 @@ echo "Granting Cloud Tasks IAM..."
 # deployer does not have it. Granting on each queue needs only
 # cloudtasks.queues.setIamPolicy, which roles/cloudtasks.admin already carries.
 #
-# It is also the narrower grant: the runtime SA can enqueue into these three
+# It is also the narrower grant: the runtime SA can enqueue into these
 # queues and nothing else in the project. The original project-wide binding from
 # earlier laptop deploys is now redundant and can be removed with:
 #   gcloud projects remove-iam-policy-binding "$PROJECT" \
 #     --member "serviceAccount:$RUNTIME_SA" --role roles/cloudtasks.enqueuer
-for QUEUE in "$USER_SYNC_QUEUE" "$ORG_SYNC_QUEUE" "$ORG_MEMBERSHIP_SYNC_QUEUE"; do
+for QUEUE in "$USER_SYNC_QUEUE" "$ORG_SYNC_QUEUE" "$ORG_MEMBERSHIP_SYNC_QUEUE" "$SALE_EMAIL_QUEUE"; do
   gcloud tasks queues add-iam-policy-binding "$QUEUE" \
     --location "$REGION" --project "$PROJECT" \
     --member "serviceAccount:$RUNTIME_SA" \
@@ -356,6 +370,19 @@ done
 
 # Clerk webhook signing secret (whsec_) — verifies inbound webhook signatures.
 ensure_secret "$CLERK_WEBHOOK_SECRET_NAME" CLERK_WEBHOOK_SIGNING_SECRET
+
+WORKER_SECRETS="MONGODB_URI=$MONGO_SECRET_NAME:latest,CLERK_WEBHOOK_SIGNING_SECRET=$CLERK_WEBHOOK_SECRET_NAME:latest"
+
+# Optional, like the Maps key: without it the worker still receives sales, and
+# only logs the emails.
+if gcloud secrets describe "$RESEND_SECRET_NAME" --project "$PROJECT" >/dev/null 2>&1 \
+  || [ -n "${RESEND_API_KEY:-}" ]; then
+  ensure_secret "$RESEND_SECRET_NAME" RESEND_API_KEY
+  WORKER_SECRETS="$WORKER_SECRETS,RESEND_API_KEY=$RESEND_SECRET_NAME:latest"
+  echo "Resend key wired into the worker (sale emails)."
+else
+  echo "No Resend key found — sale emails will only be logged."
+fi
 
 echo "Building worker image..."
 docker build --platform linux/amd64 \
@@ -393,7 +420,7 @@ gcloud run deploy "$WORKER_SERVICE" \
   --set-env-vars GCP_LOCATION="$REGION" \
   --set-env-vars WORKER_URL="$WORKER_SELF_URL" \
   --set-env-vars TASKS_INVOKER_SERVICE_ACCOUNT="$TASKS_INVOKER_SA" \
-  --set-secrets "MONGODB_URI=$MONGO_SECRET_NAME:latest,CLERK_WEBHOOK_SIGNING_SECRET=$CLERK_WEBHOOK_SECRET_NAME:latest"
+  --set-secrets "$WORKER_SECRETS"
 
 WORKER_URL=$(gcloud run services describe "$WORKER_SERVICE" \
   --project "$PROJECT" --region "$REGION" --format "value(status.url)")

@@ -27,13 +27,13 @@ erDiagram
     Organization ||--o{ OrganizationMembership : "orgId"
     User ||--o{ OrganizationMembership : "authUserId"
     WebhookEvent ||--o{ Job : "dedupKey = source:sourceEventId"
+    Sale ||--o{ Job : "dedupKey = orgId:source:transactionId:authUserId"
 ```
 
 The four lines from `Organization` or `User` join on Clerk's string ids
 (`org_…`, `user_…`), not on `_id`, so `$lookup` against `_id` can't follow
-them. The `WebhookEvent` → `Job` line is only a naming convention: the job's
-`dedupKey` is built from the event's key, and no field stores the event's
-`_id`. All other lines are real `ObjectId` refs.
+them. The two lines to `Job` are only a naming convention: the job's `dedupKey`
+is built from the event's or the sale's key, and no field stores an `_id`. All other lines are real `ObjectId` refs.
 
 Tenancy isn't drawn. Every business collection carries `orgId` as a plain
 string equal to `Organization.orgId`, so including it would add a line from

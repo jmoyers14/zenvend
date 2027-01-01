@@ -111,9 +111,9 @@ fi
 #   run.admin                   gcloud run deploy / services update
 #   artifactregistry.writer     docker push (repo creation stays in THIS script,
 #                               so CI never needs artifactregistry.admin)
-#   secretmanager.admin         add-iam-policy-binding on the four secrets;
+#   secretmanager.admin         add-iam-policy-binding on the secrets;
 #                               no narrower predefined role has setIamPolicy
-#   cloudtasks.admin            creating the three job queues
+#   cloudtasks.admin            creating the job queues
 #   iam.serviceAccountAdmin     creating cloud-tasks-invoker + binding to it
 #   iam.serviceAccountUser      deploying as the Cloud Run runtime SA
 #   serviceusage.serviceUsageAdmin   gcloud services enable
