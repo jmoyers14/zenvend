@@ -27,6 +27,7 @@ export interface ReaderPreview {
   /** Null for rows that don't reliably say. */
   deviceId: string | null;
   newSales: NewSale[];
+  /** Includes saved sales whose rows in this file can't be read. */
   alreadySavedCount: number;
   /** How many of those have no machine but would get one. */
   savedToAttachCount: number;
@@ -61,18 +62,19 @@ export class SaleImporter {
       const reader = readers.get(deviceId) ?? { deviceId, newSales: [], alreadySavedCount: 0, savedToAttachCount: 0, unreadable: [] };
       readers.set(deviceId, reader);
 
+      const transactionId = transactionIdOf(transaction);
+      const saved = transactionId && (await this.savedCopyOf(orgId, transactionId));
+      if (saved) {
+        reader.alreadySavedCount += 1;
+        reader.savedToAttachCount += (await this.canAttach(orgId, saved)) ? 1 : 0;
+        continue;
+      }
       if (!transaction.isReadable) {
         const { lineNumbers, reason } = transaction;
         reader.unreadable.push({ lineNumbers, reason, failedSale: failedSaleStateOf(transaction, keptTransactionIds) });
         continue;
       }
       const { sale } = transaction;
-      const saved = await this.savedCopyOf(orgId, sale.transactionId);
-      if (saved) {
-        reader.alreadySavedCount += 1;
-        reader.savedToAttachCount += (await this.canAttach(orgId, saved)) ? 1 : 0;
-        continue;
-      }
       reader.newSales.push({ sale, attachment: await this.recorder.attachmentFor(orgId, sale) });
     }
     return [...readers.values()];
@@ -89,7 +91,7 @@ export class SaleImporter {
     let keptCount = 0;
     let attachedCount = 0;
     for (const transaction of transactions) {
-      const transactionId = transaction.isReadable ? transaction.sale.transactionId : transaction.transactionId;
+      const transactionId = transactionIdOf(transaction);
       const saved = transactionId && (await this.savedCopyOf(orgId, transactionId));
       if (saved) {
         if (await this.canAttach(orgId, saved)) {
@@ -134,6 +136,10 @@ export class SaleImporter {
     const { machineId } = await this.recorder.attachmentFor(orgId, saved);
     return machineId !== null;
   }
+}
+
+function transactionIdOf(transaction: ExportedTransaction): string | null {
+  return transaction.isReadable ? transaction.sale.transactionId : transaction.transactionId;
 }
 
 function failedSaleStateOf(

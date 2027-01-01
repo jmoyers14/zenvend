@@ -58,6 +58,14 @@ describe("SaleImporter.preview", () => {
     expect(written()).toEqual(before);
   });
 
+  it("counts a saved sale as saved even when its row in the file can't be read", async () => {
+    await importer.save("org_1", transactionsFrom(exportRow()));
+
+    expect(await importer.preview("org_1", transactionsFrom(exportRow({ total: "free" })))).toMatchObject([
+      { newSales: [], alreadySavedCount: 1, unreadable: [] },
+    ]);
+  });
+
   it("doesn't count another org's copy as saved", async () => {
     await importer.save("org_2", transactionsFrom(exportRow()));
 
