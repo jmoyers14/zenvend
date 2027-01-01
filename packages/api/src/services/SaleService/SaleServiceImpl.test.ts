@@ -473,7 +473,7 @@ describe("SaleService", () => {
         await sell(id, "0005", 200, DEC_30);
         await sell(id, "0005", 200, DEC_29);
 
-        expect((await expectedStock(id)).salesMissingBefore).toBe(DEC_29);
+        expect((await expectedStock(id)).missingSales).toEqual({ before: DEC_29, isCertain: true });
       });
 
       it("stops saying so once earlier sales are imported", async () => {
@@ -483,8 +483,8 @@ describe("SaleService", () => {
         await sell(id, "0005", 200, DEC_28);
 
         expect(await expectedStock(id)).toMatchObject({
-          salesMissingBefore: null,
-          slots: [{ salesMissingBefore: null }],
+          missingSales: null,
+          slots: [{ missingSales: null }],
         });
       });
 
@@ -495,10 +495,10 @@ describe("SaleService", () => {
         await sell(id, "0005", 200, DEC_28);
 
         expect(await expectedStock(id)).toMatchObject({
-          salesMissingBefore: null,
+          missingSales: null,
           slots: [
-            { slotCode: "3", salesMissingBefore: DEC_28 },
-            { slotCode: "5", salesMissingBefore: null },
+            { slotCode: "3", missingSales: { before: DEC_28, isCertain: true } },
+            { slotCode: "5", missingSales: null },
           ],
         });
       });
@@ -512,8 +512,25 @@ describe("SaleService", () => {
       await sell(id, "0005", 200, DEC_30);
 
       expect(await expectedStock(id)).toMatchObject({
-        salesMissingBefore: DEC_30,
+        missingSales: { before: DEC_30, isCertain: false },
         slots: [{ unitsSold: 2, expectedUnits: 2 }],
+      });
+    });
+
+    it("is certain sales are missing when the earlier reader sold nothing since the count", async () => {
+      const { id } = seedMachine(["3", "5"]);
+      visit(id, DEC_10, [{ slotCode: "3", left: 8 }]);
+      visit(id, DEC_28, [{ slotCode: "5", left: 4 }]);
+      const betweenCounts = { machineId: id, soldAt: "2026-12-20T18:00:00.000Z", deviceId: OLD_READER };
+      await sales.record(ORG, saleInput(betweenCounts));
+      await sell(id, "0005", 200, DEC_29);
+
+      expect(await expectedStock(id)).toMatchObject({
+        missingSales: { before: DEC_29, isCertain: true },
+        slots: [
+          { slotCode: "3", missingSales: { before: DEC_29, isCertain: false } },
+          { slotCode: "5", missingSales: { before: DEC_29, isCertain: true } },
+        ],
       });
     });
 
@@ -539,7 +556,7 @@ describe("SaleService", () => {
 
       expect(await expectedStock(id)).toMatchObject({
         latestVisitAt: null,
-        salesMissingBefore: null,
+        missingSales: null,
         slots: [{ lastCount: null, unitsSold: 1, expectedUnits: null }],
       });
     });

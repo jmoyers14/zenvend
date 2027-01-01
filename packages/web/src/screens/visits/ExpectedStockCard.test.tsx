@@ -14,7 +14,7 @@ const slot = (over: Partial<ApiExpectedSlot> = {}): ApiExpectedSlot => ({
   lastCount: { countedAt: DEC_28, unitsLeft: 4 },
   unitsSold: 1,
   expectedUnits: 3,
-  salesMissingBefore: null,
+  missingSales: null,
   differentPrices: [],
   ...over,
 });
@@ -25,7 +25,7 @@ const stock = (over: Partial<ApiExpectedStock> = {}): ApiExpectedStock => ({
   lastSoldAt: DEC_29,
   cashCents: 0,
   cardCents: 1250,
-  salesMissingBefore: null,
+  missingSales: null,
   unmatchedCodes: [],
   unrecognizedCount: 0,
   slots: [slot()],
@@ -88,7 +88,14 @@ describe("ExpectedStockCard", () => {
   });
 
   test("says which sales are missing", () => {
-    expect(textOf(stock({ salesMissingBefore: DEC_29 }))).toMatch(/Sales before Dec 29[^.]* are missing/);
+    expect(textOf(stock({ missingSales: { before: DEC_29, isCertain: true } }))).toMatch(/Sales before Dec 29[^.]* are missing/);
+  });
+
+  test("says sales may be missing when an earlier reader reported some", () => {
+    const text = textOf(stock({ missingSales: { before: DEC_29, isCertain: false } }));
+
+    expect(text).toMatch(/Sales before Dec 29[^.]* may be missing/);
+    expect(text).not.toContain("are missing");
   });
 
   test("gives the units sold under a code without a slot", () => {

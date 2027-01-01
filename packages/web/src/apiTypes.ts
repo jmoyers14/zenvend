@@ -50,6 +50,7 @@ export type ApiUnfinishedCardReaderLink =
 export type ApiReportedSlotCode = Outputs["sales"]["reportedSlotCodes"][number];
 export type ApiExpectedStock = NonNullable<Outputs["sales"]["expectedStock"]>;
 export type ApiExpectedSlot = ApiExpectedStock["slots"][number];
+export type ApiMissingSales = NonNullable<ApiExpectedStock["missingSales"]>;
 export type ApiUnattachedSales = Outputs["sales"]["needingAttention"]["unattached"][number];
 export type ApiMachineTemplate = Outputs["machineTemplates"]["list"][number];
 export type ApiBarcodeResolution = Outputs["barcodes"]["resolve"];

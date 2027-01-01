@@ -23,6 +23,7 @@ import { ServiceError } from "../errors.ts";
 import type {
   ExpectedSlot,
   ExpectedStock,
+  MissingSales,
   ReportedPrice,
   ReportedSlotCode,
   SaleService,
@@ -94,10 +95,13 @@ export class SaleServiceImpl implements SaleService {
 
     const sales = transactions.filter(({ kind }) => kind === "sale");
     // An earlier reader's sales still left this machine, but say nothing about what this one has reported.
-    const fromThisReader = sales.filter(
-      ({ source, deviceId }) => source === cardReader.provider && deviceId === cardReader.deviceId,
-    );
-    const firstSoldAt = fromThisReader.at(-1)?.soldAt ?? null;
+    const isFromThisReader = ({ source, deviceId }: Sale) =>
+      source === cardReader.provider && deviceId === cardReader.deviceId;
+    const fromThisReader = sales.filter(isFromThisReader);
+    const coverage: Coverage = {
+      firstSoldAt: fromThisReader.at(-1)?.soldAt ?? null,
+      earlierReaderLastSoldAt: sales.find((sale) => !isFromThisReader(sale))?.soldAt ?? null,
+    };
     const latestVisitAt = visits.at(-1)?.countedAt ?? null;
     const salesSinceVisit = sales.filter(({ soldAt }) => isSoldAfter({ soldAt, countedAt: latestVisitAt }));
     const { itemsBySlot, unmatchedItems } = matchToSlots(sales.flatMap(soldItemsOf), machine);
@@ -107,7 +111,7 @@ export class SaleServiceImpl implements SaleService {
         items: itemsBySlot.get(slotCode) ?? [],
         visits,
         planograms,
-        firstSoldAt,
+        coverage,
       }),
     );
     // A sale without a slot may belong to any of them, so it stays visible back to the oldest count.
@@ -121,10 +125,10 @@ export class SaleServiceImpl implements SaleService {
       lastSoldAt: fromThisReader[0]?.soldAt ?? null,
       cashCents: totalCentsPaidBy("cash", salesSinceVisit),
       cardCents: totalCentsPaidBy("card", salesSinceVisit),
-      salesMissingBefore: missingBefore({ firstSoldAt, countedAt: latestVisitAt }),
+      missingSales: missingSalesSince({ countedAt: latestVisitAt, coverage }),
       unmatchedCodes: buildUnmatchedCodes(unmatchedItems.filter(isSinceOldestCount)),
       unrecognizedCount: transactions.filter(({ kind }) => kind !== "sale").filter(isSinceOldestCount).length,
-      slots: firstSoldAt === null ? [] : slots,
+      slots: coverage.firstSoldAt === null ? [] : slots,
     };
   }
 
@@ -141,13 +145,26 @@ export class SaleServiceImpl implements SaleService {
 const isSoldAfter = ({ soldAt, countedAt }: { soldAt: string; countedAt: string | null }): boolean =>
   countedAt === null || soldAt > countedAt;
 
-const missingBefore = ({
-  firstSoldAt,
-  countedAt,
-}: {
+/** What the machine's sales say about when its readers were reporting. */
+interface Coverage {
+  /** The current reader's first sale. */
   firstSoldAt: string | null;
+  earlierReaderLastSoldAt: string | null;
+}
+
+const missingSalesSince = ({
+  countedAt,
+  coverage: { firstSoldAt, earlierReaderLastSoldAt },
+}: {
   countedAt: string | null;
-}): string | null => (firstSoldAt !== null && countedAt !== null && firstSoldAt > countedAt ? firstSoldAt : null);
+  coverage: Coverage;
+}): MissingSales | null => {
+  if (firstSoldAt === null || countedAt === null || firstSoldAt <= countedAt) {
+    return null;
+  }
+  const hasEarlierReaderSales = earlierReaderLastSoldAt !== null && earlierReaderLastSoldAt > countedAt;
+  return { before: firstSoldAt, isCertain: !hasEarlierReaderSales };
+};
 
 const soldItemsOf = ({ soldAt, items }: Sale): SoldItem[] => items.map((item) => ({ ...item, soldAt }));
 
@@ -207,13 +224,13 @@ const buildExpectedSlot = ({
   items,
   visits,
   planograms,
-  firstSoldAt,
+  coverage,
 }: {
   slotCode: string;
   items: SoldItem[];
   visits: Visit[];
   planograms: Planogram[];
-  firstSoldAt: string | null;
+  coverage: Coverage;
 }): ExpectedSlot => {
   const visit = visits.filter(({ lines }) => lines.some((line) => line.slotCode === slotCode)).at(-1);
   const lines = visit?.lines.filter((line) => line.slotCode === slotCode) ?? [];
@@ -241,7 +258,7 @@ const buildExpectedSlot = ({
     lastCount: countedAt === null ? null : { countedAt, unitsLeft },
     unitsSold: itemsSince.length,
     expectedUnits: isFullyCounted ? unitsLeft - itemsSince.length : null,
-    salesMissingBefore: missingBefore({ firstSoldAt, countedAt }),
+    missingSales: missingSalesSince({ countedAt, coverage }),
     differentPrices: buildPrices({ items: itemsSince, slotCode, planograms }).filter(({ isDifferent }) => isDifferent),
   };
 };

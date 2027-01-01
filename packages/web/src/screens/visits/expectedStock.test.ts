@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { ApiExpectedSlot } from "../../apiTypes.ts";
-import { formatMissingSince, slotsInReadingOrder } from "./expectedStock.ts";
+import { describeMissingSales, slotsInReadingOrder } from "./expectedStock.ts";
 
 const slot = (slotCode: string, over: Partial<ApiExpectedSlot> = {}): ApiExpectedSlot => ({
   slotCode,
@@ -9,7 +9,7 @@ const slot = (slotCode: string, over: Partial<ApiExpectedSlot> = {}): ApiExpecte
   lastCount: { countedAt: "2026-12-28T18:00:00.000Z", unitsLeft: 4 },
   unitsSold: 0,
   expectedUnits: 4,
-  salesMissingBefore: null,
+  missingSales: null,
   differentPrices: [],
   ...over,
 });
@@ -36,19 +36,19 @@ describe("slotsInReadingOrder", () => {
   });
 });
 
-describe("formatMissingSince", () => {
+describe("describeMissingSales", () => {
   const now = new Date(2026, 11, 31);
-  const firstSoldAt = new Date(2026, 11, 29, 18, 4).toISOString();
+  const missingSales = { before: new Date(2026, 11, 29, 18, 4).toISOString(), isCertain: true };
 
   it("names the day of the first sale", () => {
     const countedAt = new Date(2026, 11, 28, 10).toISOString();
 
-    expect(formatMissingSince({ firstSoldAt, countedAt, now })).toBe("Dec 29");
+    expect(describeMissingSales({ missingSales, countedAt, now })).toBe("Sales before Dec 29 are missing");
   });
 
   it("adds the time when the count was that same day", () => {
     const countedAt = new Date(2026, 11, 29, 10).toISOString();
 
-    expect(formatMissingSince({ firstSoldAt, countedAt, now })).toBe("Dec 29, 6:04 PM");
+    expect(describeMissingSales({ missingSales, countedAt, now })).toBe("Sales before Dec 29, 6:04 PM are missing");
   });
 });

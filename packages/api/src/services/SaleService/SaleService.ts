@@ -32,6 +32,14 @@ export interface SalesNeedingAttention {
   failedSaleCount: number;
 }
 
+/** Sales from before the card reader's first one that were never reported, or may not have been. */
+export interface MissingSales {
+  /** When the card reader's first sale came. */
+  before: string;
+  /** False when an earlier reader reported sales since the count: it may have covered that time, or not. */
+  isCertain: boolean;
+}
+
 /** What one slot should hold now: what its last count left, less what has sold since. */
 export interface ExpectedSlot {
   slotCode: string;
@@ -49,7 +57,7 @@ export interface ExpectedSlot {
    */
   expectedUnits: number | null;
   /** Set when the card reader's first sale is after this slot's count, so `unitsSold` may be short. */
-  salesMissingBefore: string | null;
+  missingSales: MissingSales | null;
   /** The sales in `unitsSold` at another price than the slot charged. */
   differentPrices: ReportedPrice[];
 }
@@ -68,8 +76,8 @@ export interface ExpectedStock {
   /** Surcharges included, as the card reader's provider totals them. */
   cashCents: number;
   cardCents: number;
-  /** When the card reader's first sale came, if that is after the latest visit. */
-  salesMissingBefore: string | null;
+  /** Set when the card reader's first sale is after the latest visit. */
+  missingSales: MissingSales | null;
   /** Units sold under codes that mean none of the machine's slots. */
   unmatchedCodes: { reportedSlotCode: string; unitsSold: number }[];
   /** Transactions of a type we don't recognize, which count as neither units nor money. */

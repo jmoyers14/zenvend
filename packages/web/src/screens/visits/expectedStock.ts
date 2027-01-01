@@ -1,4 +1,4 @@
-import type { ApiExpectedSlot } from "../../apiTypes.ts";
+import type { ApiExpectedSlot, ApiMissingSales } from "../../apiTypes.ts";
 import { formatShortDate, formatShortDateTime } from "../../utils/dates.ts";
 
 const needsLook = ({
@@ -15,17 +15,18 @@ export const slotsInReadingOrder = (slots: readonly ApiExpectedSlot[]): ApiExpec
   ...slots.filter((slot) => !needsLook(slot)),
 ];
 
-/** The day sales start, with the time when the count was that same day. */
-export const formatMissingSince = ({
-  firstSoldAt,
+/** "Sales before Dec 29 are missing", with the time too when the count was that same day. */
+export const describeMissingSales = ({
+  missingSales: { before, isCertain },
   countedAt,
   now = new Date(),
 }: {
-  firstSoldAt: string;
+  missingSales: ApiMissingSales;
   countedAt: string | null;
   now?: Date;
 }): string => {
-  const day = formatShortDate(firstSoldAt, { now });
+  const day = formatShortDate(before, { now });
   const isSameDay = countedAt !== null && formatShortDate(countedAt, { now }) === day;
-  return isSameDay ? formatShortDateTime(firstSoldAt, { now }) : day;
+  const start = isSameDay ? formatShortDateTime(before, { now }) : day;
+  return `Sales before ${start} ${isCertain ? "are" : "may be"} missing`;
 };

@@ -19,7 +19,7 @@ import { formatShortDate, formatShortDateTime } from "../../utils/dates.ts";
 import { formatCents, formatCentsOrUnknown, UNKNOWN_AMOUNT } from "../../utils/money.ts";
 import { plural } from "../../utils/text.ts";
 import { useProductName } from "../products/useProductName.ts";
-import { formatMissingSince, slotsInReadingOrder } from "./expectedStock.ts";
+import { describeMissingSales, slotsInReadingOrder } from "./expectedStock.ts";
 
 /** Slot · Product · Left · Sold · Expected. */
 const SLOT_COLUMNS = "48px minmax(0,1fr) 64px 64px 80px";
@@ -66,7 +66,7 @@ export function ExpectedStockCard({
   productName: (productId: string) => string;
   matchCodesLink: ReactNode;
 }) {
-  const { cardReader, latestVisitAt, lastSoldAt, salesMissingBefore, unmatchedCodes, unrecognizedCount } = stock;
+  const { cardReader, latestVisitAt, lastSoldAt, missingSales, unmatchedCodes, unrecognizedCount } = stock;
   const unmatchedUnits = unmatchedCodes.reduce((total, { unitsSold }) => total + unitsSold, 0);
 
   return (
@@ -84,12 +84,11 @@ export function ExpectedStockCard({
         </p>
       </div>
 
-      {salesMissingBefore ? (
-        <Alert
-          tone="warning"
-          title={`Sales before ${formatMissingSince({ firstSoldAt: salesMissingBefore, countedAt: latestVisitAt })} are missing`}
-        >
-          This reader's first sale came after the last visit, so slots may hold less than expected.
+      {missingSales ? (
+        <Alert tone="warning" title={describeMissingSales({ missingSales, countedAt: latestVisitAt })}>
+          {missingSales.isCertain
+            ? "This reader's first sale came after the last visit, so slots may hold less than expected."
+            : "An earlier reader reported sales since the last visit, but maybe not all of them, so slots may hold less than expected."}
         </Alert>
       ) : null}
       {unmatchedUnits > 0 ? (
@@ -149,7 +148,7 @@ function ExpectedSlotRow({
     lastCount,
     unitsSold,
     expectedUnits,
-    salesMissingBefore,
+    missingSales,
     differentPrices,
   },
   latestVisitAt,
@@ -173,9 +172,7 @@ function ExpectedSlotRow({
         {wasSkipped ? (
           <span>
             Counted {formatShortDate(lastCount.countedAt)}
-            {salesMissingBefore
-              ? `; sales before ${formatMissingSince({ firstSoldAt: salesMissingBefore, countedAt: lastCount.countedAt })} are missing`
-              : null}
+            {missingSales ? `. ${describeMissingSales({ missingSales, countedAt: lastCount.countedAt })}` : null}
           </span>
         ) : null}
         {uncountedProductIds.length > 0 ? (
