@@ -5,6 +5,7 @@
  * decorated adapters, Mongoose — into their compile.
  */
 export { registerServerCore } from "./registerServerCore.ts";
+export { registerEmailSender } from "./registerEmailSender.ts";
 export { connectDatabase } from "./data-access/connection.ts";
 // The pino-backed root logger — server-only (pino pulls Node APIs). Entrypoints
 // import it for boot/shutdown logs and global handlers; everything request-

@@ -12,6 +12,7 @@
 export * from "./types/index.ts";
 export * from "./gtin/gtin.ts";
 export * from "./money/allocate.ts";
+export * from "./money/format.ts";
 export * from "./dates/calendar.ts";
 export * from "./dates/businessDay.ts";
 export * from "./machines/slots.ts";

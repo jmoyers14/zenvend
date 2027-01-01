@@ -1,8 +1,11 @@
 import { injectable } from "tsyringe";
+import type { Types } from "mongoose";
 import { SaleModel } from "../../models/Sale.ts";
 import { isDuplicateKey } from "../../utils/duplicateKey.ts";
+import { toId } from "../../utils/ids.ts";
 import type { CardReader } from "../MachineRepository/types.ts";
 import type {
+  Sale,
   SaleInput,
   SaleItem,
   SaleRepository,
@@ -10,6 +13,11 @@ import type {
   SoldItem,
   UnattachedSales,
 } from "./SaleRepository.ts";
+
+type SaleDoc = Omit<Sale, "machineId" | "soldAt"> & {
+  machineId: Types.ObjectId | null;
+  soldAt: Date;
+};
 
 @injectable()
 export class SaleRepositoryImpl implements SaleRepository {
@@ -28,6 +36,14 @@ export class SaleRepositoryImpl implements SaleRepository {
       }
       return { alreadySaved: true };
     }
+  }
+
+  async findByTransaction(
+    orgId: string,
+    { source, transactionId }: { source: SaleSource; transactionId: string },
+  ): Promise<Sale | null> {
+    const doc = await SaleModel.findOne({ orgId, source, transactionId }).lean<SaleDoc | null>();
+    return doc ? toSale(doc) : null;
   }
 
   async attachOne(
@@ -103,5 +119,20 @@ export class SaleRepositoryImpl implements SaleRepository {
     }));
   }
 }
+
+const toSale = (doc: SaleDoc): Sale => ({
+  source: doc.source,
+  transactionId: doc.transactionId,
+  deviceId: doc.deviceId,
+  machineId: toId(doc.machineId),
+  soldAt: doc.soldAt.toISOString(),
+  kind: doc.kind,
+  sourceTypeCode: doc.sourceTypeCode,
+  paymentMethod: doc.paymentMethod,
+  items: doc.items.map(({ reportedSlotCode, priceCents }) => ({ reportedSlotCode, priceCents })),
+  surchargeCents: doc.surchargeCents,
+  totalCents: doc.totalCents,
+  issues: doc.issues,
+});
 
 const reportedBy = ({ provider, deviceId }: CardReader) => ({ source: provider, deviceId });

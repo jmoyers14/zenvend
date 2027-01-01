@@ -7,7 +7,7 @@ import { Schema, model } from "mongoose";
  * NOT an authorization source. `orgRole` already rides on the session token and
  * orgProtectedProcedure reads it from there, which is always current; a webhook
  * mirror can lag. This record exists so the app can *list* an org's members
- * without a Clerk API call.
+ * without a Clerk API call, and to hold what each member chose for that org.
  */
 const organizationMembershipSchema = new Schema(
   {
@@ -18,6 +18,8 @@ const organizationMembershipSchema = new Schema(
     // rather than mapped to a local enum, so a new Clerk role doesn't need a
     // migration to be recorded.
     role: { type: String, required: true },
+    // The member's own choice, not Clerk's. Cleared when they're removed.
+    wantsSaleEmails: { type: Boolean, required: true, default: false },
     deletedAt: { type: Date, default: null },
   },
   { timestamps: true },

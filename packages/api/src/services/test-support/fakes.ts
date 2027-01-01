@@ -40,6 +40,7 @@ import type {
   StorageCountUpdate,
   FailedSaleInput,
   FailedSaleRepository,
+  Sale,
   SaleInput,
   SaleRepository,
   SaleSource,
@@ -1151,6 +1152,16 @@ export class FakeSaleRepository implements SaleRepository {
       this.rows.push({ orgId, ...input });
     }
     return { alreadySaved };
+  }
+  async findByTransaction(
+    orgId: string,
+    { source, transactionId }: { source: SaleSource; transactionId: string },
+  ): Promise<Sale | null> {
+    return (
+      this.rows.find(
+        (row) => row.orgId === orgId && row.source === source && row.transactionId === transactionId,
+      ) ?? null
+    );
   }
   async attachOne(
     orgId: string,

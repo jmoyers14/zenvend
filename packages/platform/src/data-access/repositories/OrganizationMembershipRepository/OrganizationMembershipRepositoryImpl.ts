@@ -13,6 +13,8 @@ type OrganizationMembershipDoc = {
   orgId: string;
   authUserId: string;
   role: string;
+  /** Optional: rows written before the field became required have no key. */
+  wantsSaleEmails?: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -49,6 +51,40 @@ export class OrganizationMembershipRepositoryImpl
     return docs.map(toOrganizationMembership);
   }
 
+  async findByOrgAndUser(
+    orgId: string,
+    authUserId: string,
+  ): Promise<OrganizationMembership | null> {
+    const doc = await OrganizationMembershipModel.findOne({
+      orgId,
+      authUserId,
+      deletedAt: null,
+    }).lean<OrganizationMembershipDoc | null>();
+    return doc ? toOrganizationMembership(doc) : null;
+  }
+
+  async findWantingSaleEmails(orgId: string): Promise<OrganizationMembership[]> {
+    const docs = await OrganizationMembershipModel.find({
+      orgId,
+      wantsSaleEmails: true,
+      deletedAt: null,
+    }).lean<OrganizationMembershipDoc[]>();
+    return docs.map(toOrganizationMembership);
+  }
+
+  async setWantsSaleEmails(
+    orgId: string,
+    authUserId: string,
+    { wantsSaleEmails }: { wantsSaleEmails: boolean },
+  ): Promise<OrganizationMembership | null> {
+    const doc = await OrganizationMembershipModel.findOneAndUpdate(
+      { orgId, authUserId, deletedAt: null },
+      { $set: { wantsSaleEmails } },
+      { returnDocument: "after" },
+    ).lean<OrganizationMembershipDoc | null>();
+    return doc ? toOrganizationMembership(doc) : null;
+  }
+
   async findByUser(authUserId: string): Promise<OrganizationMembership[]> {
     const docs = await OrganizationMembershipModel.find({
       authUserId,
@@ -63,7 +99,7 @@ export class OrganizationMembershipRepositoryImpl
   ): Promise<void> {
     await OrganizationMembershipModel.updateOne(
       { orgId, authUserId, deletedAt: null },
-      { $set: { deletedAt: new Date() } },
+      { $set: { deletedAt: new Date(), wantsSaleEmails: false } },
     );
   }
 }
@@ -76,6 +112,7 @@ export function toOrganizationMembership(
     orgId: doc.orgId,
     authUserId: doc.authUserId,
     role: doc.role,
+    wantsSaleEmails: doc.wantsSaleEmails ?? false,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };

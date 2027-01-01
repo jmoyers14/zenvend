@@ -1,3 +1,5 @@
+import { formatCents } from "@zenvend/domain";
+
 /**
  * Money and percentage conversions. Amounts are stored as integers — cents for
  * money, basis points for rates — so every boundary with a text field goes
@@ -7,12 +9,7 @@
 const CENTS_PER_DOLLAR = 100;
 const BPS_PER_PERCENT = 100;
 
-/** Render integer cents as "$1.75". */
-export const formatCents = (cents: number): string =>
-  (cents / CENTS_PER_DOLLAR).toLocaleString("en-US", {
-    style: "currency",
-    currency: "USD",
-  });
+export { formatCents };
 
 /**
  * Render integer cents with an explicit sign, for a figure that can go either

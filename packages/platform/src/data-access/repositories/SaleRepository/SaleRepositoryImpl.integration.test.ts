@@ -87,6 +87,15 @@ describe.skipIf(!ENABLED)("SaleRepositoryImpl against MongoDB", () => {
     expect(await repo.record("org_2", input())).toEqual({ alreadySaved: false });
   });
 
+  it("finds a sale by its transaction, in its own org only", async () => {
+    await repo.record(ORG, input({ machineId: oidHex("m_1") }));
+    const transaction = { source: "cantaloupe", transactionId: "23466047620" } as const;
+
+    expect(await repo.findByTransaction(ORG, transaction)).toEqual(input({ machineId: oidHex("m_1") }));
+    expect(await repo.findByTransaction("org_2", transaction)).toBeNull();
+    expect(await repo.findByTransaction(ORG, { ...transaction, source: "nayax" })).toBeNull();
+  });
+
   describe("machines", () => {
     const READER = { provider: "cantaloupe", deviceId: "VJ000000001" } as const;
     const MACHINE_1 = oidHex("m_1");
