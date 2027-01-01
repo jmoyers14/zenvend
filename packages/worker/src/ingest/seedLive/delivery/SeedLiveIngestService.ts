@@ -2,19 +2,16 @@ import { inject, injectable } from "tsyringe";
 import {
   FAILED_SALE_REPOSITORY_TOKEN,
   LOGGER_TOKEN,
-  MACHINE_REPOSITORY_TOKEN,
   SALES_CONNECTION_REPOSITORY_TOKEN,
-  SALE_REPOSITORY_TOKEN,
   type FailedSaleRepository,
   type Logger,
-  type MachineRepository,
-  type SaleRepository,
   type SalesConnection,
   type SalesConnectionRepository,
 } from "@zenvend/platform";
-import { SaleEmailScheduler } from "../../jobs/sendSaleEmail/SaleEmailScheduler.ts";
-import type { IngestResult } from "../IngestResult.ts";
-import { type ReportedSale, translateReport, type TranslatedRow } from "./cantaloupeTranslator.ts";
+import { SaleEmailScheduler } from "../../../jobs/sendSaleEmail/SaleEmailScheduler.ts";
+import type { IngestResult } from "../../IngestResult.ts";
+import { SaleRecorder } from "../SaleRecorder.ts";
+import { type ReportedSale, translateReport, type TranslatedRow } from "../cantaloupeTranslator.ts";
 import { basicLoginFrom, hashPassword, isPasswordCorrect } from "./login.ts";
 
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -40,12 +37,9 @@ export class SeedLiveIngestService {
   constructor(
     @inject(SALES_CONNECTION_REPOSITORY_TOKEN)
     private readonly connections: SalesConnectionRepository,
-    @inject(SALE_REPOSITORY_TOKEN)
-    private readonly sales: SaleRepository,
+    private readonly sales: SaleRecorder,
     @inject(FAILED_SALE_REPOSITORY_TOKEN)
     private readonly failedSales: FailedSaleRepository,
-    @inject(MACHINE_REPOSITORY_TOKEN)
-    private readonly machines: Pick<MachineRepository, "findByCardReader">,
     private readonly saleEmails: SaleEmailScheduler,
     @inject(LOGGER_TOKEN)
     private readonly logger: Logger,
@@ -100,13 +94,13 @@ export class SeedLiveIngestService {
           await this.saveFailedSale(orgId, row);
           continue;
         }
-        const { alreadySaved } = await this.sales.record(orgId, { ...row.sale, machineId: null });
+        const { alreadySaved } = await this.sales.record(orgId, row.sale);
         if (alreadySaved) {
           alreadySavedCount += 1;
         } else {
           newSales.push(row.sale);
         }
-        await this.attachToMachine(orgId, row.sale);
+        await this.sales.attach(orgId, row.sale);
       }
     } finally {
       // Even after an error: a redelivery no longer counts these as new.
@@ -144,21 +138,6 @@ export class SeedLiveIngestService {
   ): Promise<void> {
     this.logger.warn({ orgId, reason: failedSale.reason, columnCount }, "kept an unreadable Seed Live row");
     await this.failedSales.record(orgId, failedSale);
-  }
-
-  /**
-   * Runs after the sale is saved. In that order, a link made at the same moment
-   * either finds the sale or is found here. A repeat delivery looks again, in
-   * case the first stopped in between.
-   */
-  private async attachToMachine(
-    orgId: string,
-    { source, transactionId, deviceId, soldAt }: ReportedSale,
-  ): Promise<void> {
-    const machine = await this.machines.findByCardReader(orgId, { provider: source, deviceId });
-    if (machine?.cardReaderLinkedAt && soldAt >= machine.cardReaderLinkedAt) {
-      await this.sales.attachOne(orgId, { source, transactionId, machineId: machine.id });
-    }
   }
 }
 

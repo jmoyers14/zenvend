@@ -8,3 +8,7 @@ export interface FailedSaleInput {
   /** The row's cells in order, already stripped of card data. */
   cells: string[];
 }
+
+export interface FailedSale extends FailedSaleInput {
+  id: string;
+}

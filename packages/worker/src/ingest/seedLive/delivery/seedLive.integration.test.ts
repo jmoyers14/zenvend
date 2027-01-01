@@ -15,10 +15,10 @@ import {
 } from "@zenvend/platform";
 import { registerServerCore } from "@zenvend/platform/server";
 import { oidHex } from "@zenvend/platform/test-support";
-import { JobRunner } from "../../jobs/runJob.ts";
-import { createRequestHandler } from "../../routes.ts";
-import { FakeEmailSender, FakeTaskQueue, RecordingLogger } from "../../test-support/fakes.ts";
-import type { ClerkIngestService } from "../clerk/ClerkIngestService.ts";
+import { JobRunner } from "../../../jobs/runJob.ts";
+import { createRequestHandler } from "../../../routes.ts";
+import { FakeEmailSender, FakeTaskQueue, RecordingLogger } from "../../../test-support/fakes.ts";
+import type { ClerkIngestService } from "../../clerk/ClerkIngestService.ts";
 import { SeedLiveIngestService } from "./SeedLiveIngestService.ts";
 import type { Login } from "./login.ts";
 
@@ -29,7 +29,7 @@ import type { Login } from "./login.ts";
  */
 const ENABLED = process.env.ZENVEND_INTEGRATION === "1";
 
-const SCRIPT = new URL("../../../scripts/createSeedLiveLogin.ts", import.meta.url).pathname;
+const SCRIPT = new URL("../../../../scripts/createSeedLiveLogin.ts", import.meta.url).pathname;
 const SAMPLE_ROW = `"VJ000000001",23466047620,"C","",1.50,"0140($1.50)",1.0,"12/30/2026","19:33:49",`;
 
 // Invented card details.

@@ -41,6 +41,7 @@ import type {
   StorageCountRepository,
   StorageCountStatus,
   StorageCountUpdate,
+  FailedSale,
   FailedSaleInput,
   FailedSaleRepository,
   Sale,
@@ -1305,6 +1306,12 @@ export class FakeFailedSaleRepository implements FailedSaleRepository {
   }
   async countUnresolved(orgId: string): Promise<number> {
     return this.rows.filter((row) => row.orgId === orgId).length;
+  }
+  async findUnresolved(): Promise<FailedSale[]> {
+    throw new Error("the api never retries failed sales");
+  }
+  async markResolved(): Promise<void> {
+    throw new Error("the api never resolves failed sales");
   }
 }
 

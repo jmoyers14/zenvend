@@ -2,6 +2,7 @@ import type {
   CardReader,
   Email,
   EmailSender,
+  FailedSale,
   FailedSaleInput,
   FailedSaleRepository,
   Job,
@@ -484,6 +485,8 @@ export class FakeEmailSender implements EmailSender {
 
 export class FakeFailedSaleRepository implements FailedSaleRepository {
   public saved: Array<FailedSaleInput & { orgId: string }> = [];
+  /** Ids are positions in `saved`. */
+  public readonly resolvedIds = new Set<string>();
 
   async record(orgId: string, input: FailedSaleInput): Promise<void> {
     const cells = JSON.stringify(input.cells);
@@ -493,7 +496,23 @@ export class FakeFailedSaleRepository implements FailedSaleRepository {
   }
 
   async countUnresolved(orgId: string): Promise<number> {
-    return this.saved.filter((row) => row.orgId === orgId).length;
+    return this.rows().filter((row) => row.orgId === orgId && !this.resolvedIds.has(row.id)).length;
+  }
+
+  async findUnresolved(orgId: string, source: SaleSource): Promise<FailedSale[]> {
+    return this.rows()
+      .filter((row) => row.orgId === orgId && row.source === source && !this.resolvedIds.has(row.id))
+      .map(({ id, source, reason, cells }) => ({ id, source, reason, cells }));
+  }
+
+  async markResolved(orgId: string, id: string): Promise<void> {
+    if (this.rows().some((row) => row.orgId === orgId && row.id === id)) {
+      this.resolvedIds.add(id);
+    }
+  }
+
+  private rows(): Array<FailedSale & { orgId: string }> {
+    return this.saved.map((row, index) => ({ ...row, id: String(index) }));
   }
 }
 

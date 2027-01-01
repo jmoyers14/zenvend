@@ -30,6 +30,11 @@ plus shared setup and test support. No top-level folder is named after a feature
 
 Only shared code sits directly in `ingest/` or `jobs/`.
 
+Inside a source's folder, when work arrives by more than one path, each path has its
+own folder and only shared code sits at the top. A path's folder may use the shared
+files but never another path's folder. In `ingest/seedLive/`, the paths are `delivery/`
+(what Seed Live posts), `fileImport/` (an exported file) and `retry/` (failed sales).
+
 ## The pipeline
 
 ```
@@ -86,6 +91,46 @@ MONGODB_URI=... bun scripts/createSeedLiveLogin.ts org_2abc
 
 To replace a password, create a second login, switch Seed Live to it, wait for a
 sale to arrive, then set `disabledAt` on the first in `salesconnections`.
+
+### Importing missed sales
+
+For sales from before the push was turned on, or deliveries that never arrived:
+
+1. In Seed Live, export the **Transaction Line Item Export** as CSV. Don't open and
+   save it in Excel, which drops leading zeros and shortens transaction numbers.
+2. Link the readers to their machines first, with the right dates. A sale from before
+   its reader's link date is saved without a machine.
+3. Preview it. This writes nothing, and lists by reader what would be added, what is
+   already saved, which lines can't be read and which sales would have no machine:
+
+   ```sh
+   MONGODB_URI=... bun scripts/importSeedLiveSales.ts org_2abc ~/Downloads/export.csv
+   ```
+
+4. Run it again with `--apply` (plus `--allow-remote` when the database isn't local).
+
+Importing the same file twice is harmless. A sale that is already saved is never changed,
+except that one without a machine gets its reader's, by the same link-date rule as a live
+sale; the preview counts these. If an import stops partway, run it again. Nobody is
+emailed. The file has card data, which the script never saves or
+prints, so delete the file afterwards.
+
+If one row of a sale can't be read, or its rows don't add up to its total, none of it is
+saved. A refund is kept in `failedsales`, as a live one is. Any other unreadable line is
+only listed: after a fix to `lineItemExport.ts`, import the file again.
+
+The file's times are Pacific. In the hour that repeats when clocks go back, a sale gets
+the earlier of its two possible times.
+
+### Retrying failed sales
+
+After a fix to `cantaloupeTranslator.ts`, this saves the failed sales it can now read and
+sets their `resolvedAt`. The rest stay as they are, and nobody is emailed. It previews
+first and takes the same flags:
+
+```sh
+MONGODB_URI=... bun scripts/retryFailedSales.ts org_2abc
+```
 
 ### Sale emails
 
