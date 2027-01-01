@@ -321,6 +321,16 @@ describe("SeedLiveIngestService: sale emails", () => {
     expect(queuedKeys()).toEqual(["org_1:cantaloupe:23466047620:user_1"]);
   });
 
+  it("queues a new sale's email once when finding its machine fails and it's delivered again", async () => {
+    const find = machines.findByCardReader.bind(machines);
+    machines.findByCardReader = fail;
+    expect((await post(SAMPLE_ROW)).status).toBe(500);
+    machines.findByCardReader = find;
+    expect((await post(SAMPLE_ROW)).status).toBe(200);
+
+    expect(queuedKeys()).toEqual(["org_1:cantaloupe:23466047620:user_1"]);
+  });
+
   it.each([
     ["finding members", () => (memberships.findWantingSaleEmails = fail)],
     ["saving the job", () => (jobs.enqueuePending = fail)],
