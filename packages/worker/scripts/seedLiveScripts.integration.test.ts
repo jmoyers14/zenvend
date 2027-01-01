@@ -28,9 +28,9 @@ describe.skipIf(!ENABLED)("the Seed Live scripts against MongoDB", () => {
     return Promise.all(names.map(async (name) => [name, await collection(name).find().sort({ _id: 1 }).toArray()]));
   };
 
-  const run = (script: string, args: string[]) => {
+  const run = (script: string, args: string[], { database = "zenvend-test" } = {}) => {
     const result = Bun.spawnSync(["bun", join(import.meta.dir, script), ...args], {
-      env: { ...process.env, MONGODB_URI: mongo.getUri("zenvend-test") },
+      env: { ...process.env, MONGODB_URI: mongo.getUri(database) },
     });
     return { exitCode: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
   };
@@ -107,6 +107,20 @@ describe.skipIf(!ENABLED)("the Seed Live scripts against MongoDB", () => {
     expect(output).toContain("23466047999  sold 2026-12-30T19:33:40.000Z: no machine is linked to this reader");
     expect(output).toContain("Dry run: nothing written");
     expect(await everything()).toEqual(before);
+  });
+
+  it("creates no collections or indexes when previewing against an empty database", async () => {
+    const path = join(directory, "export.csv");
+    await Bun.write(path, exportFile(exportRow()));
+
+    const previews = [
+      run("importSeedLiveSales.ts", ["org_1", path], { database: "untouched" }),
+      run("retryFailedSales.ts", ["org_1"], { database: "untouched" }),
+    ];
+
+    expect(previews.map(({ exitCode }) => exitCode)).toEqual([0, 0]);
+    const untouched = mongoose.connection.useDb("untouched").db!;
+    expect(await untouched.listCollections().toArray()).toEqual([]);
   });
 
   it("imports with --apply, and changes nothing the second time", async () => {
