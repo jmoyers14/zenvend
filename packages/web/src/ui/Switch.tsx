@@ -44,7 +44,7 @@ export const Switch = ({
           disabled={isDisabled}
           aria-describedby={description ? descriptionId : undefined}
           onChange={(event) => onChange(event.target.checked)}
-          className="peer absolute inset-0 z-10 m-0 cursor-pointer opacity-0 disabled:cursor-not-allowed"
+          className="peer absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
         />
         <span
           aria-hidden
