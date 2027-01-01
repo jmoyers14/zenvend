@@ -12,7 +12,7 @@ import {
   type SalesConnection,
   type SalesConnectionRepository,
 } from "@zenvend/platform";
-import { SaleEmailScheduler } from "../../saleEmails/SaleEmailScheduler.ts";
+import { SaleEmailScheduler } from "../../jobs/sendSaleEmail/SaleEmailScheduler.ts";
 import type { IngestResult } from "../IngestResult.ts";
 import { type ReportedSale, translateReport, type TranslatedRow } from "./cantaloupeTranslator.ts";
 import { basicLoginFrom, hashPassword, isPasswordCorrect } from "./login.ts";

@@ -10,8 +10,8 @@ import {
   FakeProductRepository,
   FakeSaleRepository,
   FakeUserRepository,
-} from "../../../test-support/fakes.ts";
-import { PoisonJobError } from "../../PoisonJobError.ts";
+} from "../../test-support/fakes.ts";
+import { PoisonJobError } from "../PoisonJobError.ts";
 import { SendSaleEmailHandler } from "./sendSaleEmail.ts";
 
 const ORG = "org_1";

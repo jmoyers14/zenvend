@@ -9,7 +9,7 @@ import {
   FakeTaskQueue,
   RecordingLogger,
 } from "../../test-support/fakes.ts";
-import { SaleEmailScheduler } from "../../saleEmails/SaleEmailScheduler.ts";
+import { SaleEmailScheduler } from "../../jobs/sendSaleEmail/SaleEmailScheduler.ts";
 import { SeedLiveIngestService } from "./SeedLiveIngestService.ts";
 import { hashPassword } from "./login.ts";
 

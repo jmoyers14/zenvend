@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, jest, setSystemTime } from "bun:test";
 import { JOB_TYPES, QUEUES } from "@zenvend/platform";
-import type { ReportedSale } from "../ingest/seedLive/cantaloupeTranslator.ts";
+import type { ReportedSale } from "../../ingest/seedLive/cantaloupeTranslator.ts";
 import {
   FakeJobRepository,
   FakeOrganizationMembershipRepository,
   FakeTaskQueue,
   RecordingLogger,
-} from "../test-support/fakes.ts";
+} from "../../test-support/fakes.ts";
 import { SaleEmailScheduler } from "./SaleEmailScheduler.ts";
 
 const SOLD_AT = "2026-12-30T19:33:49.000Z";

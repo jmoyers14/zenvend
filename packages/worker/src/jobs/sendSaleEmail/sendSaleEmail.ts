@@ -19,8 +19,8 @@ import {
   USER_REPOSITORY_TOKEN,
   type UserRepository,
 } from "@zenvend/platform";
-import type { JobHandler } from "../../JobHandler.ts";
-import { PoisonJobError } from "../../PoisonJobError.ts";
+import type { JobHandler } from "../JobHandler.ts";
+import { PoisonJobError } from "../PoisonJobError.ts";
 import { buildSaleEmail } from "./buildSaleEmail.ts";
 import { saleEmailPayloadSchema } from "./saleEmailPayload.ts";
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { Planogram, Sale } from "@zenvend/platform";
-import { buildMachine } from "../../../test-support/fakes.ts";
+import { buildMachine } from "../../test-support/fakes.ts";
 import { buildSaleEmail } from "./buildSaleEmail.ts";
 
 const SOLD_AT = "2026-12-30T19:33:49.000Z";

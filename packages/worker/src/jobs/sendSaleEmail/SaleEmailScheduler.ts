@@ -14,7 +14,7 @@ import {
   type TaskQueue,
   taskName,
 } from "@zenvend/platform";
-import type { SaleEmailPayload } from "../jobs/handlers/sendSaleEmail/saleEmailPayload.ts";
+import type { SaleEmailPayload } from "./saleEmailPayload.ts";
 
 const MAX_SALE_AGE_MS = 24 * 60 * 60 * 1000;
 const MAX_WAIT_MS = 5_000;
