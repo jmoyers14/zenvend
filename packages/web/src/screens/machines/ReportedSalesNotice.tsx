@@ -10,7 +10,13 @@ import { machineWithReader } from "./cardReader.ts";
 const SALES = { one: "sale", many: "sales" };
 
 /** Reported sales that count for no machine yet, and what to do about them. Nothing when there are none. */
-export function ReportedSalesNotice({ machines }: { machines: ApiMachine[] }) {
+export function ReportedSalesNotice({
+  machines,
+  locationNameById,
+}: {
+  machines: ApiMachine[];
+  locationNameById: ReadonlyMap<string, string>;
+}) {
   const attentionQuery = useQuery(trpc.sales.needingAttention.queryOptions());
   const { unattached = [], failedSaleCount = 0 } = attentionQuery.data ?? {};
 
@@ -31,6 +37,7 @@ export function ReportedSalesNotice({ machines }: { machines: ApiMachine[] }) {
                 key={`${sales.cardReader.provider}/${sales.cardReader.deviceId}`}
                 sales={sales}
                 machines={machines}
+                locationNameById={locationNameById}
               />
             ))}
           </ul>
@@ -41,7 +48,7 @@ export function ReportedSalesNotice({ machines }: { machines: ApiMachine[] }) {
           tone="warning"
           title={`${plural(failedSaleCount, { one: "reported sale", many: "reported sales" })} couldn't be read`}
         >
-          Kept and waiting for a fix. They don't count for any machine until then.
+          Kept until Zenvend can read what the card reader sent. Not counted for any machine until then.
         </Alert>
       ) : null}
     </>
@@ -51,9 +58,11 @@ export function ReportedSalesNotice({ machines }: { machines: ApiMachine[] }) {
 function UnattachedSalesRow({
   sales: { cardReader, saleCount },
   machines,
+  locationNameById,
 }: {
   sales: ApiUnattachedSales;
   machines: ApiMachine[];
+  locationNameById: ReadonlyMap<string, string>;
 }) {
   const navigate = useNavigate();
   const machine = machineWithReader(machines, cardReader);
@@ -81,7 +90,12 @@ function UnattachedSalesRow({
         <ActionMenu
           label={`Choose the machine for reader ${cardReader.deviceId}`}
           triggerText="Choose its machine"
-          items={machines.map(({ id, name }) => ({ value: id, label: name }))}
+          align="start"
+          items={machines.map(({ id, name, locationId }) => ({
+            value: id,
+            // Several machines can share a name, so the location tells them apart.
+            label: [name, locationNameById.get(locationId)].filter(Boolean).join(" · "),
+          }))}
           onSelect={(machineId) =>
             navigate({
               to: "/machines/$machineId/edit",

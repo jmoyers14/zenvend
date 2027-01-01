@@ -77,7 +77,9 @@ export function MachinesScreen() {
         }
       />
 
-      {machinesQuery.isSuccess ? <ReportedSalesNotice machines={machines} /> : null}
+      {machinesQuery.isSuccess ? (
+        <ReportedSalesNotice machines={machines} locationNameById={locationNameById} />
+      ) : null}
 
       {machinesQuery.isLoading ? (
         <p className="text-body text-muted-strong">Loading…</p>

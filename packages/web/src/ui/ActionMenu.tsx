@@ -12,6 +12,8 @@ interface ActionMenuProps<Value extends string> {
   /** Accessible name for the trigger, e.g. "Actions for Coke". */
   label: string;
   triggerText?: string;
+  /** The trigger edge the menu lines up with; it grows away from it. */
+  align?: "start" | "end";
   items: ActionMenuItem<Value>[];
   isDisabled?: boolean;
   disabledText?: string;
@@ -21,6 +23,7 @@ interface ActionMenuProps<Value extends string> {
 export const ActionMenu = <Value extends string>({
   label,
   triggerText = "Actions",
+  align = "end",
   items,
   isDisabled = false,
   disabledText = "Editing",
@@ -100,7 +103,7 @@ export const ActionMenu = <Value extends string>({
         <div
           role="menu"
           aria-label={label}
-          className="absolute right-0 z-10 mt-1 min-w-48 divide-y divide-divider overflow-hidden rounded-control border border-line bg-card"
+          className={`absolute ${align === "start" ? "left-0 w-max max-w-[min(26rem,75vw)]" : "right-0"} z-10 mt-1 min-w-48 divide-y divide-divider overflow-hidden rounded-control border border-line bg-card`}
         >
           {items.map((item, index) => (
             <button
