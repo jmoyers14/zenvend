@@ -99,9 +99,21 @@ export class SaleServiceImpl implements SaleService {
     );
     const firstSoldAt = fromThisReader.at(-1)?.soldAt ?? null;
     const latestVisitAt = visits.at(-1)?.countedAt ?? null;
-    const isSinceLatestVisit = ({ soldAt }: { soldAt: string }) => isSoldAfter({ soldAt, countedAt: latestVisitAt });
-    const salesSinceVisit = sales.filter(isSinceLatestVisit);
+    const salesSinceVisit = sales.filter(({ soldAt }) => isSoldAfter({ soldAt, countedAt: latestVisitAt }));
     const { itemsBySlot, unmatchedItems } = matchToSlots(sales.flatMap(soldItemsOf), machine);
+    const slots = machine.slots.flat().map((slotCode) =>
+      buildExpectedSlot({
+        slotCode,
+        items: itemsBySlot.get(slotCode) ?? [],
+        visits,
+        planograms,
+        firstSoldAt,
+      }),
+    );
+    // A sale without a slot may belong to any of them, so it stays visible back to the oldest count.
+    const [oldestCountAt = latestVisitAt] = slots.flatMap(({ lastCount }) => lastCount?.countedAt ?? []).sort();
+    const isSinceOldestCount = ({ soldAt }: { soldAt: string }) =>
+      isSoldAfter({ soldAt, countedAt: oldestCountAt });
 
     return {
       cardReader,
@@ -110,20 +122,9 @@ export class SaleServiceImpl implements SaleService {
       cashCents: totalCentsPaidBy("cash", salesSinceVisit),
       cardCents: totalCentsPaidBy("card", salesSinceVisit),
       salesMissingBefore: missingBefore({ firstSoldAt, countedAt: latestVisitAt }),
-      unmatchedCodes: buildUnmatchedCodes(unmatchedItems.filter(isSinceLatestVisit)),
-      unrecognizedCount: transactions.filter(({ kind }) => kind !== "sale").filter(isSinceLatestVisit).length,
-      slots:
-        firstSoldAt === null
-          ? []
-          : machine.slots.flat().map((slotCode) =>
-              buildExpectedSlot({
-                slotCode,
-                items: itemsBySlot.get(slotCode) ?? [],
-                visits,
-                planograms,
-                firstSoldAt,
-              }),
-            ),
+      unmatchedCodes: buildUnmatchedCodes(unmatchedItems.filter(isSinceOldestCount)),
+      unrecognizedCount: transactions.filter(({ kind }) => kind !== "sale").filter(isSinceOldestCount).length,
+      slots: firstSoldAt === null ? [] : slots,
     };
   }
 
@@ -192,7 +193,7 @@ const buildExpectedSlot = ({
   items: SoldItem[];
   visits: Visit[];
   planograms: Planogram[];
-  firstSoldAt: string;
+  firstSoldAt: string | null;
 }): ExpectedSlot => {
   const visit = visits.filter(({ lines }) => lines.some((line) => line.slotCode === slotCode)).at(-1);
   const lines = visit?.lines.filter((line) => line.slotCode === slotCode) ?? [];

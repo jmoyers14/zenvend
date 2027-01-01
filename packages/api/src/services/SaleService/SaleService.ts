@@ -49,7 +49,11 @@ export interface ExpectedSlot {
   differentPrices: ReportedPrice[];
 }
 
-/** Everything but the slots covers the time since the machine's latest visit. */
+/**
+ * Cash and card cover the time since the machine's latest visit. Unmatched and
+ * unrecognized sales go back to the slots' oldest last count, since either may
+ * belong to a slot the latest visit skipped.
+ */
 export interface ExpectedStock {
   cardReader: CardReader;
   /** Null when the machine was never visited. */

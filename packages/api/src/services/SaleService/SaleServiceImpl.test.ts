@@ -329,6 +329,23 @@ describe("SaleService", () => {
       expect(slots).toMatchObject([{ unitsSold: 0, expectedUnits: 4 }]);
     });
 
+    it("keeps unmatched and unrecognized sales from since the oldest count, which a skipped slot may be missing", async () => {
+      const { id } = seedMachine(["3", "5"]);
+      const dec20 = "2026-12-20T18:00:00.000Z";
+      visit(id, DEC_10, [{ slotCode: "3", left: 8 }, { slotCode: "5", left: 9 }]);
+      visit(id, DEC_28, [{ slotCode: "5", left: 4 }]);
+      await sell(id, "0005", 200, DEC_29);
+      await sell(id, "0042", 200, DEC_10);
+      await sell(id, "0042", 200, dec20);
+      await sales.record(ORG, saleInput({ machineId: id, soldAt: dec20, kind: "other", paymentMethod: null }));
+
+      expect(await expectedStock(id)).toMatchObject({
+        unmatchedCodes: [{ reportedSlotCode: "0042", unitsSold: 1 }],
+        unrecognizedCount: 1,
+        cardCents: 360,
+      });
+    });
+
     it("follows a mapping over the number", async () => {
       const { id } = seedFbm([{ reportedSlotCode: "0005", slotCode: "12" }]);
       visit(id, DEC_28, [{ slotCode: "5", left: 4 }, { slotCode: "12", left: 4 }]);
