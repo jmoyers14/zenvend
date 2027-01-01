@@ -325,6 +325,9 @@ gcloud run services update zenvend-worker --project vendpire-128694 \
 gcloud secrets delete zenvend-resend-api-key --project vendpire-128694
 ```
 
+After this, don't roll the worker back to a revision that used the key; recreate the
+secret first.
+
 **Rotate:** add the new version, redeploy, and only then disable the old version and
 delete the old key in Resend.
 
