@@ -1,0 +1,140 @@
+import { beforeEach, describe, expect, it } from "bun:test";
+import { FakeFailedSaleRepository, FakeMachineRepository, FakeSaleRepository } from "../../test-support/fakes.ts";
+import { cardSaleRows, exportFile, exportRow } from "../../test-support/lineItemExport.ts";
+import { SaleImporter } from "./SaleImporter.ts";
+import { SaleRecorder } from "./SaleRecorder.ts";
+import { translateLineItemExport } from "./lineItemExport.ts";
+
+// exportRow's reader, and when it sold.
+const cardReader = { provider: "cantaloupe", deviceId: "VJ000000001" } as const;
+const SOLD_AT = "2026-12-30T19:33:40.000Z";
+
+let sales: FakeSaleRepository;
+let failedSales: FakeFailedSaleRepository;
+let machines: FakeMachineRepository;
+let importer: SaleImporter;
+
+const transactionsFrom = (...rows: string[]) => translateLineItemExport(exportFile(...rows));
+
+const written = () => structuredClone([sales.saved, failedSales.saved]);
+
+beforeEach(() => {
+  sales = new FakeSaleRepository();
+  failedSales = new FakeFailedSaleRepository();
+  machines = new FakeMachineRepository();
+  importer = new SaleImporter(new SaleRecorder(sales, machines), sales, failedSales);
+});
+
+describe("SaleImporter.preview", () => {
+  it("counts each reader's new, saved and unreadable rows, writing nothing", async () => {
+    await importer.save("org_1", transactionsFrom(exportRow()));
+    const before = written();
+
+    const readers = await importer.preview(
+      "org_1",
+      transactionsFrom(
+        exportRow(),
+        exportRow({ transaction: "23466047621" }),
+        exportRow({ transaction: "23466047622", total: "free" }),
+        exportRow({ transaction: "23466047623", total: "-1.5" }),
+        ...cardSaleRows(),
+        exportRow({ device: "kiosk" }),
+      ),
+    );
+
+    expect(readers).toMatchObject([
+      {
+        deviceId: "VJ000000001",
+        newSales: [{ sale: { transactionId: "23466047621" } }],
+        alreadySavedCount: 1,
+        unreadable: [
+          { lineNumbers: [4], reason: "unreadable-total" },
+          { lineNumbers: [5], reason: "unreadable-total" },
+        ],
+      },
+      { deviceId: "VK000000001", newSales: [{ sale: { transactionId: "23466047999" } }], alreadySavedCount: 0, unreadable: [] },
+      { deviceId: null, newSales: [], unreadable: [{ lineNumbers: [8] }] },
+    ]);
+    expect(written()).toEqual(before);
+  });
+
+  it("doesn't count another org's copy as saved", async () => {
+    await importer.save("org_2", transactionsFrom(exportRow()));
+
+    expect(await importer.preview("org_1", transactionsFrom(exportRow()))).toMatchObject([
+      { newSales: [{}], alreadySavedCount: 0 },
+    ]);
+  });
+});
+
+describe("SaleImporter: the reader's machine", () => {
+  it.each([
+    ["at the moment the reader was linked", SOLD_AT, { machineId: "residents" }],
+    ["before the reader was linked", "2026-12-30T19:33:41.000Z", { machineId: null, reason: "sold-before-link" }],
+    ["by a reader with no link date", null, { machineId: null, reason: "no-reader-linked" }],
+  ] as const)("previews and saves the same machine for a sale made %s", async (_when, linkedAt, attachment) => {
+    machines.link("org_1", { machineId: "residents", cardReader, linkedAt });
+    const transactions = transactionsFrom(exportRow());
+
+    const [reader] = await importer.preview("org_1", transactions);
+    await importer.save("org_1", transactions);
+
+    expect(reader?.newSales[0]?.attachment).toEqual(attachment);
+    expect(sales.saved).toMatchObject([{ machineId: attachment.machineId }]);
+  });
+
+  it("ignores another org's link to the same reader", async () => {
+    machines.link("org_2", { machineId: "theirs", cardReader, linkedAt: SOLD_AT });
+
+    await importer.save("org_1", transactionsFrom(exportRow()));
+
+    expect(sales.saved).toMatchObject([{ orgId: "org_1", machineId: null }]);
+  });
+});
+
+describe("SaleImporter.save", () => {
+  it("leaves a live sale as it is, though its time differs and its reader is now linked", async () => {
+    const live = { soldAt: "2026-12-30T19:33:49.000Z", machineId: null };
+    await importer.save("org_1", transactionsFrom(exportRow()));
+    Object.assign(sales.saved[0]!, live);
+    machines.link("org_1", { machineId: "residents", cardReader, linkedAt: "2026-12-01T00:00:00.000Z" });
+
+    expect(await importer.save("org_1", transactionsFrom(exportRow()))).toEqual({ addedCount: 0 });
+
+    expect(sales.saved).toMatchObject([live]);
+  });
+
+  it("changes nothing the second time", async () => {
+    const transactions = transactionsFrom(
+      exportRow(),
+      exportRow({ transaction: "23466047622", total: "free" }),
+      exportRow({ transaction: "23466047623", total: "-1.5" }),
+      ...cardSaleRows(),
+    );
+    expect(await importer.save("org_1", transactions)).toEqual({ addedCount: 2 });
+    const afterFirst = written();
+
+    expect(await importer.save("org_1", transactions)).toEqual({ addedCount: 0 });
+
+    expect(written()).toEqual(afterFirst);
+  });
+
+  it("keeps a refund as a failed sale, and only reports a row a retry couldn't read", async () => {
+    await importer.save(
+      "org_1",
+      transactionsFrom(exportRow({ total: "-1.5" }), exportRow({ transaction: "23466047622", total: "free" })),
+    );
+
+    expect(sales.saved).toEqual([]);
+    expect(failedSales.saved).toMatchObject([{ orgId: "org_1", reason: "unreadable-total" }]);
+    expect(failedSales.saved[0]?.cells[1]).toBe("23466047620");
+  });
+
+  it("keeps no failed sale for a transaction that is already saved", async () => {
+    await importer.save("org_1", transactionsFrom(exportRow()));
+
+    await importer.save("org_1", transactionsFrom(exportRow({ total: "-1.5" })));
+
+    expect(failedSales.saved).toEqual([]);
+  });
+});
