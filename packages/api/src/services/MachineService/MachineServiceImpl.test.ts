@@ -129,6 +129,15 @@ describe("MachineService", () => {
     return () => sales.rows.find((row) => row.transactionId === sale.transactionId)?.machineId ?? null;
   };
 
+  /** Makes the next call fail as if the database went away, then work again. */
+  const failOnce = (method: "detachFromMachine" | "assignToMachine") => {
+    const original = sales[method];
+    sales[method] = async () => {
+      sales[method] = original as never;
+      throw new Error("The database went away");
+    };
+  };
+
   const createMachine = (name: string) => service.create(ORG, machineInput({ locationId, name }));
 
   describe("linking a card reader", () => {
@@ -223,6 +232,47 @@ describe("MachineService", () => {
       await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_1 });
 
       expect(sale()).toBeNull();
+    });
+
+    it("finishes a later date on a retry when letting go of sales failed", async () => {
+      const machine = await createMachine("Break Room");
+      const [between, after] = [await seedSale(DEC_10), await seedSale(DEC_20)];
+      await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_1 });
+      const link = { cardReader: READER, linkedAt: DEC_20 };
+      failOnce("detachFromMachine");
+      await expect(service.linkCardReader(ORG, machine.id, link)).rejects.toThrow("The database went away");
+
+      await service.linkCardReader(ORG, machine.id, link);
+
+      expect([between(), after()]).toEqual([null, machine.id]);
+    });
+
+    it("finishes a link on a retry when giving the machine its sales failed", async () => {
+      const machine = await createMachine("Break Room");
+      const sale = await seedSale(DEC_10);
+      const link = { cardReader: READER, linkedAt: DEC_1 };
+      failOnce("assignToMachine");
+      await expect(service.linkCardReader(ORG, machine.id, link)).rejects.toThrow("The database went away");
+      expect(sale()).toBeNull();
+
+      await service.linkCardReader(ORG, machine.id, link);
+
+      expect(sale()).toBe(machine.id);
+    });
+
+    it("lets go of a sale the worker attaches under the old date just before the new one is saved", async () => {
+      const machine = await createMachine("Break Room");
+      await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_1 });
+      const link = machines.linkCardReader.bind(machines);
+      let arrived = () => null as string | null;
+      machines.linkCardReader = async (...args) => {
+        arrived = await seedSale(DEC_10, { machineId: machine.id });
+        return link(...args);
+      };
+
+      await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_20 });
+
+      expect(arrived()).toBeNull();
     });
 
     it("says so when another link takes the reader at the same moment", async () => {

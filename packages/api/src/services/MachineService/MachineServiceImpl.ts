@@ -120,6 +120,12 @@ export class MachineServiceImpl implements MachineService {
     const cardReader = { ...link.cardReader, deviceId: link.cardReader.deviceId.trim() };
     const previousLink = linkOf(current, cardReader);
 
+    // Before the new date is saved, so a retry after a failure still sees the
+    // old one. claimSales repeats it, for a sale that arrives in between.
+    await this.detachSalesBetween(orgId, cardReader, {
+      previousLink,
+      link: { machineId: id, linkedAt: link.linkedAt },
+    });
     await this.machines.removeCardReader(orgId, cardReader, { exceptMachineId: id });
     const linked = await this.saveWithReader(() =>
       this.machines.linkCardReader(orgId, id, { cardReader, linkedAt: link.linkedAt }),
@@ -234,14 +240,7 @@ export class MachineServiceImpl implements MachineService {
       return;
     }
     const { machineId, linkedAt } = link;
-    if (previousLink?.machineId === machineId && previousLink.linkedAt < linkedAt) {
-      await this.sales.detachFromMachine(orgId, {
-        cardReader,
-        machineId,
-        soldFrom: previousLink.linkedAt,
-        soldBefore: linkedAt,
-      });
-    }
+    await this.detachSalesBetween(orgId, cardReader, { previousLink, link });
     await this.sales.assignToMachine(orgId, { cardReader, machineId, soldFrom: linkedAt });
 
     const holder = await this.machines.findByCardReader(orgId, cardReader);
@@ -249,6 +248,23 @@ export class MachineServiceImpl implements MachineService {
     if (holder && latestLink && (latestLink.machineId !== machineId || latestLink.linkedAt !== linkedAt)) {
       await this.claimSales(orgId, holder, { previousLink: link });
     }
+  }
+
+  /** When a link's date moves later on the same machine, lets go of the sales in between. */
+  private async detachSalesBetween(
+    orgId: string,
+    cardReader: CardReader,
+    { previousLink, link }: { previousLink: CardReaderLink | null; link: CardReaderLink },
+  ): Promise<void> {
+    if (previousLink?.machineId !== link.machineId || previousLink.linkedAt >= link.linkedAt) {
+      return;
+    }
+    await this.sales.detachFromMachine(orgId, {
+      cardReader,
+      machineId: link.machineId,
+      soldFrom: previousLink.linkedAt,
+      soldBefore: link.linkedAt,
+    });
   }
 
   private async validate(
