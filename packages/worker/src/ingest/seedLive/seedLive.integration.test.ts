@@ -174,7 +174,7 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
     });
     const link = async () => {
       await machines.linkCardReader("org_1", machine.id, { cardReader, linkedAt });
-      await sales.assignToMachine("org_1", { cardReader, machineId: machine.id, soldFrom: linkedAt });
+      await sales.attachAllFromReader("org_1", { cardReader, machineId: machine.id, soldFrom: linkedAt });
     };
 
     const deliveries = Array.from({ length: 40 }, async (_, index) => {

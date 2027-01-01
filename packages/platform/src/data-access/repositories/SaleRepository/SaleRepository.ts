@@ -11,17 +11,17 @@ export interface SaleRepository {
    */
   record(orgId: string, input: SaleInput): Promise<{ alreadySaved: boolean }>;
   /** Gives one sale a machine, unless it already has one. */
-  attachToMachine(
+  attachOne(
     orgId: string,
     sale: { source: SaleSource; transactionId: string; machineId: string },
   ): Promise<void>;
   /** Moves every sale the card reader made at or after `soldFrom` to the machine, whichever machine had it. */
-  assignToMachine(
+  attachAllFromReader(
     orgId: string,
-    assignment: { cardReader: CardReader; machineId: string; soldFrom: string },
+    attachment: { cardReader: CardReader; machineId: string; soldFrom: string },
   ): Promise<void>;
   /** Takes the card reader's sales in [soldFrom, soldBefore) off the machine, leaving them unattached. */
-  detachFromMachine(
+  detachAllFromReader(
     orgId: string,
     detachment: { cardReader: CardReader; machineId: string; soldFrom: string; soldBefore: string },
   ): Promise<void>;

@@ -107,10 +107,10 @@ describe.skipIf(!ENABLED)("SaleRepositoryImpl against MongoDB", () => {
       }
     });
 
-    it("assigns a reader's sales from an instant on, that instant included", async () => {
+    it("attaches a reader's sales from an instant on, that instant included", async () => {
       await repo.record(ORG, input({ transactionId: "4", soldAt: JAN_3, deviceId: "VJ000000002" }));
       await repo.record(ORG, input({ transactionId: "5", soldAt: JAN_3, source: "nayax" }));
-      await repo.assignToMachine(ORG, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_2 });
+      await repo.attachAllFromReader(ORG, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_2 });
 
       const machineIds = await Promise.all(["1", "2", "3", "4", "5"].map((id) => machineOf(id)));
       expect(machineIds).toEqual([null, MACHINE_1, MACHINE_1, null, null]);
@@ -118,21 +118,21 @@ describe.skipIf(!ENABLED)("SaleRepositoryImpl against MongoDB", () => {
     });
 
     it("detaches the sales before the end instant, from that machine only", async () => {
-      await repo.assignToMachine(ORG, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_1 });
-      await repo.assignToMachine("org_2", { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_1 });
+      await repo.attachAllFromReader(ORG, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_1 });
+      await repo.attachAllFromReader("org_2", { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_1 });
       const range = { cardReader: READER, soldFrom: JAN_1, soldBefore: JAN_2 };
 
-      await repo.detachFromMachine(ORG, { ...range, machineId: MACHINE_2 });
+      await repo.detachAllFromReader(ORG, { ...range, machineId: MACHINE_2 });
       expect(await machineOf("1")).toBe(MACHINE_1);
 
-      await repo.detachFromMachine(ORG, { ...range, machineId: MACHINE_1 });
+      await repo.detachAllFromReader(ORG, { ...range, machineId: MACHINE_1 });
       expect([await machineOf("1"), await machineOf("2")]).toEqual([null, MACHINE_1]);
       expect(await machineOf("1", "org_2")).toBe(MACHINE_1);
     });
 
     it("detaches every sale from a machine, in that org only", async () => {
       for (const orgId of [ORG, "org_2"]) {
-        await repo.assignToMachine(orgId, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_1 });
+        await repo.attachAllFromReader(orgId, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_1 });
       }
 
       await repo.detachAllFromMachine(ORG, MACHINE_2);
@@ -144,8 +144,8 @@ describe.skipIf(!ENABLED)("SaleRepositoryImpl against MongoDB", () => {
     });
 
     it("attaches one unattached sale, and never moves one that has a machine", async () => {
-      await repo.attachToMachine(ORG, { source: "cantaloupe", transactionId: "1", machineId: MACHINE_1 });
-      await repo.attachToMachine(ORG, { source: "cantaloupe", transactionId: "1", machineId: MACHINE_2 });
+      await repo.attachOne(ORG, { source: "cantaloupe", transactionId: "1", machineId: MACHINE_1 });
+      await repo.attachOne(ORG, { source: "cantaloupe", transactionId: "1", machineId: MACHINE_2 });
 
       expect([await machineOf("1"), await machineOf("2")]).toEqual([MACHINE_1, null]);
       expect(await machineOf("1", "org_2")).toBeNull();
@@ -153,7 +153,7 @@ describe.skipIf(!ENABLED)("SaleRepositoryImpl against MongoDB", () => {
 
     it("finds the units sold on a machine, newest first, leaving out unrecognized transactions", async () => {
       await repo.record(ORG, input({ transactionId: "4", soldAt: JAN_3, kind: "other" }));
-      await repo.assignToMachine(ORG, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_2 });
+      await repo.attachAllFromReader(ORG, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_2 });
 
       const query = { cardReader: READER, machineId: MACHINE_1 };
       expect(await repo.findSoldItems(ORG, query)).toEqual([
@@ -166,7 +166,7 @@ describe.skipIf(!ENABLED)("SaleRepositoryImpl against MongoDB", () => {
     it("counts one org's unattached sales per reader, leaving out unrecognized transactions", async () => {
       await repo.record(ORG, input({ transactionId: "4", deviceId: "VJ000000002" }));
       await repo.record(ORG, input({ transactionId: "5", deviceId: "VJ000000002", kind: "other" }));
-      await repo.assignToMachine(ORG, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_3 });
+      await repo.attachAllFromReader(ORG, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_3 });
 
       expect(await repo.countUnattached(ORG)).toEqual([
         { cardReader: READER, saleCount: 2 },

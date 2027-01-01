@@ -307,7 +307,7 @@ export class FakeSaleRepository implements SaleRepository {
     return { alreadySaved };
   }
 
-  async attachToMachine(
+  async attachOne(
     orgId: string,
     { source, transactionId, machineId }: { source: SaleSource; transactionId: string; machineId: string },
   ): Promise<void> {
@@ -319,11 +319,11 @@ export class FakeSaleRepository implements SaleRepository {
     }
   }
 
-  async assignToMachine(): Promise<void> {
-    throw new Error("the worker never assigns past sales");
+  async attachAllFromReader(): Promise<void> {
+    throw new Error("the worker never attaches past sales");
   }
 
-  async detachFromMachine(): Promise<void> {
+  async detachAllFromReader(): Promise<void> {
     throw new Error("the worker never detaches sales");
   }
 

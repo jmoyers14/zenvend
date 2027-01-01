@@ -142,7 +142,7 @@ export class SeedLiveIngestService {
     const { source, transactionId, deviceId, soldAt } = sale;
     const machine = await this.machines.findByCardReader(orgId, { provider: source, deviceId });
     if (machine?.cardReaderLinkedAt && soldAt >= machine.cardReaderLinkedAt) {
-      await this.sales.attachToMachine(orgId, { source, transactionId, machineId: machine.id });
+      await this.sales.attachOne(orgId, { source, transactionId, machineId: machine.id });
     }
     return result;
   }

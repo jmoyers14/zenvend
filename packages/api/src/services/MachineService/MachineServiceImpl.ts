@@ -243,7 +243,7 @@ export class MachineServiceImpl implements MachineService {
     }
     const { machineId, linkedAt } = link;
     await this.detachSalesBetween(orgId, cardReader, { previousLink, link });
-    await this.sales.assignToMachine(orgId, { cardReader, machineId, soldFrom: linkedAt });
+    await this.sales.attachAllFromReader(orgId, { cardReader, machineId, soldFrom: linkedAt });
 
     const holder = await this.machines.findByCardReader(orgId, cardReader);
     const latestLink = linkOf(holder, cardReader);
@@ -261,7 +261,7 @@ export class MachineServiceImpl implements MachineService {
     if (previousLink?.machineId !== link.machineId || previousLink.linkedAt >= link.linkedAt) {
       return;
     }
-    await this.sales.detachFromMachine(orgId, {
+    await this.sales.detachAllFromReader(orgId, {
       cardReader,
       machineId: link.machineId,
       soldFrom: previousLink.linkedAt,

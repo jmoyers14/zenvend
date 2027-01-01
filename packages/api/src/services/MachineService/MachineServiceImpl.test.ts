@@ -130,7 +130,7 @@ describe("MachineService", () => {
   };
 
   /** Makes the next call fail as if the database went away, then work again. */
-  const failOnce = (method: "detachFromMachine" | "assignToMachine" | "detachAllFromMachine") => {
+  const failOnce = (method: "detachAllFromReader" | "attachAllFromReader" | "detachAllFromMachine") => {
     const original = sales[method];
     sales[method] = async () => {
       sales[method] = original as never;
@@ -246,11 +246,11 @@ describe("MachineService", () => {
     it("ends where the last link says when another lands before the first has moved its sales", async () => {
       const [first, last] = [await createMachine("First"), await createMachine("Last")];
       const sale = await seedSale(DEC_30);
-      const assign = sales.assignToMachine.bind(sales);
-      sales.assignToMachine = async (orgId, assignment) => {
-        sales.assignToMachine = assign;
+      const attachAll = sales.attachAllFromReader.bind(sales);
+      sales.attachAllFromReader = async (orgId, attachment) => {
+        sales.attachAllFromReader = attachAll;
         await service.linkCardReader(ORG, last.id, { cardReader: READER, linkedAt: DEC_20 });
-        await assign(orgId, assignment);
+        await attachAll(orgId, attachment);
       };
 
       await service.linkCardReader(ORG, first.id, { cardReader: READER, linkedAt: DEC_10 });
@@ -261,11 +261,11 @@ describe("MachineService", () => {
     it("lets go of the sales in between when a later date lands mid-link on the same machine", async () => {
       const machine = await createMachine("Break Room");
       const sale = await seedSale(DEC_10);
-      const assign = sales.assignToMachine.bind(sales);
-      sales.assignToMachine = async (orgId, assignment) => {
-        sales.assignToMachine = assign;
+      const attachAll = sales.attachAllFromReader.bind(sales);
+      sales.attachAllFromReader = async (orgId, attachment) => {
+        sales.attachAllFromReader = attachAll;
         await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_20 });
-        await assign(orgId, assignment);
+        await attachAll(orgId, attachment);
       };
 
       await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_1 });
@@ -278,7 +278,7 @@ describe("MachineService", () => {
       const [between, after] = [await seedSale(DEC_10), await seedSale(DEC_20)];
       await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_1 });
       const link = { cardReader: READER, linkedAt: DEC_20 };
-      failOnce("detachFromMachine");
+      failOnce("detachAllFromReader");
       await expect(service.linkCardReader(ORG, machine.id, link)).rejects.toThrow("The database went away");
 
       await service.linkCardReader(ORG, machine.id, link);
@@ -290,7 +290,7 @@ describe("MachineService", () => {
       const machine = await createMachine("Break Room");
       const sale = await seedSale(DEC_10);
       const link = { cardReader: READER, linkedAt: DEC_1 };
-      failOnce("assignToMachine");
+      failOnce("attachAllFromReader");
       await expect(service.linkCardReader(ORG, machine.id, link)).rejects.toThrow("The database went away");
       expect(sale()).toBeNull();
 

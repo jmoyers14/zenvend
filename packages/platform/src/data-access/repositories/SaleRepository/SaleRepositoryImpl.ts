@@ -30,14 +30,14 @@ export class SaleRepositoryImpl implements SaleRepository {
     }
   }
 
-  async attachToMachine(
+  async attachOne(
     orgId: string,
     { source, transactionId, machineId }: { source: SaleSource; transactionId: string; machineId: string },
   ): Promise<void> {
     await SaleModel.updateOne({ orgId, source, transactionId, machineId: null }, { machineId });
   }
 
-  async assignToMachine(
+  async attachAllFromReader(
     orgId: string,
     { cardReader, machineId, soldFrom }: { cardReader: CardReader; machineId: string; soldFrom: string },
   ): Promise<void> {
@@ -47,7 +47,7 @@ export class SaleRepositoryImpl implements SaleRepository {
     );
   }
 
-  async detachFromMachine(
+  async detachAllFromReader(
     orgId: string,
     {
       cardReader,

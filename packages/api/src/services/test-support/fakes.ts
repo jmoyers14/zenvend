@@ -1152,7 +1152,7 @@ export class FakeSaleRepository implements SaleRepository {
     }
     return { alreadySaved };
   }
-  async attachToMachine(
+  async attachOne(
     orgId: string,
     { source, transactionId, machineId }: { source: SaleSource; transactionId: string; machineId: string },
   ): Promise<void> {
@@ -1163,7 +1163,7 @@ export class FakeSaleRepository implements SaleRepository {
       row.machineId ??= machineId;
     }
   }
-  async assignToMachine(
+  async attachAllFromReader(
     orgId: string,
     { cardReader, machineId, soldFrom }: { cardReader: CardReader; machineId: string; soldFrom: string },
   ): Promise<void> {
@@ -1173,7 +1173,7 @@ export class FakeSaleRepository implements SaleRepository {
       }
     }
   }
-  async detachFromMachine(
+  async detachAllFromReader(
     orgId: string,
     {
       cardReader,
