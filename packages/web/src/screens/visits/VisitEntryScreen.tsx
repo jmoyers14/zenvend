@@ -22,7 +22,7 @@ import { formatShortDate } from "../../utils/dates.ts";
 import { plural } from "../../utils/text.ts";
 import { MachineMetaLine, useLocationName } from "../machines/machineMeta.tsx";
 import { CountSlotEditor } from "./CountSlotEditor.tsx";
-import { localDateTimeToIso, toLocalDateTimeInput } from "./countedAt.ts";
+import { localDateTimeToIso, toLocalDateTimeInput } from "../../utils/localDateTime.ts";
 import { type RestockPanel, RestockSlotEditor, type SlotPick } from "./RestockSlotEditor.tsx";
 import {
   answeredActionFor,

@@ -1,12 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import type { ApiMachineTemplate } from "../../apiTypes.ts";
+import type { ApiMachine, ApiMachineTemplate } from "../../apiTypes.ts";
 import {
   buildMachineInput,
+  buildSlotCodeMappings,
+  changedReaderLinkFor,
   dependentErrorKeysFor,
+  draftFor,
   EMPTY_MACHINE_DRAFT,
   fieldErrorsFor,
   type MachineDraft,
   orphanedSlotCodesFor,
+  readerPatchFor,
   templateNamed,
   templatePrefillFor,
 } from "./machineForm.ts";
@@ -52,6 +56,7 @@ describe("fieldErrorsFor", () => {
       locationId: "Pick a location",
       name: "Enter a name",
       readerDeviceId: "Enter the reader's device ID",
+      readerLinkedAt: "Enter when the reader went on this machine",
       newTemplateName: "Name the template you're saving",
     });
   });
@@ -90,6 +95,69 @@ describe("buildMachineInput", () => {
     });
     expect(input.cardReader).toEqual({ provider: "cantaloupe", deviceId: "VK123" });
   });
+});
+
+describe("the card reader's date", () => {
+  const savedDraft = draft({
+    readerProvider: "cantaloupe",
+    readerDeviceId: "VJ1",
+    readerLinkedAt: "2026-12-28T10:00",
+  });
+
+  test("another reader doesn't inherit the saved reader's date", () => {
+    expect(readerPatchFor({ draft: savedDraft, savedDraft, patch: { readerDeviceId: "VJ2" } })).toEqual({
+      readerDeviceId: "VJ2",
+      readerLinkedAt: "",
+    });
+  });
+
+  test("a date typed for the new reader survives fixing its device ID", () => {
+    const edited = { ...savedDraft, readerDeviceId: "VJ2", readerLinkedAt: "2026-12-30T09:00" };
+    const patch = readerPatchFor({ draft: edited, savedDraft, patch: { readerDeviceId: "VJ3" } });
+    expect(patch.readerLinkedAt).toBe("2026-12-30T09:00");
+  });
+
+  test("typing the saved reader back restores its date", () => {
+    const edited = { ...savedDraft, readerDeviceId: "VJ", readerLinkedAt: "" };
+    const patch = readerPatchFor({ draft: edited, savedDraft, patch: { readerDeviceId: "VJ1" } });
+    expect(patch.readerLinkedAt).toBe("2026-12-28T10:00");
+  });
+});
+
+describe("changedReaderLinkFor", () => {
+  const savedDraft = draft({
+    readerProvider: "cantaloupe",
+    readerDeviceId: "VJ1",
+    readerLinkedAt: "2026-12-28T10:00",
+  });
+
+  test("links nothing when the reader and date are as saved, or there's no reader", () => {
+    expect(changedReaderLinkFor({ draft: savedDraft, savedDraft })).toBeNull();
+    expect(changedReaderLinkFor({ draft: draft(), savedDraft })).toBeNull();
+  });
+
+  test("links a new date for the same reader", () => {
+    const readerLinkedAt = "2026-12-20T10:00";
+    expect(changedReaderLinkFor({ draft: { ...savedDraft, readerLinkedAt }, savedDraft })).toEqual({
+      cardReader: { provider: "cantaloupe", deviceId: "VJ1" },
+      linkedAt: new Date(readerLinkedAt).toISOString(),
+    });
+  });
+
+  test("links a reader that was saved before it had a date", () => {
+    const link = changedReaderLinkFor({
+      draft: savedDraft,
+      savedDraft: { ...savedDraft, readerLinkedAt: "" },
+    });
+    expect(link?.cardReader.deviceId).toBe("VJ1");
+  });
+});
+
+test("slot code mappings survive a round trip through the draft", () => {
+  const slotCodeMappings = [{ reportedSlotCode: "0005", slotCode: "12" }];
+  const machine = { slots: [["5", "12"]], slotCodeMappings } as ApiMachine;
+
+  expect(buildSlotCodeMappings(draftFor(machine))).toEqual(slotCodeMappings);
 });
 
 describe("templatePrefillFor", () => {
@@ -133,7 +201,7 @@ describe("dependentErrorKeysFor", () => {
   test("a reader or template switch clears its follow-up field's error", () => {
     const keys = dependentErrorKeysFor({ readerProvider: "", shouldSaveAsTemplate: false });
 
-    expect(keys).toEqual(["readerDeviceId", "newTemplateName"]);
+    expect(keys).toEqual(["readerDeviceId", "readerLinkedAt", "newTemplateName"]);
   });
 
   test("a field with no follow-up clears nothing extra", () => {

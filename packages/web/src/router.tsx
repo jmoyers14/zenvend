@@ -8,6 +8,7 @@ import { DesignSystemScreen } from "./screens/design-system/DesignSystemScreen.t
 import { ProductPerformanceScreen } from "./screens/product-performance/ProductPerformanceScreen.tsx";
 import { LocationFormScreen } from "./screens/locations/LocationFormScreen.tsx";
 import { LocationsScreen } from "./screens/locations/LocationsScreen.tsx";
+import { cardReaderFrom, cardReaderSearchFrom } from "./screens/machines/cardReader.ts";
 import { MachineFormScreen } from "./screens/machines/MachineFormScreen.tsx";
 import { MachinePlanogramsScreen } from "./screens/machines/MachinePlanogramsScreen.tsx";
 import { MachineTemplatesScreen } from "./screens/machines/MachineTemplatesScreen.tsx";
@@ -114,9 +115,12 @@ const editMachineTemplateRoute = createRoute({
 const editMachineRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/machines/$machineId/edit",
+  // Set when the machine was picked for a card reader that isn't on one.
+  validateSearch: cardReaderSearchFrom,
   component: function EditMachine() {
     const { machineId } = editMachineRoute.useParams();
-    return <MachineFormScreen machineId={machineId} />;
+    const pickedReader = cardReaderFrom(editMachineRoute.useSearch());
+    return <MachineFormScreen machineId={machineId} pickedReader={pickedReader} />;
   },
 });
 

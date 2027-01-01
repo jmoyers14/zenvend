@@ -11,6 +11,7 @@ export interface ActionMenuItem<Value extends string = string> {
 interface ActionMenuProps<Value extends string> {
   /** Accessible name for the trigger, e.g. "Actions for Coke". */
   label: string;
+  triggerText?: string;
   items: ActionMenuItem<Value>[];
   isDisabled?: boolean;
   disabledText?: string;
@@ -19,6 +20,7 @@ interface ActionMenuProps<Value extends string> {
 
 export const ActionMenu = <Value extends string>({
   label,
+  triggerText = "Actions",
   items,
   isDisabled = false,
   disabledText = "Editing",
@@ -92,7 +94,7 @@ export const ActionMenu = <Value extends string>({
         aria-expanded={isOpen}
         onClick={() => setIsOpen((wasOpen) => !wasOpen)}
       >
-        Actions ▾
+        {triggerText} ▾
       </Button>
       {isOpen ? (
         <div
