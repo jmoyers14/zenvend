@@ -12,6 +12,7 @@ import {
   type SalesConnection,
   type SalesConnectionRepository,
 } from "@zenvend/platform";
+import { SaleEmailScheduler } from "../../saleEmails/SaleEmailScheduler.ts";
 import type { IngestResult } from "../IngestResult.ts";
 import { type ReportedSale, translateReport, type TranslatedRow } from "./cantaloupeTranslator.ts";
 import { basicLoginFrom, hashPassword, isPasswordCorrect } from "./login.ts";
@@ -45,6 +46,7 @@ export class SeedLiveIngestService {
     private readonly failedSales: FailedSaleRepository,
     @inject(MACHINE_REPOSITORY_TOKEN)
     private readonly machines: Pick<MachineRepository, "findByCardReader">,
+    private readonly saleEmails: SaleEmailScheduler,
     @inject(LOGGER_TOKEN)
     private readonly logger: Logger,
   ) {}
@@ -91,9 +93,18 @@ export class SeedLiveIngestService {
     );
 
     let alreadySavedCount = 0;
-    for (const row of rows) {
-      const { alreadySaved } = await this.saveRow(orgId, row);
-      alreadySavedCount += alreadySaved ? 1 : 0;
+    const newSales: ReportedSale[] = [];
+    try {
+      for (const row of rows) {
+        const { alreadySaved } = await this.saveRow(orgId, row);
+        alreadySavedCount += alreadySaved ? 1 : 0;
+        if (row.isReadable && !alreadySaved) {
+          newSales.push(row.sale);
+        }
+      }
+    } finally {
+      // Even after a failed row: a redelivery no longer counts these as new.
+      await this.saleEmails.scheduleAll(orgId, newSales);
     }
     this.logger.info({ orgId, alreadySavedCount }, "processed a Seed Live delivery");
 

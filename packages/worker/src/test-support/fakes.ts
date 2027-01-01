@@ -400,6 +400,26 @@ export class FakeSaleRepository implements SaleRepository {
   }
 }
 
+export const buildMachine = (over: Partial<Machine> = {}): Machine => ({
+  id: "machine_1",
+  locationId: "location_1",
+  name: "Break Room",
+  kind: "combo",
+  make: null,
+  model: null,
+  serial: null,
+  tagCode: null,
+  templateId: null,
+  slots: [],
+  cardReader: null,
+  cardReaderLinkedAt: null,
+  slotCodeMappings: [],
+  active: true,
+  createdAt: TIMESTAMP,
+  updatedAt: TIMESTAMP,
+  ...over,
+});
+
 export class FakeMachineRepository 
   implements Pick<MachineRepository, "findByCardReader" | "findByIdIncludingDeleted">
 {
@@ -413,24 +433,7 @@ export class FakeMachineRepository
     const others = this.rows.filter((row) => row.orgId !== orgId || row.machine.cardReader?.deviceId !== cardReader.deviceId);
     this.rows.splice(0, this.rows.length, ...others, {
       orgId,
-      machine: {
-        id: machineId,
-        locationId: "location_1",
-        name: "Break Room",
-        kind: "combo",
-        make: null,
-        model: null,
-        serial: null,
-        tagCode: null,
-        templateId: null,
-        slots: [],
-        cardReader,
-        cardReaderLinkedAt: linkedAt,
-        slotCodeMappings: [],
-        active: true,
-        createdAt: TIMESTAMP,
-        updatedAt: TIMESTAMP,
-      },
+      machine: buildMachine({ id: machineId, cardReader, cardReaderLinkedAt: linkedAt }),
     });
   }
 
