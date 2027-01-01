@@ -305,6 +305,31 @@ Set this up once, before the release that ships it:
 5. After the deploy, its log says `Resend key wired into the worker`. Turn on sale
    emails in Settings and wait for a sale.
 
+### Stopping emails or changing the key
+
+> **Never disable or destroy the key's only version while the worker still uses
+> it.** Cloud Run won't start an instance whose secret can't be read, so the worker
+> would stop receiving sales, and the next deploy would fail at the worker with the
+> api and web already live. `deploy.sh` checks only that the secret exists.
+
+**Pause:** `gcloud tasks queues pause send-sale-email-queue --location us-central1`.
+Emails wait in the queue and go out on `resume`; `purge` drops them instead.
+
+**Turn off, or retire a leaked key at once:** take the key off the worker first,
+then delete the whole secret, so the next deploy doesn't wire it in again. Delete
+the key in Resend too.
+
+```sh
+gcloud run services update zenvend-worker --project vendpire-128694 \
+  --region us-central1 --remove-secrets RESEND_API_KEY
+gcloud secrets delete zenvend-resend-api-key --project vendpire-128694
+```
+
+**Rotate:** add the new version, redeploy, and only then disable the old version and
+delete the old key in Resend.
+
+### Existing memberships
+
 Optionally run `MONGODB_URI=... bun scripts/migrateMembershipSaleEmails.ts` in
 `packages/api` to store the switch as off on existing memberships. They already
 read as off without it.
