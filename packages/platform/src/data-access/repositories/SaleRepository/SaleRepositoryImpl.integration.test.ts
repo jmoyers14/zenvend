@@ -14,7 +14,7 @@ const ORG = "org_1";
 const input = (over: Partial<SaleInput> = {}): SaleInput => ({
   source: "cantaloupe",
   transactionId: "23466047620",
-  deviceId: "VJ300320551",
+  deviceId: "VJ000000001",
   machineId: null,
   soldAt: "2026-12-30T19:33:49.000Z",
   kind: "sale",
@@ -88,7 +88,7 @@ describe.skipIf(!ENABLED)("SaleRepositoryImpl against MongoDB", () => {
   });
 
   describe("machines", () => {
-    const READER = { provider: "cantaloupe", deviceId: "VJ300320551" } as const;
+    const READER = { provider: "cantaloupe", deviceId: "VJ000000001" } as const;
     const MACHINE_1 = oidHex("m_1");
     const MACHINE_2 = oidHex("m_2");
     const JAN_1 = "2027-01-01T00:00:00.000Z";
@@ -108,7 +108,7 @@ describe.skipIf(!ENABLED)("SaleRepositoryImpl against MongoDB", () => {
     });
 
     it("assigns a reader's sales from an instant on, that instant included", async () => {
-      await repo.record(ORG, input({ transactionId: "4", soldAt: JAN_3, deviceId: "VJ300320461" }));
+      await repo.record(ORG, input({ transactionId: "4", soldAt: JAN_3, deviceId: "VJ000000002" }));
       await repo.record(ORG, input({ transactionId: "5", soldAt: JAN_3, source: "nayax" }));
       await repo.assignToMachine(ORG, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_2 });
 
@@ -164,13 +164,13 @@ describe.skipIf(!ENABLED)("SaleRepositoryImpl against MongoDB", () => {
     });
 
     it("counts one org's unattached sales per reader, leaving out unrecognized transactions", async () => {
-      await repo.record(ORG, input({ transactionId: "4", deviceId: "VJ300320461" }));
-      await repo.record(ORG, input({ transactionId: "5", deviceId: "VJ300320461", kind: "other" }));
+      await repo.record(ORG, input({ transactionId: "4", deviceId: "VJ000000002" }));
+      await repo.record(ORG, input({ transactionId: "5", deviceId: "VJ000000002", kind: "other" }));
       await repo.assignToMachine(ORG, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_3 });
 
       expect(await repo.countUnattached(ORG)).toEqual([
         { cardReader: READER, saleCount: 2 },
-        { cardReader: { provider: "cantaloupe", deviceId: "VJ300320461" }, saleCount: 1 },
+        { cardReader: { provider: "cantaloupe", deviceId: "VJ000000002" }, saleCount: 1 },
       ]);
     });
   });

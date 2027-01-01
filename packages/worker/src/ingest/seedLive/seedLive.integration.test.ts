@@ -27,13 +27,13 @@ import type { Login } from "./login.ts";
 const ENABLED = process.env.ZENVEND_INTEGRATION === "1";
 
 const SCRIPT = new URL("../../../scripts/createSeedLiveLogin.ts", import.meta.url).pathname;
-const SAMPLE_ROW = `"VJ300320551",23466047620,"C","",1.50,"0140($1.50)",1.0,"12/30/2026","19:33:49",`;
+const SAMPLE_ROW = `"VJ000000001",23466047620,"C","",1.50,"0140($1.50)",1.0,"12/30/2026","19:33:49",`;
 
 // Invented card details.
 const MASKED_CARD = "411111******9876";
 const CARD_ID = "7730018842";
-const CARD_ROW = `"VK100226336",23466047999,"R","${MASKED_CARD}",3.60,"0005($3.50), Two-Tier Pricing($0.10)",1.0,"12/30/2026","20:00:00",${CARD_ID}`;
-const SHIFTED_ROW = CARD_ROW.replace(`"VK100226336",`, "");
+const CARD_ROW = `"VK000000001",23466047999,"R","${MASKED_CARD}",3.60,"0005($3.50), Two-Tier Pricing($0.10)",1.0,"12/30/2026","20:00:00",${CARD_ID}`;
+const SHIFTED_ROW = CARD_ROW.replace(`"VK000000001",`, "");
 
 describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
   let mongo: MongoMemoryServer;
@@ -157,7 +157,7 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
     const login = createLogin("org_1");
     const machines = container.resolve<MachineRepository>(MACHINE_REPOSITORY_TOKEN);
     const sales = container.resolve<SaleRepository>(SALE_REPOSITORY_TOKEN);
-    const cardReader = { provider: "cantaloupe", deviceId: "VJ300320551" } as const;
+    const cardReader = { provider: "cantaloupe", deviceId: "VJ000000001" } as const;
     const linkedAt = "2026-12-30T00:00:00.000Z";
     const machine = await machines.create("org_1", {
       locationId: oidHex("location"),

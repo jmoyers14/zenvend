@@ -1237,11 +1237,11 @@ export class FakeFailedSaleRepository implements FailedSaleRepository {
 
 let nextTransactionId = 23466000001;
 
-/** FBM's `0005`, sold for $3.50. */
+/** Code `0005`, sold for $3.50. */
 export const saleInput = (over: Partial<SaleInput> = {}): SaleInput => ({
   source: "cantaloupe",
   transactionId: String(nextTransactionId++),
-  deviceId: "VK100226336",
+  deviceId: "VK000000001",
   machineId: null,
   soldAt: "2026-12-30T19:33:49.000Z",
   kind: "sale",

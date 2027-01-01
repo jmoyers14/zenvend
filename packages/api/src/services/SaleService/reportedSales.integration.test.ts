@@ -37,7 +37,7 @@ import type { SaleService } from "./SaleService.ts";
 const ENABLED = process.env.ZENVEND_INTEGRATION === "1";
 
 const ORG = "org_1";
-const READER = { provider: "cantaloupe", deviceId: "VK100226336" } as const;
+const READER = { provider: "cantaloupe", deviceId: "VK000000001" } as const;
 const DEC_1 = "2026-12-01T18:00:00.000Z";
 const DEC_15 = "2026-12-15T18:00:00.000Z";
 const DEC_30 = "2026-12-30T18:00:00.000Z";
@@ -100,7 +100,7 @@ describe.skipIf(!ENABLED)("reported sales against MongoDB", () => {
       clientRequestId: "purchase-1",
       lines: [{ productId: product.id, packId: null, units: 48, totalCostCents: 2400 }],
     });
-    const machine = await createMachine("FBM");
+    const machine = await createMachine("Drink machine");
     await container.resolve<PlanogramService>(PLANOGRAM_SERVICE_TOKEN).create(ORG, {
       machineId: machine.id,
       effectiveFrom: DEC_1,

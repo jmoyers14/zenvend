@@ -10,7 +10,7 @@ import {
 import { SaleServiceImpl } from "./SaleServiceImpl.ts";
 
 const ORG = "org_1";
-const READER = { provider: "cantaloupe", deviceId: "VK100226336" } as const;
+const READER = { provider: "cantaloupe", deviceId: "VK000000001" } as const;
 const SOLD_AT = "2026-12-30T19:33:49.000Z";
 
 describe("SaleService", () => {
@@ -28,11 +28,11 @@ describe("SaleService", () => {
     service = new SaleServiceImpl(sales, failedSales, machines, planograms);
   });
 
-  /** FBM's drink machine: slot 5 is Dasani at $2.00, slot 12 sells at $3.50. */
+  /** A drink machine: slot 5 is Dasani at $2.00, slot 12 sells at $3.50. */
   const seedFbm = (slotCodeMappings: { reportedSlotCode: string; slotCode: string }[] = []) => {
     const machine = machines.seed(ORG, {
       ...machineInput({
-        name: "Foundation Building Materials",
+        name: "Drink machine",
         slots: [["3", "5", "12"]],
         cardReader: READER,
       }),
@@ -62,7 +62,7 @@ describe("SaleService", () => {
     sales.record(ORG, saleInput({ machineId, soldAt, items: [{ reportedSlotCode, priceCents }] }));
 
   describe("matching codes to slots", () => {
-    it("flags FBM's 0005, sold for $3.50 while slot 5 is $2.00", async () => {
+    it("flags a 0005, sold for $3.50 while slot 5 is $2.00", async () => {
       const { id } = seedFbm();
       await sell(id, "0005", 350);
 

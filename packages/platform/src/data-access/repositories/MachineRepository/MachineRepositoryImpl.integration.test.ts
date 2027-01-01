@@ -10,7 +10,7 @@ import type { CardReader, MachineWrite } from "./MachineRepository.ts";
 const ENABLED = process.env.ZENVEND_INTEGRATION === "1";
 
 const ORG = "org_1";
-const READER: CardReader = { provider: "cantaloupe", deviceId: "VJ300320461" };
+const READER: CardReader = { provider: "cantaloupe", deviceId: "VJ000000002" };
 const LINKED_AT = "2026-12-28T18:00:00.000Z";
 
 const input = (over: Partial<MachineWrite> = {}): MachineWrite => ({

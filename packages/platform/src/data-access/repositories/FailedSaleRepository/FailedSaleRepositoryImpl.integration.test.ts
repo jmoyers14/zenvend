@@ -13,7 +13,7 @@ const ORG = "org_1";
 const input = (over: Partial<FailedSaleInput> = {}): FailedSaleInput => ({
   source: "cantaloupe",
   reason: "unreadable-total",
-  cells: ["VJ300320551", "23466047620", "C", "", "5 characters"],
+  cells: ["VJ000000001", "23466047620", "C", "", "5 characters"],
   ...over,
 });
 
@@ -62,7 +62,7 @@ describe.skipIf(!ENABLED)("FailedSaleRepositoryImpl against MongoDB", () => {
 
   it("keeps different rows, and other orgs' rows, apart", async () => {
     await repo.record(ORG, input());
-    await repo.record(ORG, input({ cells: ["VJ300320551"] }));
+    await repo.record(ORG, input({ cells: ["VJ000000001"] }));
     await repo.record("org_2", input());
 
     expect(await FailedSaleModel.countDocuments({})).toBe(3);
@@ -70,7 +70,7 @@ describe.skipIf(!ENABLED)("FailedSaleRepositoryImpl against MongoDB", () => {
 
   it("counts one org's rows that are still waiting", async () => {
     await repo.record(ORG, input());
-    await repo.record(ORG, input({ cells: ["VJ300320551"] }));
+    await repo.record(ORG, input({ cells: ["VJ000000001"] }));
     await repo.record("org_2", input());
     await FailedSaleModel.updateOne({ orgId: ORG }, { resolvedAt: new Date() });
 

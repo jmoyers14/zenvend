@@ -14,7 +14,7 @@ import {
 } from "../test-support/fakes.ts";
 
 const ORG = "org_1";
-const READER = { provider: "cantaloupe", deviceId: "VJ300320461" } as const;
+const READER = { provider: "cantaloupe", deviceId: "VJ000000002" } as const;
 const DEC_1 = "2026-12-01T18:00:00.000Z";
 const DEC_10 = "2026-12-10T18:00:00.000Z";
 const DEC_20 = "2026-12-20T18:00:00.000Z";
@@ -383,7 +383,7 @@ describe("MachineService", () => {
     it("links a changed device id from that moment, leaving past sales alone", async () => {
       const { id } = await createMachine("Break Room");
       await service.linkCardReader(ORG, id, { cardReader: READER, linkedAt: DEC_1 });
-      const changed = { ...READER, deviceId: "VJ300320551" };
+      const changed = { ...READER, deviceId: "VJ000000001" };
       const sale = await seedSale(DEC_10, { deviceId: changed.deviceId });
 
       const saved = await service.update(ORG, id, machineInput({ locationId, cardReader: changed }));
