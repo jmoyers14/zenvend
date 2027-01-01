@@ -1,18 +1,28 @@
 import type { ApiExpectedSlot, ApiMissingSales } from "../../apiTypes.ts";
 import { formatShortDate, formatShortDateTime } from "../../utils/dates.ts";
 
-const needsLook = ({
-  unitsSold,
-  expectedUnits,
-  uncountedProductIds,
-  differentPrices,
-}: ApiExpectedSlot): boolean =>
-  unitsSold > 0 || (expectedUnits ?? 0) < 0 || uncountedProductIds.length > 0 || differentPrices.length > 0;
+interface SinceVisit {
+  /** The machine's latest visit, which may not have counted every slot. */
+  latestVisitAt: string | null;
+}
+
+export const wasSkipped = ({ lastCount }: ApiExpectedSlot, { latestVisitAt }: SinceVisit): boolean =>
+  lastCount !== null && lastCount.countedAt !== latestVisitAt;
+
+const needsLook = (slot: ApiExpectedSlot, { latestVisitAt }: SinceVisit): boolean =>
+  slot.unitsSold > 0 ||
+  (slot.expectedUnits ?? 0) < 0 ||
+  slot.uncountedProductIds.length > 0 ||
+  slot.differentPrices.length > 0 ||
+  (slot.missingSales !== null && wasSkipped(slot, { latestVisitAt }));
 
 /** Slots with sales or a warning first, each group still in the machine's order. */
-export const slotsInReadingOrder = (slots: readonly ApiExpectedSlot[]): ApiExpectedSlot[] => [
-  ...slots.filter(needsLook),
-  ...slots.filter((slot) => !needsLook(slot)),
+export const slotsInReadingOrder = (
+  slots: readonly ApiExpectedSlot[],
+  { latestVisitAt }: SinceVisit,
+): ApiExpectedSlot[] => [
+  ...slots.filter((slot) => needsLook(slot, { latestVisitAt })),
+  ...slots.filter((slot) => !needsLook(slot, { latestVisitAt })),
 ];
 
 /** "Sales before Dec 29 are missing", with the time too when the count was that same day. */

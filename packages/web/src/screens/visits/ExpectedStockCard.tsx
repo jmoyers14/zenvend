@@ -19,7 +19,7 @@ import { formatShortDate, formatShortDateTime } from "../../utils/dates.ts";
 import { formatCents, formatCentsOrUnknown, UNKNOWN_AMOUNT } from "../../utils/money.ts";
 import { plural } from "../../utils/text.ts";
 import { useProductName } from "../products/useProductName.ts";
-import { describeMissingSales, slotsInReadingOrder } from "./expectedStock.ts";
+import { describeMissingSales, slotsInReadingOrder, wasSkipped } from "./expectedStock.ts";
 
 /** Slot · Product · Left · Sold · Expected. */
 const SLOT_COLUMNS = "48px minmax(0,1fr) 64px 64px 80px";
@@ -123,7 +123,7 @@ export function ExpectedStockCard({
             <span className="text-right">Expected</span>
           </RowTableHeader>
           <RowTableBody>
-            {slotsInReadingOrder(stock.slots).map((slot) => (
+            {slotsInReadingOrder(stock.slots, { latestVisitAt }).map((slot) => (
               <ExpectedSlotRow
                 key={slot.slotCode}
                 slot={slot}
@@ -141,7 +141,15 @@ export function ExpectedStockCard({
 }
 
 function ExpectedSlotRow({
-  slot: {
+  slot,
+  latestVisitAt,
+  productName,
+}: {
+  slot: ApiExpectedSlot;
+  latestVisitAt: string | null;
+  productName: (productId: string) => string;
+}) {
+  const {
     slotCode,
     productIds,
     uncountedProductIds,
@@ -150,16 +158,8 @@ function ExpectedSlotRow({
     expectedUnits,
     missingSales,
     differentPrices,
-  },
-  latestVisitAt,
-  productName,
-}: {
-  slot: ApiExpectedSlot;
-  latestVisitAt: string | null;
-  productName: (productId: string) => string;
-}) {
+  } = slot;
   const isBelowZero = expectedUnits !== null && expectedUnits < 0;
-  const wasSkipped = lastCount !== null && lastCount.countedAt !== latestVisitAt;
   return (
     <RowTableRow className={STACKED_ROW}>
       <span className="font-mono text-mono text-ink max-sm:self-start">
@@ -169,7 +169,7 @@ function ExpectedSlotRow({
       <div className="grid min-w-0 gap-1 text-body-sm text-muted-strong max-sm:col-span-3">
         <span className="text-ink">{productIds.map(productName).join(", ") || "No product"}</span>
         {lastCount === null ? <span>Not counted</span> : null}
-        {wasSkipped ? (
+        {lastCount && wasSkipped(slot, { latestVisitAt }) ? (
           <span>
             Counted {formatShortDate(lastCount.countedAt)}
             {missingSales ? `. ${describeMissingSales({ missingSales, countedAt: lastCount.countedAt })}` : null}

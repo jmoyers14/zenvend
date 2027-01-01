@@ -2,11 +2,13 @@ import { describe, expect, it } from "bun:test";
 import type { ApiExpectedSlot } from "../../apiTypes.ts";
 import { describeMissingSales, slotsInReadingOrder } from "./expectedStock.ts";
 
+const DEC_28 = "2026-12-28T18:00:00.000Z";
+
 const slot = (slotCode: string, over: Partial<ApiExpectedSlot> = {}): ApiExpectedSlot => ({
   slotCode,
   productIds: ["product-1"],
   uncountedProductIds: [],
-  lastCount: { countedAt: "2026-12-28T18:00:00.000Z", unitsLeft: 4 },
+  lastCount: { countedAt: DEC_28, unitsLeft: 4 },
   unitsSold: 0,
   expectedUnits: 4,
   missingSales: null,
@@ -32,7 +34,23 @@ describe("slotsInReadingOrder", () => {
       slot("140", { differentPrices: [differentPrice] }),
     ];
 
-    expect(slotsInReadingOrder(slots).map(({ slotCode }) => slotCode)).toEqual(["112", "139", "141", "140", "110", "113"]);
+    const ordered = slotsInReadingOrder(slots, { latestVisitAt: DEC_28 });
+
+    expect(ordered.map(({ slotCode }) => slotCode)).toEqual(["112", "139", "141", "140", "110", "113"]);
+  });
+
+  it("puts a skipped slot first when its own sales are missing, but not every slot when they all are", () => {
+    const missingSales = { before: "2026-12-29T18:00:00.000Z", isCertain: true };
+    const skippedCount = { countedAt: "2026-12-10T18:00:00.000Z", unitsLeft: 4 };
+    const slots = [
+      slot("110", { missingSales }),
+      slot("112", { lastCount: skippedCount }),
+      slot("113", { lastCount: skippedCount, missingSales }),
+    ];
+
+    const ordered = slotsInReadingOrder(slots, { latestVisitAt: DEC_28 });
+
+    expect(ordered.map(({ slotCode }) => slotCode)).toEqual(["113", "110", "112"]);
   });
 });
 
