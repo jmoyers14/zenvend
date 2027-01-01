@@ -420,7 +420,7 @@ export const buildMachine = (over: Partial<Machine> = {}): Machine => ({
   ...over,
 });
 
-export class FakeMachineRepository 
+export class FakeMachineRepository
   implements Pick<MachineRepository, "findByCardReader" | "findByIdIncludingDeleted">
 {
   private readonly rows: Array<{ orgId: string; machine: Machine }> = [];
