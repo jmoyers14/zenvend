@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import {
   FakeFailedSaleRepository,
+  FakeMachineRepository,
   FakeSaleRepository,
   FakeSalesConnectionRepository,
   RecordingLogger,
@@ -28,6 +29,7 @@ const MEBIBYTE = 1024 * 1024;
 
 let sales: FakeSaleRepository;
 let failedSales: FakeFailedSaleRepository;
+let machines: FakeMachineRepository;
 let connections: FakeSalesConnectionRepository;
 let logger: RecordingLogger;
 
@@ -40,7 +42,7 @@ const post = async (
   }: { login?: typeof LOGIN_1 | null; headers?: Record<string, string>; path?: string } = {},
 ) => {
   const authorization = login && `Basic ${btoa(`${login.username}:${login.password}`)}`;
-  const service = new SeedLiveIngestService(connections, sales, failedSales, logger);
+  const service = new SeedLiveIngestService(connections, sales, failedSales, machines, logger);
   return service.receive(
     new Request(`https://worker.local${path}`, {
       method: "POST",
@@ -60,6 +62,7 @@ const expectNoCardDataStored = (): void => {
 beforeEach(async () => {
   sales = new FakeSaleRepository();
   failedSales = new FakeFailedSaleRepository();
+  machines = new FakeMachineRepository();
   connections = new FakeSalesConnectionRepository();
   logger = new RecordingLogger();
   for (const [orgId, login] of [["org_1", LOGIN_1], ["org_2", LOGIN_2]] as const) {
@@ -68,8 +71,77 @@ beforeEach(async () => {
   }
 });
 
+describe("SeedLiveIngestService: the reader's machine", () => {
+  // SAMPLE_ROW's reader, and when it sold.
+  const cardReader = { provider: "cantaloupe", deviceId: "VJ300320551" } as const;
+  const SOLD_AT = "2026-12-30T19:33:49.000Z";
+
+  it.each([
+    ["at the moment the reader was linked", SOLD_AT, "residents"],
+    ["after the reader was linked", "2026-12-29T00:00:00.000Z", "residents"],
+    ["before the reader was linked, like an old imported one", "2026-12-30T19:33:50.000Z", null],
+    ["by a reader with no link date", null, null],
+  ])("handles a sale made %s", async (_when, linkedAt, machineId) => {
+    machines.link("org_1", { machineId: "residents", cardReader, linkedAt });
+
+    expect((await post(SAMPLE_ROW)).status).toBe(200);
+
+    expect(sales.saved).toMatchObject([{ machineId }]);
+  });
+
+  it("ignores another org's link to the same reader", async () => {
+    machines.link("org_2", { machineId: "theirs", cardReader, linkedAt: SOLD_AT });
+
+    await post(SAMPLE_ROW);
+
+    expect(sales.saved).toMatchObject([{ orgId: "org_1", machineId: null }]);
+  });
+
+  it("finds a link made while the sale was being saved", async () => {
+    const record = sales.record.bind(sales);
+    sales.record = async (...args) => {
+      const result = await record(...args);
+      // Its own sweep for this reader's sales ran just before this one was saved.
+      machines.link("org_1", { machineId: "residents", cardReader, linkedAt: SOLD_AT });
+      return result;
+    };
+
+    await post(SAMPLE_ROW);
+
+    expect(sales.saved).toMatchObject([{ machineId: "residents" }]);
+  });
+
+  it("leaves a sale where a newer link put it", async () => {
+    machines.link("org_1", { machineId: "old", cardReader, linkedAt: SOLD_AT });
+    const find = machines.findByCardReader.bind(machines);
+    machines.findByCardReader = async (...args) => {
+      const stale = await find(...args);
+      sales.saved[0]!.machineId = "new";
+      return stale;
+    };
+
+    await post(SAMPLE_ROW);
+
+    expect(sales.saved).toMatchObject([{ machineId: "new" }]);
+  });
+
+  it("attaches on redelivery a sale whose first delivery stopped before its machine was found", async () => {
+    machines.link("org_1", { machineId: "residents", cardReader, linkedAt: SOLD_AT });
+    const find = machines.findByCardReader.bind(machines);
+    machines.findByCardReader = async () => {
+      throw new Error("database down");
+    };
+    expect((await post(SAMPLE_ROW)).status).toBe(500);
+    machines.findByCardReader = find;
+
+    expect((await post(SAMPLE_ROW)).status).toBe(200);
+
+    expect(sales.saved).toMatchObject([{ machineId: "residents" }]);
+  });
+});
+
 describe("SeedLiveIngestService: saving", () => {
-  it("saves a sale to the login's org, attached to no machine", async () => {
+  it("saves a sale to the login's org, attached to no machine when its reader isn't linked", async () => {
     expect((await post(SAMPLE_ROW)).status).toBe(200);
 
     expect(sales.saved).toEqual([
