@@ -55,7 +55,7 @@ const PATTERN_BY_COLUMN: Record<number, RegExp> = {
 };
 
 const ITEM = /^([^()$]+)\(\$(\d{1,5}\.\d{1,2})\)$/;
-const SURCHARGE_LABEL = "Two-Tier Pricing";
+export const SURCHARGE_LABEL = "Two-Tier Pricing";
 // 8 or more digits, or digits beside mask characters. Fixed counts, not `+`: runs take quadratic time.
 const CARD_LIKE = /(\d[ -]?){8}|([*•]|#{2}|[xX]{4})[ -]*\d{2}|\d{2}[ -]*([*•]|#{2}|[xX]{4})/;
 
@@ -70,10 +70,11 @@ export function translateReport(csv: string): TranslatedRow[] {
   return csv
     .split(/\r\n|\r|\n/)
     .filter((line) => line.trim() !== "")
-    .map((line) => translateRow(csvCells(line)));
+    .map((line) => translateCells(csvCells(line)));
 }
 
-function translateRow(cells: string[]): TranslatedRow {
+/** Reads one row, in the column order of the report Seed Live sends. */
+export function translateCells(cells: string[]): TranslatedRow {
   const columnCount = cells.length;
   const reading = readSale(cells);
   if ("sale" in reading) {
@@ -161,7 +162,7 @@ function itemEntries(text: string): string[] {
 }
 
 /** Works on the digits, because `4.35 * 100` is 434.99999999999994. */
-function centsFrom(money: string): number {
+export function centsFrom(money: string): number {
   const [dollars = "", cents = ""] = money.split(".");
   return Number.parseInt(dollars + cents.padEnd(2, "0"), 10);
 }
@@ -184,7 +185,7 @@ function readInstant(date: string, time: string): string | null {
  * Decides both the reply and whether a failed row keeps its transaction number.
  * A card id can look like one, so its neighbours must look right too.
  */
-function isSaleIdentifiable(cells: string[]): boolean {
+export function isSaleIdentifiable(cells: string[]): boolean {
   return (
     cells.length >= REQUIRED_COLUMN_COUNT &&
     DEVICE.test(cells[COLUMN.device]!) &&

@@ -10,6 +10,7 @@ import {
   RecordingLogger,
 } from "../../test-support/fakes.ts";
 import { SaleEmailScheduler } from "../../jobs/sendSaleEmail/SaleEmailScheduler.ts";
+import { SaleRecorder } from "./SaleRecorder.ts";
 import { SeedLiveIngestService } from "./SeedLiveIngestService.ts";
 import { hashPassword } from "./login.ts";
 
@@ -51,9 +52,8 @@ const post = async (
   const authorization = login && `Basic ${btoa(`${login.username}:${login.password}`)}`;
   const service = new SeedLiveIngestService(
     connections,
-    sales,
+    new SaleRecorder(sales, machines),
     failedSales,
-    machines,
     new SaleEmailScheduler(memberships, jobs, queue, logger),
     logger,
   );
