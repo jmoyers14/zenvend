@@ -103,6 +103,16 @@ describe("ExpectedStockCard", () => {
 
     expect(text).toContain("2 units sold under codes that match no slot");
     expect(text).toContain("0042 (2)");
+    expect(text).toContain("Not taken off any slot below");
+  });
+
+  test("doesn't point at slots below when an earlier reader's codes show without a table", () => {
+    const text = textOf(
+      stock({ lastSoldAt: null, slots: [], unmatchedCodes: [{ reportedSlotCode: "0042", unitsSold: 2 }] }),
+    );
+
+    expect(text).toContain("0042 (2)");
+    expect(text).not.toContain("below");
   });
 
   test("gives the transactions it doesn't recognize", () => {

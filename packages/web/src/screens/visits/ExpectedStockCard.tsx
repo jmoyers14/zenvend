@@ -97,7 +97,8 @@ export function ExpectedStockCard({
           title={`${plural(unmatchedUnits, { one: "unit", many: "units" })} sold under codes that match no slot`}
           action={matchCodesLink}
         >
-          Not taken off any slot below. Codes:{" "}
+          {lastSoldAt ? "Not taken off any slot below. " : null}
+          Codes:{" "}
           {unmatchedCodes.map(({ reportedSlotCode, unitsSold }) => `${reportedSlotCode} (${unitsSold})`).join(", ")}
         </Alert>
       ) : null}
