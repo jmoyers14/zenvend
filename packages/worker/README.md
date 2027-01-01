@@ -19,7 +19,16 @@ The service is deployed `--allow-unauthenticated` because Clerk cannot present a
 Google credential, and Cloud Run IAM gates a whole service rather than a path.
 All the guards therefore live in the app.
 
-In `src/ingest`, each source has a folder named after its route, and only shared code sits at the top.
+## Where code goes
+
+The top level of `src` is only for how work arrives (`ingest/`) and runs (`jobs/`),
+plus shared setup and test support. No top-level folder is named after a feature.
+
+- **`ingest/`** has one folder per outside source, named after its route.
+- **`jobs/`** has one folder per kind of job, holding everything about it, including
+  any code that exists only to schedule it.
+
+Only shared code sits directly in `ingest/` or `jobs/`.
 
 ## The pipeline
 
@@ -103,8 +112,7 @@ default.
 
 Webhook ingestion is the first workload here, not the only intended one. A
 future Cantaloupe CSV import or a scheduled report rollup belongs here too, as a
-new handler family under `src/jobs/handlers/` plus a `JOB_TYPES` entry — no new
-package.
+new folder under `src/jobs/` plus a `JOB_TYPES` entry — no new package.
 
 ## Local development
 

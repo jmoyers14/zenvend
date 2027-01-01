@@ -25,8 +25,8 @@ import {
  * Webhook ingestion (Clerk) is the first workload to live here, but the worker
  * is deliberately NOT "the webhook service": future non-webhook jobs (the
  * Cantaloupe CSV import, scheduled report rollups) belong here too, as new
- * handler families under `jobs/handlers/` and, if they need an inbound trigger,
- * new routes — no new package.
+ * folders under `jobs/` and, if they need an inbound trigger, new routes — no new
+ * package.
  *
  * Ingestion lives here rather than in the api for a concrete reason too:
  * `Bun.serve` hands the fetch handler a web `Request`, which is exactly what
