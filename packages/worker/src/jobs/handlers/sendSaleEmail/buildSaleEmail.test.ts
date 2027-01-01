@@ -96,10 +96,12 @@ describe("buildSaleEmail", () => {
   });
 
   it("says what Zenvend charges when the price differs", () => {
-    const { subject, text } = build({ items: [{ reportedSlotCode: "0012", priceCents: 300 }], totalCents: 300 });
+    const cheaper = { ...planogram, slots: [slot("12", "alani", 300)] };
 
-    expect(subject).toBe("$3.00 · Alani Nu Pink Slush");
-    expect(text).toContain("slot 12: $3.00\nZenvend has $3.50 for this slot.\n");
+    const { subject, text } = build({}, { planograms: [cheaper] });
+
+    expect(subject).toBe("$3.50 · Alani Nu Pink Slush");
+    expect(text).toContain("slot 12: $3.50\nZenvend has $3.00 for this slot.\n");
     expect(build().text).not.toContain("Zenvend has");
   });
 
