@@ -5,6 +5,7 @@ import { formatMissingSince, slotsInReadingOrder } from "./expectedStock.ts";
 const slot = (slotCode: string, over: Partial<ApiExpectedSlot> = {}): ApiExpectedSlot => ({
   slotCode,
   productIds: ["product-1"],
+  uncountedProductIds: [],
   lastCount: { countedAt: "2026-12-28T18:00:00.000Z", unitsLeft: 4 },
   unitsSold: 0,
   expectedUnits: 4,
@@ -27,10 +28,11 @@ describe("slotsInReadingOrder", () => {
       slot("112", { expectedUnits: -1 }),
       slot("113", { lastCount: null, expectedUnits: null }),
       slot("139", { unitsSold: 1, expectedUnits: 3 }),
+      slot("141", { expectedUnits: null, uncountedProductIds: ["product-2"] }),
       slot("140", { differentPrices: [differentPrice] }),
     ];
 
-    expect(slotsInReadingOrder(slots).map(({ slotCode }) => slotCode)).toEqual(["112", "139", "140", "110", "113"]);
+    expect(slotsInReadingOrder(slots).map(({ slotCode }) => slotCode)).toEqual(["112", "139", "141", "140", "110", "113"]);
   });
 });
 

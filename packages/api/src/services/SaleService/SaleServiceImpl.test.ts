@@ -295,7 +295,7 @@ describe("SaleService", () => {
 
     it("names the planogram's product in a slot the count left empty", async () => {
       const { id } = seedMachine(["5"]);
-      seedPlanogram(id, { effectiveFrom: DEC_10, prices: { "5": 200 } });
+      seedPlanogram(id, { effectiveFrom: DEC_29, prices: { "5": 200 } });
       visit(id, DEC_28, [{ slotCode: "5", productId: "discontinued", left: 0 }]);
       await sell(id, "0005", 200, DEC_10);
 
@@ -310,6 +310,61 @@ describe("SaleService", () => {
       await sell(id, "0005", 200, DEC_29);
 
       expect(await slotOf(id, "5")).toMatchObject({ unitsSold: 3, expectedUnits: -2 });
+    });
+
+    describe("a mixed slot counted only in part", () => {
+      const seedMixedSlot = (machineId: string, effectiveFrom: string, productIds: string[]) =>
+        planograms.seed(ORG, {
+          machineId,
+          effectiveFrom,
+          slots: productIds.map((productId) => ({ slotCode: "5", productId, par: 10, priceCents: 200 })),
+        });
+
+      it("shows left and sold, names the product without a count, and expects no number", async () => {
+        const { id } = seedMachine(["5"]);
+        seedMixedSlot(id, DEC_10, ["cola", "lemonade"]);
+        visit(id, DEC_10, [{ slotCode: "5", productId: "cola", left: 5 }, { slotCode: "5", productId: "lemonade", left: 5 }]);
+        visit(id, DEC_28, [{ slotCode: "5", productId: "cola", left: 2 }]);
+        for (let unit = 0; unit < 3; unit += 1) {
+          await sell(id, "0005", 200, DEC_29);
+        }
+
+        expect(await slotOf(id, "5")).toMatchObject({
+          productIds: ["cola", "lemonade"],
+          uncountedProductIds: ["lemonade"],
+          lastCount: { countedAt: DEC_28, unitsLeft: 2 },
+          unitsSold: 3,
+          expectedUnits: null,
+        });
+      });
+
+      it("goes by the planogram at the count, not one that came later", async () => {
+        const { id } = seedMachine(["5"]);
+        seedMixedSlot(id, DEC_10, ["cola"]);
+        seedMixedSlot(id, DEC_29, ["cola", "lemonade"]);
+        visit(id, DEC_28, [{ slotCode: "5", productId: "cola", left: 2 }]);
+        await sell(id, "0005", 200, DEC_30);
+
+        expect(await slotOf(id, "5")).toMatchObject({ uncountedProductIds: [], expectedUnits: 1 });
+      });
+
+      it("uses the layout the visit itself saved, which can start moments after its minute-precise time", async () => {
+        const { id } = seedMachine(["5"]);
+        seedMixedSlot(id, DEC_10, ["cola", "lemonade"]);
+        seedMixedSlot(id, "2026-12-28T18:00:30.001Z", ["cola"]);
+        visit(id, DEC_28, [{ slotCode: "5", productId: "cola", left: 2 }]);
+        await sell(id, "0005", 200, DEC_29);
+
+        expect(await slotOf(id, "5")).toMatchObject({ uncountedProductIds: [], expectedUnits: 1 });
+      });
+
+      it("has nothing uncounted in a slot with no count at all", async () => {
+        const { id } = seedMachine(["5"]);
+        seedMixedSlot(id, DEC_10, ["cola", "lemonade"]);
+        await sell(id, "0005", 200, DEC_29);
+
+        expect(await slotOf(id, "5")).toMatchObject({ lastCount: null, uncountedProductIds: [] });
+      });
     });
 
     it("lists the units whose code has no slot, including one mapped to a slot that's gone", async () => {

@@ -10,6 +10,7 @@ const DEC_29 = "2026-12-29T18:00:00.000Z";
 const slot = (over: Partial<ApiExpectedSlot> = {}): ApiExpectedSlot => ({
   slotCode: "110",
   productIds: ["Pretzels"],
+  uncountedProductIds: [],
   lastCount: { countedAt: DEC_28, unitsLeft: 4 },
   unitsSold: 1,
   expectedUnits: 3,
@@ -71,6 +72,19 @@ describe("ExpectedStockCard", () => {
     expect(text).toContain("Not counted");
     expect(text).toContain("Sold: 2");
     expect(text).toContain("Expected: —");
+  });
+
+  test("names the products a partly counted slot has no count for, and gives no expected number", () => {
+    const partlyCounted = slot({
+      productIds: ["Pretzels", "Popcorn"],
+      uncountedProductIds: ["Popcorn"],
+      expectedUnits: null,
+    });
+    const text = textOf(stock({ slots: [partlyCounted] }));
+
+    expect(text).toContain("Partly counted No count for Popcorn");
+    expect(text).toContain("Left: 4 Sold: 1 Expected: —");
+    expect(text).not.toContain("Not counted");
   });
 
   test("says which sales are missing", () => {

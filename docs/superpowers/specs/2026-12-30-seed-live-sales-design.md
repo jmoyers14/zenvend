@@ -320,6 +320,10 @@ A slot whose count is older than the machine's latest visit shows its own date. 
 slot never counted shows "Not counted". A linked reader with no sales yet shows
 "No sales received yet" and no expected numbers.
 
+A mixed slot is **partly counted** when that visit has no count for a product the
+planogram had in the slot at the time. It shows left and sold but no expected number,
+names the products without a count, and is listed with the slots that come first.
+
 ### The gap
 
 For each slot and each pair of consecutive visits, reported sold covers `soldAt`

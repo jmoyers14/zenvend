@@ -142,7 +142,16 @@ export function ExpectedStockCard({
 }
 
 function ExpectedSlotRow({
-  slot: { slotCode, productIds, lastCount, unitsSold, expectedUnits, salesMissingBefore, differentPrices },
+  slot: {
+    slotCode,
+    productIds,
+    uncountedProductIds,
+    lastCount,
+    unitsSold,
+    expectedUnits,
+    salesMissingBefore,
+    differentPrices,
+  },
   latestVisitAt,
   productName,
 }: {
@@ -167,6 +176,14 @@ function ExpectedSlotRow({
             {salesMissingBefore
               ? `; sales before ${formatMissingSince({ firstSoldAt: salesMissingBefore, countedAt: lastCount.countedAt })} are missing`
               : null}
+          </span>
+        ) : null}
+        {uncountedProductIds.length > 0 ? (
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Badge size="sm" tone="warning">
+              Partly counted
+            </Badge>
+            No count for {uncountedProductIds.map(productName).join(", ")}
           </span>
         ) : null}
         {differentPrices.map(({ priceCents, slotPriceCents, unitsSold: unitsAtPrice }) => (

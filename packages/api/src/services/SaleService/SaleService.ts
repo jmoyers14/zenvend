@@ -35,13 +35,18 @@ export interface SalesNeedingAttention {
 /** What one slot should hold now: what its last count left, less what has sold since. */
 export interface ExpectedSlot {
   slotCode: string;
-  /** What the last count left in it, or the planogram's products when that was nothing. */
+  /** What the last count left in it and what it skipped, or the planogram's products when it left nothing. */
   productIds: string[];
+  /** Products the slot held at its last count that the visit has no line for. Any at all means it was partly counted. */
+  uncountedProductIds: string[];
   /** The latest visit that counted this slot, which may be older than the machine's. Null when none has. */
   lastCount: { countedAt: string; unitsLeft: number } | null;
   /** Since the last count, or ever when there is none. */
   unitsSold: number;
-  /** Below zero when more sold than was left: a count, a mapping or a restock is wrong. */
+  /**
+   * Null without a full count. Below zero when more sold than was left: a
+   * count, a mapping or a restock is wrong.
+   */
   expectedUnits: number | null;
   /** Set when the card reader's first sale is after this slot's count, so `unitsSold` may be short. */
   salesMissingBefore: string | null;

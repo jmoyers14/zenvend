@@ -181,6 +181,26 @@ const buildUnmatchedCodes = (items: SoldItem[]): ExpectedStock["unmatchedCodes"]
     .sort((a, b) => a.reportedSlotCode.localeCompare(b.reportedSlotCode));
 };
 
+const MINUTE_MS = 60_000;
+
+/**
+ * What the planogram put in the slot at the count. Visits are timed to the
+ * minute, so a layout saved with one can start later in that same minute.
+ */
+const productIdsAtCount = ({
+  slotCode,
+  countedAt,
+  planograms,
+}: {
+  slotCode: string;
+  countedAt: string;
+  planograms: Planogram[];
+}): string[] => {
+  const minuteStartMs = Math.floor(Date.parse(countedAt) / MINUTE_MS) * MINUTE_MS;
+  const minuteEnd = new Date(minuteStartMs + MINUTE_MS - 1).toISOString();
+  return slotWhenSold({ slotCode, soldAt: minuteEnd, planograms })?.productIds ?? [];
+};
+
 /** `items` and `planograms` are newest first, `visits` oldest first. */
 const buildExpectedSlot = ({
   slotCode,
@@ -201,14 +221,26 @@ const buildExpectedSlot = ({
   const unitsLeft = lines.reduce((total, line) => total + levelAfter(line), 0);
   const itemsSince = items.filter(({ soldAt }) => isSoldAfter({ soldAt, countedAt }));
 
+  const uncountedProductIds =
+    countedAt === null
+      ? []
+      : productIdsAtCount({ slotCode, countedAt, planograms }).filter(
+          (productId) => !lines.some((line) => line.productId === productId),
+        );
+  const isFullyCounted = countedAt !== null && uncountedProductIds.length === 0;
+
   const stockedLines = lines.filter((line) => levelAfter(line) > 0);
   const plannedSlots = planograms[0]?.slots.filter((slot) => slot.slotCode === slotCode) ?? [];
   return {
     slotCode,
-    productIds: (stockedLines.length > 0 ? stockedLines : plannedSlots).map(({ productId }) => productId),
+    productIds:
+      stockedLines.length > 0
+        ? [...stockedLines.map(({ productId }) => productId), ...uncountedProductIds]
+        : plannedSlots.map(({ productId }) => productId),
+    uncountedProductIds,
     lastCount: countedAt === null ? null : { countedAt, unitsLeft },
     unitsSold: itemsSince.length,
-    expectedUnits: countedAt === null ? null : unitsLeft - itemsSince.length,
+    expectedUnits: isFullyCounted ? unitsLeft - itemsSince.length : null,
     salesMissingBefore: missingBefore({ firstSoldAt, countedAt }),
     differentPrices: buildPrices({ items: itemsSince, slotCode, planograms }).filter(({ isDifferent }) => isDifferent),
   };
