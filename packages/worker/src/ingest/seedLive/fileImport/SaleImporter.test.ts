@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-import { FakeFailedSaleRepository, FakeMachineRepository, FakeSaleRepository } from "../../test-support/fakes.ts";
-import { cardSaleRows, exportFile, exportRow } from "../../test-support/lineItemExport.ts";
+import { FakeFailedSaleRepository, FakeMachineRepository, FakeSaleRepository } from "../../../test-support/fakes.ts";
+import { cardSaleRows, exportFile, exportRow } from "../../../test-support/lineItemExport.ts";
 import { SaleImporter } from "./SaleImporter.ts";
-import { SaleRecorder } from "./SaleRecorder.ts";
+import { SaleRecorder } from "../SaleRecorder.ts";
 import { translateLineItemExport } from "./lineItemExport.ts";
 
 // exportRow's reader, and when it sold.

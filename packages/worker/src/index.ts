@@ -1,7 +1,7 @@
 import { container } from "./container.ts";
 import { createRequestHandler } from "./routes.ts";
 import { ClerkIngestService } from "./ingest/clerk/ClerkIngestService.ts";
-import { SeedLiveIngestService } from "./ingest/seedLive/SeedLiveIngestService.ts";
+import { SeedLiveIngestService } from "./ingest/seedLive/delivery/SeedLiveIngestService.ts";
 import { JobRunner } from "./jobs/runJob.ts";
 import {
   TASK_AUTHENTICATOR_TOKEN,

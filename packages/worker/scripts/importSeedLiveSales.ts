@@ -9,12 +9,12 @@
  */
 import { parseArgs } from "node:util";
 import { container } from "../src/container.ts";
-import { type ReaderPreview, SaleImporter } from "../src/ingest/seedLive/SaleImporter.ts";
+import { type ReaderPreview, SaleImporter } from "../src/ingest/seedLive/fileImport/SaleImporter.ts";
 import {
   type ExportedTransaction,
   translateLineItemExport,
   UnexpectedColumnsError,
-} from "../src/ingest/seedLive/lineItemExport.ts";
+} from "../src/ingest/seedLive/fileImport/lineItemExport.ts";
 import { assertWritable, connectForOrg, fail, orgIdFrom } from "./orgDatabase.ts";
 
 const UNATTACHED_REASONS = {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { TaskAuthenticator } from "@zenvend/platform";
 import { createRequestHandler, type RouterDeps } from "./routes.ts";
 import type { ClerkIngestService } from "./ingest/clerk/ClerkIngestService.ts";
-import type { SeedLiveIngestService } from "./ingest/seedLive/SeedLiveIngestService.ts";
+import type { SeedLiveIngestService } from "./ingest/seedLive/delivery/SeedLiveIngestService.ts";
 import type { JobRunner } from "./jobs/runJob.ts";
 
 const deps = (overrides: Partial<RouterDeps> = {}): RouterDeps => ({

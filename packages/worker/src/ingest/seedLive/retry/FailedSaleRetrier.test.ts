@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-import { FakeFailedSaleRepository, FakeMachineRepository, FakeSaleRepository } from "../../test-support/fakes.ts";
+import { FakeFailedSaleRepository, FakeMachineRepository, FakeSaleRepository } from "../../../test-support/fakes.ts";
 import { FailedSaleRetrier } from "./FailedSaleRetrier.ts";
-import { SaleRecorder } from "./SaleRecorder.ts";
+import { SaleRecorder } from "../SaleRecorder.ts";
 
 // Kept under rules the translator no longer has: it reads these cells now.
 const FIXED_CELLS = ["VJ000000001", "23466047620", "C", "", "1.50", "0140($1.50)", "1.0", "12/30/2026", "19:33:49"];

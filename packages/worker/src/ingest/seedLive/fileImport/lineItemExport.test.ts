@@ -6,8 +6,8 @@ import {
   exportFile,
   exportRow,
   MASKED_CARD,
-} from "../../test-support/lineItemExport.ts";
-import { translateReport } from "./cantaloupeTranslator.ts";
+} from "../../../test-support/lineItemExport.ts";
+import { translateReport } from "../cantaloupeTranslator.ts";
 import { type ExportedTransaction, translateLineItemExport } from "./lineItemExport.ts";
 
 const only = (...rows: string[]): ExportedTransaction => {

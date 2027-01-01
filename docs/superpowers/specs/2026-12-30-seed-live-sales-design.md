@@ -381,8 +381,10 @@ how many, with a link to choose its machine.
 - `packages/platform`: the `Sale`, `FailedSale` and `SalesConnection` models and their
   repositories, `Machine.slotCodeMappings`,
   `Machine.cardReaderLinkedAt`.
-- `packages/worker`: the route, login check, Cantaloupe translator and save, under
-  `src/ingest/seedLive/`; the create-login, import and retry scripts.
+- `packages/worker`: under `src/ingest/seedLive/`, the Cantaloupe translator and save, with
+  a folder for each path: `delivery/` (login check and live deliveries), `fileImport/` and
+  `retry/`. The route is in `src/routes.ts`, and the create-login, import and retry scripts
+  are in `scripts/`.
 - `packages/api`: a `SaleService` for matching, expected stock and the gap,
   with tRPC queries. Its doc comment says it covers reported sales only; the P&L's
   units sold come from counts. The linking and mapping mutations belong to `MachineService`.

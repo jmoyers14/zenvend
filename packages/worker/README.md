@@ -30,6 +30,11 @@ plus shared setup and test support. No top-level folder is named after a feature
 
 Only shared code sits directly in `ingest/` or `jobs/`.
 
+Inside a source's folder, when work arrives by more than one path, each path has its
+own folder and only shared code sits at the top. A path's folder may use the shared
+files but never another path's folder. In `ingest/seedLive/`, the paths are `delivery/`
+(what Seed Live posts), `fileImport/` (an exported file) and `retry/` (failed sales).
+
 ## The pipeline
 
 ```

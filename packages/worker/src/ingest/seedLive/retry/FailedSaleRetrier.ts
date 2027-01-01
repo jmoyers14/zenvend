@@ -1,7 +1,7 @@
 import { inject, injectable } from "tsyringe";
 import { FAILED_SALE_REPOSITORY_TOKEN, type FailedSaleRepository } from "@zenvend/platform";
-import { SaleRecorder } from "./SaleRecorder.ts";
-import { type ReportedSale, translateCells } from "./cantaloupeTranslator.ts";
+import { SaleRecorder } from "../SaleRecorder.ts";
+import { type ReportedSale, translateCells } from "../cantaloupeTranslator.ts";
 
 export interface RetryableSales {
   /** Failed rows the translator can read now. */

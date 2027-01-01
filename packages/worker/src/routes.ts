@@ -1,6 +1,6 @@
 import type { TaskAuthenticator } from "@zenvend/platform";
 import type { ClerkIngestService } from "./ingest/clerk/ClerkIngestService.ts";
-import type { SeedLiveIngestService } from "./ingest/seedLive/SeedLiveIngestService.ts";
+import type { SeedLiveIngestService } from "./ingest/seedLive/delivery/SeedLiveIngestService.ts";
 import type { JobRunner } from "./jobs/runJob.ts";
 
 /**

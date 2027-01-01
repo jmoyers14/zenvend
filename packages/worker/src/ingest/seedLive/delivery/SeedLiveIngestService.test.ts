@@ -8,9 +8,9 @@ import {
   FakeSalesConnectionRepository,
   FakeTaskQueue,
   RecordingLogger,
-} from "../../test-support/fakes.ts";
-import { SaleEmailScheduler } from "../../jobs/sendSaleEmail/SaleEmailScheduler.ts";
-import { SaleRecorder } from "./SaleRecorder.ts";
+} from "../../../test-support/fakes.ts";
+import { SaleEmailScheduler } from "../../../jobs/sendSaleEmail/SaleEmailScheduler.ts";
+import { SaleRecorder } from "../SaleRecorder.ts";
 import { SeedLiveIngestService } from "./SeedLiveIngestService.ts";
 import { hashPassword } from "./login.ts";
 

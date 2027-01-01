@@ -8,7 +8,7 @@
  */
 import { parseArgs } from "node:util";
 import { container } from "../src/container.ts";
-import { FailedSaleRetrier } from "../src/ingest/seedLive/FailedSaleRetrier.ts";
+import { FailedSaleRetrier } from "../src/ingest/seedLive/retry/FailedSaleRetrier.ts";
 import { assertWritable, connectForOrg, fail, orgIdFrom } from "./orgDatabase.ts";
 
 const { values: options, positionals } = parseArgs({

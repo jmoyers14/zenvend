@@ -8,10 +8,10 @@ import {
   type SalesConnection,
   type SalesConnectionRepository,
 } from "@zenvend/platform";
-import { SaleEmailScheduler } from "../../jobs/sendSaleEmail/SaleEmailScheduler.ts";
-import type { IngestResult } from "../IngestResult.ts";
-import { SaleRecorder } from "./SaleRecorder.ts";
-import { type ReportedSale, translateReport, type TranslatedRow } from "./cantaloupeTranslator.ts";
+import { SaleEmailScheduler } from "../../../jobs/sendSaleEmail/SaleEmailScheduler.ts";
+import type { IngestResult } from "../../IngestResult.ts";
+import { SaleRecorder } from "../SaleRecorder.ts";
+import { type ReportedSale, translateReport, type TranslatedRow } from "../cantaloupeTranslator.ts";
 import { basicLoginFrom, hashPassword, isPasswordCorrect } from "./login.ts";
 
 const MAX_BODY_BYTES = 1024 * 1024;

@@ -6,8 +6,8 @@ import {
   SALE_REPOSITORY_TOKEN,
   type SaleRepository,
 } from "@zenvend/platform";
-import { type SaleAttachment, SaleRecorder } from "./SaleRecorder.ts";
-import type { ReportedSale } from "./cantaloupeTranslator.ts";
+import { type SaleAttachment, SaleRecorder } from "../SaleRecorder.ts";
+import type { ReportedSale } from "../cantaloupeTranslator.ts";
 import type { ExportedTransaction } from "./lineItemExport.ts";
 
 export interface NewSale {

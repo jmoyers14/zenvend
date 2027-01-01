@@ -1,6 +1,6 @@
 import type { FailedSaleInput } from "@zenvend/platform";
-import { type ReportedSale, SURCHARGE_LABEL, centsFrom, isSaleIdentifiable, translateCells } from "./cantaloupeTranslator.ts";
-import { csvCells } from "./csvCells.ts";
+import { type ReportedSale, SURCHARGE_LABEL, centsFrom, isSaleIdentifiable, translateCells } from "../cantaloupeTranslator.ts";
+import { csvCells } from "../csvCells.ts";
 import { instantFromPacific } from "./pacificTime.ts";
 
 /** One transaction in the file, from every row with its number. */

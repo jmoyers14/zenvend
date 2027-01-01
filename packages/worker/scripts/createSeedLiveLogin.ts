@@ -9,7 +9,7 @@
 import { parseArgs } from "node:util";
 import { SALES_CONNECTION_REPOSITORY_TOKEN, type SalesConnectionRepository } from "@zenvend/platform";
 import { container } from "../src/container.ts";
-import { buildLogin, hashPassword } from "../src/ingest/seedLive/login.ts";
+import { buildLogin, hashPassword } from "../src/ingest/seedLive/delivery/login.ts";
 import { assertWritable, connectForOrg, fail, orgIdFrom } from "./orgDatabase.ts";
 
 const { values: options, positionals } = parseArgs({
