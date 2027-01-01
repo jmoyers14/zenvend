@@ -24,6 +24,7 @@ import type { InventoryService } from "./services/InventoryService/InventoryServ
 import type { StorageCountService } from "./services/StorageCountService/StorageCountService.ts";
 import type { InventoryReportService } from "./services/InventoryReportService/InventoryReportService.ts";
 import type { PackService } from "./services/PackService/PackService.ts";
+import type { NotificationSettingsService } from "./services/NotificationSettingsService/NotificationSettingsService.ts";
 import type { MobileClientSupportService } from "./services/MobileClientSupportService/MobileClientSupportService.ts";
 
 /**
@@ -77,6 +78,7 @@ export interface Context {
     storageCountService: StorageCountService;
     inventoryReportService: InventoryReportService;
     packService: PackService;
+    notificationSettingsService: NotificationSettingsService;
     mobileClientSupportService: MobileClientSupportService;
   };
 }

@@ -1,5 +1,6 @@
 import { OrganizationProfile } from "@clerk/react";
 import { Page, PageSubtitle, PageTitle } from "../../ui.tsx";
+import { NotificationsCard } from "./NotificationsCard.tsx";
 
 // Not backed by the membership mirror: Clerk fires
 // organizationMembership.created only on accept, so a pending invitation has no
@@ -24,9 +25,10 @@ export function SettingsScreen() {
       <div className="grid gap-1">
         <PageTitle>Settings</PageTitle>
         <PageSubtitle>
-          Manage your business details and who has access to it.
+          Manage your notifications, your business details and who has access to it.
         </PageSubtitle>
       </div>
+      <NotificationsCard />
       <OrganizationProfile
         routing="hash"
         afterLeaveOrganizationUrl="/"

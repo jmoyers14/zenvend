@@ -24,4 +24,5 @@ export const INVENTORY_SERVICE_TOKEN = "InventoryService";
 export const STORAGE_COUNT_SERVICE_TOKEN = "StorageCountService";
 export const INVENTORY_REPORT_SERVICE_TOKEN = "InventoryReportService";
 export const PACK_SERVICE_TOKEN = "PackService";
+export const NOTIFICATION_SETTINGS_SERVICE_TOKEN = "NotificationSettingsService";
 export const MOBILE_CLIENT_SUPPORT_SERVICE_TOKEN = "MobileClientSupportService";

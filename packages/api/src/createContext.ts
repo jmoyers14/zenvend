@@ -22,6 +22,7 @@ import {
   STORAGE_COUNT_SERVICE_TOKEN,
   INVENTORY_REPORT_SERVICE_TOKEN,
   PACK_SERVICE_TOKEN,
+  NOTIFICATION_SETTINGS_SERVICE_TOKEN,
   MOBILE_CLIENT_SUPPORT_SERVICE_TOKEN,
 } from "./services/index.ts";
 import {
@@ -51,6 +52,7 @@ import type { InventoryService } from "./services/InventoryService/InventoryServ
 import type { StorageCountService } from "./services/StorageCountService/StorageCountService.ts";
 import type { InventoryReportService } from "./services/InventoryReportService/InventoryReportService.ts";
 import type { PackService } from "./services/PackService/PackService.ts";
+import type { NotificationSettingsService } from "./services/NotificationSettingsService/NotificationSettingsService.ts";
 import type { MobileClientSupportService } from "./services/MobileClientSupportService/MobileClientSupportService.ts";
 import type { Context } from "./context.ts";
 
@@ -135,6 +137,9 @@ export async function createContext(
       storageCountService: container.resolve<StorageCountService>(STORAGE_COUNT_SERVICE_TOKEN),
       inventoryReportService: container.resolve<InventoryReportService>(INVENTORY_REPORT_SERVICE_TOKEN),
       packService: container.resolve<PackService>(PACK_SERVICE_TOKEN),
+      notificationSettingsService: container.resolve<NotificationSettingsService>(
+        NOTIFICATION_SETTINGS_SERVICE_TOKEN,
+      ),
       mobileClientSupportService: container.resolve<MobileClientSupportService>(
         MOBILE_CLIENT_SUPPORT_SERVICE_TOKEN,
       ),
