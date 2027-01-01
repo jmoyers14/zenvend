@@ -264,6 +264,7 @@ function VisitFlow({
       onSuccess: (visit) => {
         queryClient.invalidateQueries({ queryKey: trpc.visits.list.pathKey() });
         queryClient.invalidateQueries({ queryKey: trpc.pnl.pathKey() });
+        queryClient.invalidateQueries({ queryKey: trpc.sales.pathKey() });
         onSaved(visit.lines.length);
       },
       onError: (e) => setError(e.message),

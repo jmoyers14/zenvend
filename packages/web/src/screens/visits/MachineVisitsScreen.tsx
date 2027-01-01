@@ -33,6 +33,7 @@ import {
 import { plural } from "../../utils/text.ts";
 import { MachineMetaLine, useLocationName } from "../machines/machineMeta.tsx";
 import { useProductName } from "../products/useProductName.ts";
+import { ExpectedStock } from "./ExpectedStockCard.tsx";
 import { ProfitKpiGrid } from "./ProfitKpiGrid.tsx";
 import {
   buildProductSales,
@@ -260,6 +261,8 @@ export function MachineVisitsScreen({ machineId }: { machineId: string }) {
         </div>
       ) : null}
 
+      <ExpectedStock machineId={machineId} />
+
       <Card className="grid gap-3 border border-line p-5">
         <h2 className="font-display text-heading text-ink">Visits</h2>
         {visits.isLoading ? <p className="text-body text-muted-strong">Loading…</p> : null}
@@ -484,10 +487,11 @@ function DeleteVisit({ visitId, countedAt }: { visitId: string; countedAt: strin
   const remove = useMutation(
     trpc.visits.remove.mutationOptions({
       onSuccess: () => {
-        // Both, and not just the list: removing a visit re-opens the interval
+        // Not just the list: removing a visit re-opens the interval
         // around it, so every derived figure downstream changes.
         queryClient.invalidateQueries({ queryKey: trpc.visits.list.pathKey() });
         queryClient.invalidateQueries({ queryKey: trpc.pnl.pathKey() });
+        queryClient.invalidateQueries({ queryKey: trpc.sales.pathKey() });
       },
     }),
   );
