@@ -104,8 +104,10 @@ For sales from before the push was turned on, or deliveries that never arrived:
 
 4. Run it again with `--apply` (plus `--allow-remote` when the database isn't local).
 
-Importing the same file twice is harmless, and a sale that is already saved is never
-changed. Nobody is emailed. The file has card data, which the script never saves or
+Importing the same file twice is harmless. A sale that is already saved is never changed,
+except that one without a machine gets its reader's, by the same link-date rule as a live
+sale; the preview counts these. If an import stops partway, run it again. Nobody is
+emailed. The file has card data, which the script never saves or
 prints, so delete the file afterwards.
 
 If one row of a sale can't be read, or its rows don't add up to its total, none of it is
@@ -114,10 +116,6 @@ only listed: after a fix to `lineItemExport.ts`, import the file again.
 
 The file's times are Pacific. In the hour that repeats when clocks go back, a sale gets
 the earlier of its two possible times.
-
-If an import stops partway, run it again. The sale it stopped on may have no machine;
-moving its reader's link date a minute earlier in the web app picks it up (saving the
-same date again does nothing).
 
 ### Retrying failed sales
 

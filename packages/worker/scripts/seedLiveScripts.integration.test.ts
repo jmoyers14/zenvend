@@ -125,6 +125,19 @@ describe.skipIf(!ENABLED)("the Seed Live scripts against MongoDB", () => {
     expect(await everything()).toEqual(afterFirst);
   }, 15_000);
 
+  it("attaches a saved sale that has no machine, after saying so in the preview", async () => {
+    const csv = exportFile(exportRow());
+    await importFile(csv, { flags: ["--apply"] });
+    await collection("sales").updateOne({}, { $set: { machineId: null } });
+
+    expect((await importFile(csv)).output).toMatch(/^ +without a machine, to attach +1$/m);
+    expect(await collection("sales").countDocuments({ machineId: null })).toBe(1);
+    expect((await importFile(csv, { flags: ["--apply"] })).output).toContain("Attached 1 already saved sale to a machine.");
+
+    const machine = await collection("machines").findOne();
+    expect(await collection("sales").findOne()).toMatchObject({ machineId: machine!._id });
+  }, 15_000);
+
   it("neither stores nor prints card details", async () => {
     const [itemRow = ""] = cardSaleRows();
     const csv = exportFile(

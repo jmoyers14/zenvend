@@ -93,15 +93,47 @@ describe("SaleImporter: the reader's machine", () => {
 });
 
 describe("SaleImporter.save", () => {
-  it("leaves a live sale as it is, though its time differs and its reader is now linked", async () => {
-    const live = { soldAt: "2026-12-30T19:33:49.000Z", machineId: null };
+  it("leaves a live sale that has a machine as it is, though its time differs", async () => {
     await importer.save("org_1", transactionsFrom(exportRow()));
-    Object.assign(sales.saved[0]!, live);
+    Object.assign(sales.saved[0]!, { soldAt: "2026-12-30T19:33:49.000Z", machineId: "old" });
+    const before = written();
     machines.link("org_1", { machineId: "residents", cardReader, linkedAt: "2026-12-01T00:00:00.000Z" });
 
-    expect(await importer.save("org_1", transactionsFrom(exportRow()))).toEqual({ addedCount: 0, keptCount: 0 });
+    expect(await importer.preview("org_1", transactionsFrom(exportRow()))).toMatchObject([{ savedToAttachCount: 0 }]);
+    expect(await importer.save("org_1", transactionsFrom(exportRow()))).toEqual({ addedCount: 0, keptCount: 0, attachedCount: 0 });
 
-    expect(sales.saved).toMatchObject([live]);
+    expect(written()).toEqual(before);
+  });
+
+  // The file says 19:33:40, and the saved copy 19:33:49.
+  it.each([
+    ["attaches", "at its own saved time", "2026-12-30T19:33:49.000Z", "residents", 1],
+    ["leaves", "after its own saved time", "2026-12-30T19:33:50.000Z", null, 0],
+  ] as const)("%s a saved sale with no machine when the reader was linked %s", async (_does, _when, linkedAt, machineId, count) => {
+    await importer.save("org_1", transactionsFrom(exportRow()));
+    sales.saved[0]!.soldAt = "2026-12-30T19:33:49.000Z";
+    const before = structuredClone(sales.saved[0]!);
+    machines.link("org_1", { machineId: "residents", cardReader, linkedAt });
+
+    expect(await importer.preview("org_1", transactionsFrom(exportRow()))).toMatchObject([{ savedToAttachCount: count }]);
+    expect(sales.saved).toEqual([before]);
+    expect(await importer.save("org_1", transactionsFrom(exportRow()))).toMatchObject({ attachedCount: count });
+
+    expect(sales.saved).toEqual([{ ...before, machineId }]);
+  });
+
+  it("repairs, when run again, an import that stopped before a sale's machine was found", async () => {
+    machines.link("org_1", { machineId: "residents", cardReader, linkedAt: SOLD_AT });
+    const find = machines.findByCardReader.bind(machines);
+    machines.findByCardReader = async () => {
+      throw new Error("database down");
+    };
+    await expect(importer.save("org_1", transactionsFrom(exportRow()))).rejects.toThrow("database down");
+    machines.findByCardReader = find;
+
+    await importer.save("org_1", transactionsFrom(exportRow()));
+
+    expect(sales.saved).toMatchObject([{ machineId: "residents" }]);
   });
 
   it("changes nothing the second time", async () => {
@@ -111,10 +143,10 @@ describe("SaleImporter.save", () => {
       exportRow({ transaction: "23466047623", total: "-1.5" }),
       ...cardSaleRows(),
     );
-    expect(await importer.save("org_1", transactions)).toEqual({ addedCount: 2, keptCount: 1 });
+    expect(await importer.save("org_1", transactions)).toEqual({ addedCount: 2, keptCount: 1, attachedCount: 0 });
     const afterFirst = written();
 
-    expect(await importer.save("org_1", transactions)).toEqual({ addedCount: 0, keptCount: 0 });
+    expect(await importer.save("org_1", transactions)).toEqual({ addedCount: 0, keptCount: 0, attachedCount: 0 });
 
     expect(written()).toEqual(afterFirst);
   });

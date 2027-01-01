@@ -2,6 +2,7 @@ import { inject, injectable } from "tsyringe";
 import {
   FAILED_SALE_REPOSITORY_TOKEN,
   type FailedSaleRepository,
+  type Sale,
   SALE_REPOSITORY_TOKEN,
   type SaleRepository,
 } from "@zenvend/platform";
@@ -27,6 +28,8 @@ export interface ReaderPreview {
   deviceId: string | null;
   newSales: NewSale[];
   alreadySavedCount: number;
+  /** How many of those have no machine but would get one. */
+  savedToAttachCount: number;
   unreadable: UnreadableTransaction[];
 }
 
@@ -34,6 +37,8 @@ export interface ImportResult {
   addedCount: number;
   /** Unreadable transactions newly kept as failed sales. */
   keptCount: number;
+  /** Sales saved before that had no machine and now have one. */
+  attachedCount: number;
 }
 
 /** Saves the transactions of an exported file that aren't saved yet. */
@@ -53,7 +58,7 @@ export class SaleImporter {
     const readers = new Map<string | null, ReaderPreview>();
     for (const transaction of transactions) {
       const deviceId = transaction.isReadable ? transaction.sale.deviceId : transaction.deviceId;
-      const reader = readers.get(deviceId) ?? { deviceId, newSales: [], alreadySavedCount: 0, unreadable: [] };
+      const reader = readers.get(deviceId) ?? { deviceId, newSales: [], alreadySavedCount: 0, savedToAttachCount: 0, unreadable: [] };
       readers.set(deviceId, reader);
 
       if (!transaction.isReadable) {
@@ -62,8 +67,10 @@ export class SaleImporter {
         continue;
       }
       const { sale } = transaction;
-      if (await this.isSaved(orgId, sale.transactionId)) {
+      const saved = await this.savedCopyOf(orgId, sale.transactionId);
+      if (saved) {
         reader.alreadySavedCount += 1;
+        reader.savedToAttachCount += (await this.canAttach(orgId, saved)) ? 1 : 0;
         continue;
       }
       reader.newSales.push({ sale, attachment: await this.recorder.attachmentFor(orgId, sale) });
@@ -72,16 +79,23 @@ export class SaleImporter {
   }
 
   /**
-   * Leaves saved sales exactly as they are, without looking for their machine
-   * again: the file's times are a few seconds off the live ones.
+   * Never changes a saved sale, except to give one a machine when it has none,
+   * as an import that stopped partway leaves it. That goes by the saved time: the
+   * file's is a few seconds off.
    */
   async save(orgId: string, transactions: ExportedTransaction[]): Promise<ImportResult> {
     const keptTransactionIds = await this.keptTransactionIds(orgId);
     let addedCount = 0;
     let keptCount = 0;
+    let attachedCount = 0;
     for (const transaction of transactions) {
       const transactionId = transaction.isReadable ? transaction.sale.transactionId : transaction.transactionId;
-      if (transactionId && (await this.isSaved(orgId, transactionId))) {
+      const saved = transactionId && (await this.savedCopyOf(orgId, transactionId));
+      if (saved) {
+        if (await this.canAttach(orgId, saved)) {
+          await this.recorder.attach(orgId, saved);
+          attachedCount += 1;
+        }
         continue;
       }
       if (!transaction.isReadable) {
@@ -97,7 +111,7 @@ export class SaleImporter {
         addedCount += 1;
       }
     }
-    return { addedCount, keptCount };
+    return { addedCount, keptCount, attachedCount };
   }
 
   /**
@@ -109,9 +123,16 @@ export class SaleImporter {
     return new Set(failedSales.flatMap(({ cells }) => cells[1] ?? []));
   }
 
-  private async isSaved(orgId: string, transactionId: string): Promise<boolean> {
-    const saved = await this.sales.findByTransaction(orgId, { source: "cantaloupe", transactionId });
-    return saved !== null;
+  private savedCopyOf(orgId: string, transactionId: string): Promise<Sale | null> {
+    return this.sales.findByTransaction(orgId, { source: "cantaloupe", transactionId });
+  }
+
+  private async canAttach(orgId: string, saved: Sale): Promise<boolean> {
+    if (saved.machineId) {
+      return false;
+    }
+    const { machineId } = await this.recorder.attachmentFor(orgId, saved);
+    return machineId !== null;
   }
 }
 

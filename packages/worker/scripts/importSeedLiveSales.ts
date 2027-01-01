@@ -1,7 +1,7 @@
 /**
  * Saves the sales in a "Transaction Line Item Export" CSV from Seed Live, for
- * ones its deliveries missed. Sales already saved are left alone, and nobody is
- * emailed.
+ * ones its deliveries missed. A sale already saved is left alone, unless it has no
+ * machine and can get one. Nobody is emailed.
  *
  *   MONGODB_URI=... bun scripts/importSeedLiveSales.ts <orgId> <file.csv> [--allow-remote] [--apply]
  *
@@ -47,13 +47,16 @@ const readExport = (csv: string): ExportedTransaction[] => {
   }
 };
 
-const printReader = ({ deviceId, newSales, alreadySavedCount, unreadable }: ReaderPreview): void => {
+const printReader = ({ deviceId, newSales, alreadySavedCount, savedToAttachCount, unreadable }: ReaderPreview): void => {
   const unreadableRowCount = unreadable.reduce((sum, { lineNumbers }) => sum + lineNumbers.length, 0);
   const mismatched = newSales.filter(({ sale }) => sale.issues.includes("quantity-mismatch"));
 
   console.log(`\nreader ${deviceId ?? "unknown"}`);
   console.log(`  sales to add     ${newSales.length}`);
   console.log(`  already saved    ${alreadySavedCount}`);
+  if (savedToAttachCount > 0) {
+    console.log(`    without a machine, to attach  ${savedToAttachCount}`);
+  }
   console.log(`  unreadable rows  ${unreadableRowCount}`);
   for (const { lineNumbers, reason, failedSale } of unreadable) {
     console.log(`    line ${lineNumbers.join(", ")}: ${reason}${FAILED_SALE_NOTES[failedSale]}`);
@@ -95,7 +98,8 @@ if (!options.apply) {
 }
 assertWritable(database, { isRemoteAllowed: options["allow-remote"] });
 
-const { addedCount, keptCount } = await importer.save(orgId, transactions);
+const { addedCount, keptCount, attachedCount } = await importer.save(orgId, transactions);
 console.log(`\nAdded ${addedCount} ${addedCount === 1 ? "sale" : "sales"}.`);
 console.log(`Kept ${keptCount} unreadable ${keptCount === 1 ? "transaction as a failed sale" : "transactions as failed sales"}.`);
+console.log(`Attached ${attachedCount} already saved ${attachedCount === 1 ? "sale" : "sales"} to a machine.`);
 process.exit(0);
