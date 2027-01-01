@@ -99,6 +99,11 @@ function describeItem(
 const itemsTotalCents = ({ items, totalCents, surchargeCents }: Sale): number =>
   items.length > 0 ? items.reduce((sum, { priceCents }) => sum + priceCents, 0) : totalCents - surchargeCents;
 
-/** Some runtimes put a narrow no-break space before AM and PM. */
-const formatSoldAt = (soldAt: string): string =>
-  soldAtFormat.format(new Date(soldAt)).replaceAll("\u202f", " ");
+/** Takes only the parts from the formatter: what it puts between them differs by platform. */
+const formatSoldAt = (soldAt: string): string => {
+  const parts = Object.fromEntries(
+    soldAtFormat.formatToParts(new Date(soldAt)).map(({ type, value }) => [type, value]),
+  );
+  const day = `${parts.weekday}, ${parts.month} ${parts.day}, ${parts.year}`;
+  return `${day} at ${parts.hour}:${parts.minute} ${parts.dayPeriod} ${parts.timeZoneName}`;
+};
