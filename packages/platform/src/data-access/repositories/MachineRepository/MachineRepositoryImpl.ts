@@ -168,8 +168,8 @@ export class MachineRepositoryImpl implements MachineRepository {
   async reopenCardReaderLink(
     orgId: string,
     { machineId, cardReader, linkedAt, attemptId, previouslyLinkedAt }: UnfinishedCardReaderLink,
-  ): Promise<boolean> {
-    const result = await MachineModel.updateOne(
+  ): Promise<UnfinishedCardReaderLink | null> {
+    const doc = await MachineModel.findOneAndUpdate(
       {
         _id: machineId,
         orgId,
@@ -177,9 +177,24 @@ export class MachineRepositoryImpl implements MachineRepository {
         ...cardReaderFilter(cardReader),
         cardReaderLinkedAt: new Date(linkedAt),
       },
-      { unfinishedCardReaderLink: { attemptId, previouslyLinkedAt } },
-    );
-    return result.matchedCount > 0;
+      [
+        {
+          $set: {
+            unfinishedCardReaderLink: {
+              attemptId: { $literal: attemptId },
+              previouslyLinkedAt: {
+                $min: [
+                  "$unfinishedCardReaderLink.previouslyLinkedAt",
+                  previouslyLinkedAt && new Date(previouslyLinkedAt),
+                ],
+              },
+            },
+          },
+        },
+      ],
+      { returnDocument: "after", updatePipeline: true },
+    ).lean<UnfinishedLinkDoc | null>();
+    return doc ? toUnfinishedLink(doc) : null;
   }
 
   async removeCardReader(

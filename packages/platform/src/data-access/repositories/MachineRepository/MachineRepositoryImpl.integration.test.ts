@@ -193,10 +193,25 @@ describe.skipIf(!ENABLED)("MachineRepositoryImpl against MongoDB", () => {
       await repo.linkCardReader(ORG, linkTo(id));
       const reopened = linkTo(id, { attemptId: "attempt_2" });
 
-      expect(await repo.reopenCardReaderLink(ORG, { ...reopened, linkedAt: "2026-12-29T18:00:00.000Z" })).toBe(false);
-      expect(await repo.reopenCardReaderLink("org_2", reopened)).toBe(false);
-      expect(await repo.reopenCardReaderLink(ORG, reopened)).toBe(true);
+      expect(await repo.reopenCardReaderLink(ORG, { ...reopened, linkedAt: "2026-12-29T18:00:00.000Z" })).toBeNull();
+      expect(await repo.reopenCardReaderLink("org_2", reopened)).toBeNull();
+      expect(await repo.reopenCardReaderLink(ORG, reopened)).toEqual(reopened);
       expect(await repo.findUnfinishedCardReaderLinks(ORG)).toEqual([reopened]);
+    });
+
+    it("keeps the earlier of its own previous date and the one it's reopened with", async () => {
+      const { id } = await repo.create(ORG, input());
+      await repo.linkCardReader(ORG, linkTo(id));
+      const reopenWith = async (previouslyLinkedAt: string | null) => {
+        const reopened = await repo.reopenCardReaderLink(ORG, linkTo(id, { previouslyLinkedAt }));
+        return reopened?.previouslyLinkedAt;
+      };
+      const [DEC_1, DEC_10] = ["2026-12-01T18:00:00.000Z", "2026-12-10T18:00:00.000Z"];
+
+      expect(await reopenWith(DEC_10)).toBe(DEC_10);
+      expect(await reopenWith(DEC_1)).toBe(DEC_1);
+      expect(await reopenWith(DEC_10)).toBe(DEC_1);
+      expect(await reopenWith(null)).toBe(DEC_1);
     });
 
     it("goes with the reader, and survives a save that keeps it", async () => {

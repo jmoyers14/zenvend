@@ -158,6 +158,9 @@ interface UnfinishedLinkField {
     | null;
 }
 
+const earliestDate = (dates: (string | null | undefined)[]): string | null =>
+  dates.filter((date) => typeof date === "string").sort()[0] ?? null;
+
 const isSameReader = (a: CardReader | null, b: CardReader | null): boolean =>
   a?.provider === b?.provider && a?.deviceId === b?.deviceId;
 
@@ -240,7 +243,7 @@ export class FakeMachineRepository implements MachineRepository {
     const replacedDates = isSameReader(replaced?.cardReader ?? null, cardReader)
       ? [replaced?.cardReaderLinkedAt, replaced?.unfinishedCardReaderLink?.previouslyLinkedAt]
       : [];
-    const previouslyLinkedAt = replacedDates.filter((date) => typeof date === "string").sort()[0] ?? null;
+    const previouslyLinkedAt = earliestDate(replacedDates);
     const machine = await this.write(orgId, machineId, {
       cardReader,
       cardReaderLinkedAt: new Date(linkedAt).toISOString(),
@@ -269,14 +272,19 @@ export class FakeMachineRepository implements MachineRepository {
   }
   async reopenCardReaderLink(
     orgId: string,
-    { machineId, cardReader, linkedAt, attemptId, previouslyLinkedAt }: UnfinishedCardReaderLink,
-  ): Promise<boolean> {
-    const machine = await this.findById(orgId, machineId);
-    if (!machine || !isSameReader(machine.cardReader, cardReader) || machine.cardReaderLinkedAt !== linkedAt) {
-      return false;
+    link: UnfinishedCardReaderLink,
+  ): Promise<UnfinishedCardReaderLink | null> {
+    const { machineId, cardReader, linkedAt, attemptId } = link;
+    const row = this.rows.find((r) => r.orgId === orgId && r.id === machineId && !r.deleted);
+    if (!row || !isSameReader(row.cardReader, cardReader) || row.cardReaderLinkedAt !== linkedAt) {
+      return null;
     }
+    const previouslyLinkedAt = earliestDate([
+      row.unfinishedCardReaderLink?.previouslyLinkedAt,
+      link.previouslyLinkedAt,
+    ]);
     await this.write(orgId, machineId, { unfinishedCardReaderLink: { attemptId, previouslyLinkedAt } });
-    return true;
+    return { ...link, previouslyLinkedAt };
   }
   async removeCardReader(
     orgId: string,

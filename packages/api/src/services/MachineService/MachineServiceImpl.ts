@@ -51,8 +51,6 @@ const buildLink = ({
   previouslyLinkedAt: null,
 });
 
-const earliestOf = (a: string | null, b: string | null): string | null => (a && b ? (a < b ? a : b) : (a ?? b));
-
 /**
  * Machine business rules: the referenced location must exist, slot codes are
  * normalized (uppercased, trimmed) and must be unique within the machine, the
@@ -315,19 +313,13 @@ export class MachineServiceImpl implements MachineService {
       return;
     }
 
-    const unfinished = await this.machines.findUnfinishedCardReaderLinks(orgId);
-    const latestAttempt = unfinished.find(({ machineId }) => machineId === latest.machineId);
-    const reopened: UnfinishedCardReaderLink = {
+    const reopened = await this.machines.reopenCardReaderLink(orgId, {
       ...latest,
       cardReader,
       attemptId: randomUUID(),
-      previouslyLinkedAt: earliestOf(
-        latestAttempt?.previouslyLinkedAt ?? null,
-        isSameMachine ? olderLink.linkedAt : null,
-      ),
-    };
-    const isReopened = await this.machines.reopenCardReaderLink(orgId, reopened);
-    if (!isReopened) {
+      previouslyLinkedAt: isSameMachine ? olderLink.linkedAt : null,
+    });
+    if (!reopened) {
       return this.restoreLatestLink(orgId, olderLink);
     }
     await this.moveSales(orgId, reopened);
