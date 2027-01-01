@@ -90,6 +90,16 @@ export const machinesRouter = router({
       return ctx.services.machineService.linkCardReader(ctx.auth.orgId, id, link);
     }),
 
+  unfinishedCardReaderLinks: orgProtectedProcedure.query(({ ctx }) =>
+    ctx.services.machineService.listUnfinishedCardReaderLinks(ctx.auth.orgId),
+  ),
+
+  finishCardReaderLink: orgProtectedProcedure
+    .input(z.object({ id: objectId() }))
+    .mutation(({ ctx, input }) =>
+      ctx.services.machineService.finishCardReaderLink(ctx.auth.orgId, input.id),
+    ),
+
   setSlotCodeMappings: orgProtectedProcedure
     .input(
       z.object({

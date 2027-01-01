@@ -85,6 +85,22 @@ describe.skipIf(!ENABLED)("reported sales against MongoDB", () => {
     expect(holders).toHaveLength(1);
     const saleMachineIds = await mongoose.connection.collection("sales").distinct("machineId");
     expect(saleMachineIds.map(String)).toEqual([holders[0]!.id]);
+    expect(await machines.listUnfinishedCardReaderLinks(ORG)).toEqual([]);
+  });
+
+  it("ends finished, with only the sales since the date it kept, when one machine is linked from many dates at once", async () => {
+    const { id } = await createMachine("Break Room");
+    const dates = Array.from({ length: 8 }, (_, index) => `2026-12-${10 + index}T18:00:00.000Z`);
+    await Promise.all(dates.map((soldAt) => sales.record(ORG, saleInput({ soldAt }))));
+
+    await Promise.all(
+      dates.map((linkedAt) => machines.linkCardReader(ORG, id, { cardReader: READER, linkedAt })),
+    );
+
+    const linkedAt = (await machines.get(ORG, id))?.cardReaderLinkedAt ?? "";
+    const attached = await sales.findSoldItems(ORG, { cardReader: READER, machineId: id });
+    expect(attached.map(({ soldAt }) => soldAt).sort()).toEqual(dates.filter((date) => date >= linkedAt));
+    expect(await machines.listUnfinishedCardReaderLinks(ORG)).toEqual([]);
   });
 
   it("gives the same P&L and inventory value with and without sales", async () => {

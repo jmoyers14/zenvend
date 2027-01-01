@@ -1,4 +1,10 @@
-import type { CardReader, Machine, MachineWrite, SlotCodeMapping } from "./types.ts";
+import type {
+  CardReader,
+  Machine,
+  MachineWrite,
+  SlotCodeMapping,
+  UnfinishedCardReaderLink,
+} from "./types.ts";
 
 export * from "./types.ts";
 
@@ -22,12 +28,17 @@ export interface MachineRepository {
     data: MachineWrite,
     options: { currentCardReader: CardReader | null },
   ): Promise<Machine | null>;
-  linkCardReader(
+  /** Saves the link as unfinished. */
+  linkCardReader(orgId: string, link: UnfinishedCardReaderLink): Promise<Machine | null>;
+  findUnfinishedCardReaderLinks(orgId: string): Promise<UnfinishedCardReaderLink[]>;
+  /** Marks the link finished. False when that attempt is no longer the machine's latest. */
+  finishCardReaderLink(
     orgId: string,
-    id: string,
-    link: { cardReader: CardReader; linkedAt: string },
-  ): Promise<Machine | null>;
-  /** Takes the card reader, and its link date, off any other machine. */
+    attempt: { machineId: string; attemptId: string },
+  ): Promise<boolean>;
+  /** Marks a link unfinished again. False when the machine no longer has that reader since that date. */
+  reopenCardReaderLink(orgId: string, link: UnfinishedCardReaderLink): Promise<boolean>;
+  /** Takes the card reader, and everything about its link, off any other machine. */
   removeCardReader(
     orgId: string,
     cardReader: CardReader,

@@ -1,6 +1,12 @@
-import type { CardReader, Machine, MachineInput, SlotCodeMapping } from "@zenvend/platform";
+import type {
+  CardReader,
+  Machine,
+  MachineInput,
+  SlotCodeMapping,
+  UnfinishedCardReaderLink,
+} from "@zenvend/platform";
 
-export type { CardReader, Machine, MachineInput, SlotCodeMapping };
+export type { CardReader, Machine, MachineInput, SlotCodeMapping, UnfinishedCardReaderLink };
 
 export interface MachineService {
   list(orgId: string): Promise<Machine[]>;
@@ -20,6 +26,10 @@ export interface MachineService {
     id: string,
     link: { cardReader: CardReader; linkedAt: string },
   ): Promise<Machine>;
+  /** Links that were saved but may not have all their sales: one failed partway, or is being made right now. */
+  listUnfinishedCardReaderLinks(orgId: string): Promise<UnfinishedCardReaderLink[]>;
+  /** Moves the sales the machine's unfinished link still has to. Does nothing when it's finished. */
+  finishCardReaderLink(orgId: string, machineId: string): Promise<void>;
   /** Replaces the machine's mappings from card reader codes to slots. */
   setSlotCodeMappings(
     orgId: string,

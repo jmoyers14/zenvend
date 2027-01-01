@@ -43,6 +43,18 @@ const machineSchema = new Schema(
     // When the reader went on this machine; null until someone says. Beside
     // cardReader, not in it, so a client that rewrites cardReader can't erase it.
     cardReaderLinkedAt: { type: Date, default: null },
+    // Saved with a link and cleared once its sales are moved. Null, or missing on
+    // an older machine, means finished.
+    unfinishedCardReaderLink: {
+      type: new Schema(
+        {
+          attemptId: { type: String, required: true },
+          previouslyLinkedAt: { type: Date, default: null },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     // Card reader codes that don't match their slot by number.
     slotCodeMappings: {
       type: [

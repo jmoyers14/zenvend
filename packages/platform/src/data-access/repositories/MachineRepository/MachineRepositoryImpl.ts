@@ -8,6 +8,7 @@ import type {
   MachineRepository,
   MachineWrite,
   SlotCodeMapping,
+  UnfinishedCardReaderLink,
 } from "./MachineRepository.ts";
 
 type MachineDoc = {
@@ -27,6 +28,13 @@ type MachineDoc = {
   active: boolean;
   createdAt: Date;
   updatedAt: Date;
+};
+
+type UnfinishedLinkDoc = {
+  _id: Types.ObjectId;
+  cardReader: CardReader;
+  cardReaderLinkedAt: Date;
+  unfinishedCardReaderLink: { attemptId: string; previouslyLinkedAt: Date | null };
 };
 
 @injectable()
@@ -101,15 +109,57 @@ export class MachineRepositoryImpl implements MachineRepository {
 
   async linkCardReader(
     orgId: string,
-    id: string,
-    { cardReader, linkedAt }: { cardReader: CardReader; linkedAt: string },
+    { machineId, cardReader, linkedAt, attemptId, previouslyLinkedAt }: UnfinishedCardReaderLink,
   ): Promise<Machine | null> {
     const doc = await MachineModel.findOneAndUpdate(
-      { _id: id, orgId, deletedAt: null },
-      { cardReader, cardReaderLinkedAt: new Date(linkedAt) },
+      { _id: machineId, orgId, deletedAt: null },
+      {
+        cardReader,
+        cardReaderLinkedAt: new Date(linkedAt),
+        unfinishedCardReaderLink: { attemptId, previouslyLinkedAt },
+      },
       { returnDocument: "after" },
     ).lean<MachineDoc | null>();
     return doc ? toMachine(doc) : null;
+  }
+
+  async findUnfinishedCardReaderLinks(orgId: string): Promise<UnfinishedCardReaderLink[]> {
+    const docs = await MachineModel.find({
+      orgId,
+      deletedAt: null,
+      "unfinishedCardReaderLink.attemptId": { $type: "string" },
+    })
+      .select({ cardReader: 1, cardReaderLinkedAt: 1, unfinishedCardReaderLink: 1 })
+      .lean<UnfinishedLinkDoc[]>();
+    return docs.map(toUnfinishedLink);
+  }
+
+  async finishCardReaderLink(
+    orgId: string,
+    { machineId, attemptId }: { machineId: string; attemptId: string },
+  ): Promise<boolean> {
+    const result = await MachineModel.updateOne(
+      { _id: machineId, orgId, deletedAt: null, "unfinishedCardReaderLink.attemptId": attemptId },
+      { unfinishedCardReaderLink: null },
+    );
+    return result.matchedCount > 0;
+  }
+
+  async reopenCardReaderLink(
+    orgId: string,
+    { machineId, cardReader, linkedAt, attemptId, previouslyLinkedAt }: UnfinishedCardReaderLink,
+  ): Promise<boolean> {
+    const result = await MachineModel.updateOne(
+      {
+        _id: machineId,
+        orgId,
+        deletedAt: null,
+        ...cardReaderFilter(cardReader),
+        cardReaderLinkedAt: new Date(linkedAt),
+      },
+      { unfinishedCardReaderLink: { attemptId, previouslyLinkedAt } },
+    );
+    return result.matchedCount > 0;
   }
 
   async removeCardReader(
@@ -119,7 +169,7 @@ export class MachineRepositoryImpl implements MachineRepository {
   ): Promise<void> {
     await MachineModel.updateMany(
       { orgId, ...cardReaderFilter(cardReader), _id: { $ne: exceptMachineId }, deletedAt: null },
-      { cardReader: null, cardReaderLinkedAt: null },
+      { cardReader: null, cardReaderLinkedAt: null, unfinishedCardReaderLink: null },
     );
   }
 
@@ -151,6 +201,14 @@ const cardReaderFilter = (cardReader: CardReader | null) =>
         "cardReader.deviceId": cardReader.deviceId,
       }
     : { cardReader: null };
+
+const toUnfinishedLink = (doc: UnfinishedLinkDoc): UnfinishedCardReaderLink => ({
+  machineId: toId(doc._id),
+  cardReader: { provider: doc.cardReader.provider, deviceId: doc.cardReader.deviceId },
+  linkedAt: doc.cardReaderLinkedAt.toISOString(),
+  attemptId: doc.unfinishedCardReaderLink.attemptId,
+  previouslyLinkedAt: doc.unfinishedCardReaderLink.previouslyLinkedAt?.toISOString() ?? null,
+});
 
 function toMachine(doc: MachineDoc): Machine {
   return {

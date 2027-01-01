@@ -52,5 +52,20 @@ export type MachineInput = Omit<
   "id" | "cardReaderLinkedAt" | "slotCodeMappings" | "createdAt" | "updatedAt"
 >;
 
-/** `cardReaderLinkedAt` is given only when the card reader changes. */
-export type MachineWrite = MachineInput & Partial<Pick<Machine, "cardReaderLinkedAt">>;
+/** A card reader link that is saved, but whose sales may not all have been moved. */
+export interface UnfinishedCardReaderLink {
+  /** New on every save, so finishing an older link can't finish a newer one. */
+  attemptId: string;
+  machineId: string;
+  cardReader: CardReader;
+  linkedAt: string;
+  /** When the reader was linked to this same machine before, if it was. The
+   * machine may still hold sales from then on that the new date lets go of. */
+  previouslyLinkedAt: string | null;
+}
+
+/** The link fields are given only when the card reader changes. */
+export type MachineWrite = MachineInput &
+  Partial<Pick<Machine, "cardReaderLinkedAt">> & {
+    unfinishedCardReaderLink?: Pick<UnfinishedCardReaderLink, "attemptId"> | null;
+  };
