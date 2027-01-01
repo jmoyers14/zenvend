@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/jmoyers14/zenvend/compare/v1.6.1...v1.7.0) (2027-01-01)
+
+
+### Features
+
+* link card readers to machines and match their codes to slots ([#131](https://github.com/jmoyers14/zenvend/issues/131)) ([9b39c37](https://github.com/jmoyers14/zenvend/commit/9b39c37548c9839a38c7032be59867e7199a1726))
+
 ## [1.6.1](https://github.com/jmoyers14/zenvend/compare/v1.6.0...v1.6.1) (2026-12-31)
 
 
