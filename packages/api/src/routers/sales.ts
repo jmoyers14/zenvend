@@ -10,6 +10,12 @@ export const salesRouter = router({
       ctx.services.saleService.listReportedSlotCodes(ctx.auth.orgId, input.machineId),
     ),
 
+  expectedStock: orgProtectedProcedure
+    .input(z.object({ machineId: objectId() }))
+    .query(({ ctx, input }) =>
+      ctx.services.saleService.getExpectedStock(ctx.auth.orgId, input.machineId),
+    ),
+
   needingAttention: orgProtectedProcedure.query(({ ctx }) =>
     ctx.services.saleService.getNeedingAttention(ctx.auth.orgId),
   ),

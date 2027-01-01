@@ -392,6 +392,10 @@ export class FakeSaleRepository implements SaleRepository {
     throw new Error("the worker never detaches sales");
   }
 
+  async findByMachine(): Promise<never[]> {
+    return [];
+  }
+
   async findSoldItems(): Promise<never[]> {
     return [];
   }

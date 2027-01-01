@@ -41,6 +41,7 @@ const READER = { provider: "cantaloupe", deviceId: "VK000000001" } as const;
 const DEC_1 = "2026-12-01T18:00:00.000Z";
 const DEC_15 = "2026-12-15T18:00:00.000Z";
 const DEC_30 = "2026-12-30T18:00:00.000Z";
+const DEC_31 = "2026-12-31T18:00:00.000Z";
 
 describe.skipIf(!ENABLED)("reported sales against MongoDB", () => {
   let mongo: MongoMemoryServer;
@@ -159,9 +160,15 @@ describe.skipIf(!ENABLED)("reported sales against MongoDB", () => {
     const withoutSales = await readBooks();
 
     await sales.record(ORG, saleInput({ soldAt: DEC_15 }));
+    await sales.record(ORG, saleInput({ soldAt: DEC_31 }));
     await machines.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_1 });
 
     expect(await saleService.listReportedSlotCodes(ORG, machine.id)).toHaveLength(1);
+    const stock = await saleService.getExpectedStock(ORG, machine.id);
+    expect(stock?.slots).toMatchObject([
+      { slotCode: "5", lastCount: { countedAt: DEC_30, unitsLeft: 10 }, unitsSold: 1, expectedUnits: 9 },
+      { slotCode: "12", lastCount: null, unitsSold: 0, expectedUnits: null },
+    ]);
     expect(withoutSales.byMachine.totals.revenueCents).toBe(1200);
     expect(await readBooks()).toEqual(withoutSales);
   });
