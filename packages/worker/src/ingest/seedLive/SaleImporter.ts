@@ -31,7 +31,7 @@ export class SaleImporter {
     @inject(SALE_REPOSITORY_TOKEN)
     private readonly sales: Pick<SaleRepository, "findByTransaction">,
     @inject(FAILED_SALE_REPOSITORY_TOKEN)
-    private readonly failedSales: Pick<FailedSaleRepository, "record">,
+    private readonly failedSales: Pick<FailedSaleRepository, "record" | "findUnresolved">,
   ) {}
 
   /** Writes nothing. */
@@ -62,6 +62,7 @@ export class SaleImporter {
    * again: the file's times are a few seconds off the live ones.
    */
   async save(orgId: string, transactions: ExportedTransaction[]): Promise<{ addedCount: number }> {
+    const keptTransactionIds = await this.keptTransactionIds(orgId);
     let addedCount = 0;
     for (const transaction of transactions) {
       const transactionId = transaction.isReadable ? transaction.sale.transactionId : transaction.transactionId;
@@ -69,7 +70,7 @@ export class SaleImporter {
         continue;
       }
       if (!transaction.isReadable) {
-        if (transaction.failedSale) {
+        if (transaction.failedSale && transactionId && !keptTransactionIds.has(transactionId)) {
           await this.failedSales.record(orgId, transaction.failedSale);
         }
         continue;
@@ -81,6 +82,15 @@ export class SaleImporter {
       }
     }
     return { addedCount };
+  }
+
+  /**
+   * Transactions already waiting as failed sales. Compared by number, because the
+   * live copy's other cells differ slightly from the file's.
+   */
+  private async keptTransactionIds(orgId: string): Promise<Set<string>> {
+    const failedSales = await this.failedSales.findUnresolved(orgId, "cantaloupe");
+    return new Set(failedSales.flatMap(({ cells }) => cells[1] ?? []));
   }
 
   private async isSaved(orgId: string, transactionId: string): Promise<boolean> {

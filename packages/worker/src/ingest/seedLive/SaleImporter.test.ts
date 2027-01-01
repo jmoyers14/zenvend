@@ -130,6 +130,21 @@ describe("SaleImporter.save", () => {
     expect(failedSales.saved[0]?.cells[1]).toBe("23466047620");
   });
 
+  it("doesn't keep a second copy of a refund a live delivery already kept", async () => {
+    const liveRefund = {
+      source: "cantaloupe",
+      reason: "unreadable-total",
+      cells: ["VJ000000001", "23466047620", "C", "", "-1.50", "0143($1.50)", "1.0", "12/30/2026", "19:33:49"],
+    } as const;
+    await failedSales.record("org_1", { ...liveRefund, cells: [...liveRefund.cells] });
+
+    await importer.save("org_1", transactionsFrom(exportRow({ total: "-1.5" })));
+    await importer.save("org_2", transactionsFrom(exportRow({ total: "-1.5" })));
+
+    expect(await failedSales.countUnresolved("org_1")).toBe(1);
+    expect(await failedSales.countUnresolved("org_2")).toBe(1);
+  });
+
   it("keeps no failed sale for a transaction that is already saved", async () => {
     await importer.save("org_1", transactionsFrom(exportRow()));
 
