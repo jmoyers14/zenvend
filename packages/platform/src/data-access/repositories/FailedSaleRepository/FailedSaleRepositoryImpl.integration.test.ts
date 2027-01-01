@@ -76,4 +76,36 @@ describe.skipIf(!ENABLED)("FailedSaleRepositoryImpl against MongoDB", () => {
 
     expect(await repo.countUnresolved(ORG)).toBe(1);
   });
+
+  it("finds one org's waiting rows from one source, oldest first", async () => {
+    const second = input({ cells: ["VJ000000002"] });
+    await repo.record(ORG, input());
+    await repo.record(ORG, second);
+    await repo.record(ORG, input({ source: "nayax" }));
+    await repo.record("org_2", input());
+
+    const found = await repo.findUnresolved(ORG, "cantaloupe");
+
+    expect(found).toEqual([
+      { id: expect.any(String), ...input() },
+      { id: expect.any(String), ...second },
+    ]);
+  });
+
+  it("resolves only the given org's row, keeping the first time it was resolved", async () => {
+    await repo.record(ORG, input());
+    const [waiting] = await repo.findUnresolved(ORG, "cantaloupe");
+
+    await repo.markResolved("org_2", waiting!.id);
+    expect(await repo.findUnresolved(ORG, "cantaloupe")).toHaveLength(1);
+
+    await repo.markResolved(ORG, waiting!.id);
+    const resolved = await FailedSaleModel.collection.findOne({});
+    await Bun.sleep(2);
+    await repo.markResolved(ORG, waiting!.id);
+
+    expect(resolved?.resolvedAt).toBeInstanceOf(Date);
+    expect(await repo.findUnresolved(ORG, "cantaloupe")).toEqual([]);
+    expect(await FailedSaleModel.collection.findOne({})).toEqual(resolved);
+  });
 });
