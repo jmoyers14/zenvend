@@ -2,7 +2,12 @@ import { z } from "zod";
 import { orgProtectedProcedure, router } from "../trpc.ts";
 import { ANALYTICS_EVENTS } from "../analytics/events.ts";
 import { machineDto } from "../schemas/index.ts";
-import { objectId } from "./validators.ts";
+import { instant, objectId } from "./validators.ts";
+
+const cardReaderInput = z.object({
+  provider: z.enum(["nayax", "cantaloupe"]),
+  deviceId: z.string().trim().min(1),
+});
 
 const machineInput = z.object({
   locationId: objectId(),
@@ -16,13 +21,7 @@ const machineInput = z.object({
   templateId: objectId().nullable().default(null),
   // One array per shelf, slot codes in walking order.
   slots: z.array(z.array(z.string().min(1))).default([]),
-  cardReader: z
-    .object({
-      provider: z.enum(["nayax", "cantaloupe"]),
-      deviceId: z.string().min(1),
-    })
-    .nullable()
-    .default(null),
+  cardReader: cardReaderInput.nullable().default(null),
   active: z.boolean().default(true),
 });
 
@@ -83,6 +82,26 @@ export const machinesRouter = router({
       const { id, ...data } = input;
       return ctx.services.machineService.update(ctx.auth.orgId, id, data);
     }),
+
+  linkCardReader: orgProtectedProcedure
+    .input(z.object({ id: objectId(), cardReader: cardReaderInput, linkedAt: instant() }))
+    .mutation(({ ctx, input }) => {
+      const { id, ...link } = input;
+      return ctx.services.machineService.linkCardReader(ctx.auth.orgId, id, link);
+    }),
+
+  setSlotCodeMappings: orgProtectedProcedure
+    .input(
+      z.object({
+        id: objectId(),
+        slotCodeMappings: z.array(
+          z.object({ reportedSlotCode: z.string().min(1), slotCode: z.string().trim().min(1) }),
+        ),
+      }),
+    )
+    .mutation(({ ctx, input }) =>
+      ctx.services.machineService.setSlotCodeMappings(ctx.auth.orgId, input.id, input.slotCodeMappings),
+    ),
 
   remove: orgProtectedProcedure
     .input(z.object({ id: objectId() }))

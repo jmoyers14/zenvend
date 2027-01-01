@@ -2,8 +2,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "bun:test"
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { container as rootContainer, type DependencyContainer } from "tsyringe";
-import { LOGGER_TOKEN, type TaskAuthenticator } from "@zenvend/platform";
+import {
+  LOGGER_TOKEN,
+  MACHINE_REPOSITORY_TOKEN,
+  type MachineRepository,
+  SALE_REPOSITORY_TOKEN,
+  type SaleRepository,
+  type TaskAuthenticator,
+} from "@zenvend/platform";
 import { registerServerCore } from "@zenvend/platform/server";
+import { oidHex } from "@zenvend/platform/test-support";
 import type { JobRunner } from "../../jobs/runJob.ts";
 import { createRequestHandler } from "../../routes.ts";
 import { RecordingLogger } from "../../test-support/fakes.ts";
@@ -19,18 +27,19 @@ import type { Login } from "./login.ts";
 const ENABLED = process.env.ZENVEND_INTEGRATION === "1";
 
 const SCRIPT = new URL("../../../scripts/createSeedLiveLogin.ts", import.meta.url).pathname;
-const SAMPLE_ROW = `"VJ300320551",23466047620,"C","",1.50,"0140($1.50)",1.0,"12/30/2026","19:33:49",`;
+const SAMPLE_ROW = `"VJ000000001",23466047620,"C","",1.50,"0140($1.50)",1.0,"12/30/2026","19:33:49",`;
 
 // Invented card details.
 const MASKED_CARD = "411111******9876";
 const CARD_ID = "7730018842";
-const CARD_ROW = `"VK100226336",23466047999,"R","${MASKED_CARD}",3.60,"0005($3.50), Two-Tier Pricing($0.10)",1.0,"12/30/2026","20:00:00",${CARD_ID}`;
-const SHIFTED_ROW = CARD_ROW.replace(`"VK100226336",`, "");
+const CARD_ROW = `"VK000000001",23466047999,"R","${MASKED_CARD}",3.60,"0005($3.50), Two-Tier Pricing($0.10)",1.0,"12/30/2026","20:00:00",${CARD_ID}`;
+const SHIFTED_ROW = CARD_ROW.replace(`"VK000000001",`, "");
 
 describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
   let mongo: MongoMemoryServer;
   let handleRequest: (request: Request) => Promise<Response>;
   let logger: RecordingLogger;
+  let container: DependencyContainer;
 
   const collection = (name: string) => mongoose.connection.db!.collection(name);
 
@@ -68,7 +77,7 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
     mongo = await MongoMemoryServer.create();
     await mongoose.connect(mongo.getUri("zenvend-test"), { serverSelectionTimeoutMS: 500 });
 
-    const container: DependencyContainer = rootContainer.createChildContainer();
+    container = rootContainer.createChildContainer();
     registerServerCore(container);
     logger = new RecordingLogger();
     container.register(LOGGER_TOKEN, { useValue: logger });
@@ -87,7 +96,7 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
   });
 
   beforeEach(async () => {
-    const names = ["sales", "failedsales", "salesconnections", "organizations"];
+    const names = ["sales", "failedsales", "salesconnections", "organizations", "machines"];
     await Promise.all(names.map((name) => collection(name).deleteMany({})));
     const now = new Date();
     await collection("organizations").insertMany([
@@ -142,6 +151,40 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
     expect(responses.map((response) => response.status)).toEqual(Array(20).fill(200));
     expect(await collection("sales").find().toArray()).toEqual([first!]);
     expect(await collection("failedsales").countDocuments()).toBe(1);
+  });
+
+  it("attaches every sale, whether it arrives before, during or after its reader is linked", async () => {
+    const login = createLogin("org_1");
+    const machines = container.resolve<MachineRepository>(MACHINE_REPOSITORY_TOKEN);
+    const sales = container.resolve<SaleRepository>(SALE_REPOSITORY_TOKEN);
+    const cardReader = { provider: "cantaloupe", deviceId: "VJ000000001" } as const;
+    const linkedAt = "2026-12-30T00:00:00.000Z";
+    const machine = await machines.create("org_1", {
+      locationId: oidHex("location"),
+      name: "Residents",
+      kind: "combo",
+      make: null,
+      model: null,
+      serial: null,
+      tagCode: null,
+      templateId: null,
+      slots: [["140"]],
+      cardReader: null,
+      active: true,
+    });
+    const link = async () => {
+      await machines.linkCardReader("org_1", machine.id, { cardReader, linkedAt });
+      await sales.attachAllFromReader("org_1", { cardReader, machineId: machine.id, soldFrom: linkedAt });
+    };
+
+    const deliveries = Array.from({ length: 40 }, async (_, index) => {
+      await Bun.sleep(index);
+      return post(SAMPLE_ROW.replace("23466047620", String(23466047620 + index)), login);
+    });
+    await Promise.all([...deliveries, Bun.sleep(20).then(link)]);
+
+    expect(await collection("sales").countDocuments()).toBe(40);
+    expect(await collection("sales").countDocuments({ machineId: null })).toBe(0);
   });
 
   it("keeps two orgs' sales apart", async () => {

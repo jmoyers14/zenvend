@@ -1,4 +1,7 @@
-export type SaleSource = "nayax" | "cantaloupe";
+import type { CardReader } from "../MachineRepository/types.ts";
+
+/** The provider of the card reader that reported the sale. */
+export type SaleSource = CardReader["provider"];
 
 /** Only `"sale"` counts as units sold; `"other"` is a transaction type we don't recognize. */
 export type SaleKind = "sale" | "other";
@@ -32,4 +35,15 @@ export interface SaleInput {
   /** As sent, surcharge included. */
   totalCents: number;
   issues: SaleIssue[];
+}
+
+/** One unit of a `"sale"`, with when it sold. */
+export interface SoldItem extends SaleItem {
+  soldAt: string;
+}
+
+/** How many of a card reader's sales belong to no machine. */
+export interface UnattachedSales {
+  cardReader: CardReader;
+  saleCount: number;
 }

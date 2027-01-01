@@ -3,9 +3,11 @@ import type { Types } from "mongoose";
 import { MachineModel } from "../../models/Machine.ts";
 import { toId } from "../../utils/ids.ts";
 import type {
+  CardReader,
   Machine,
-  MachineInput,
   MachineRepository,
+  MachineWrite,
+  SlotCodeMapping,
 } from "./MachineRepository.ts";
 
 type MachineDoc = {
@@ -19,7 +21,9 @@ type MachineDoc = {
   tagCode?: string | null;
   templateId?: Types.ObjectId | null;
   slots?: string[][];
-  cardReader?: { provider: "nayax" | "cantaloupe"; deviceId: string } | null;
+  cardReader?: CardReader | null;
+  cardReaderLinkedAt?: Date | null;
+  slotCodeMappings?: SlotCodeMapping[];
   active: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -63,11 +67,20 @@ export class MachineRepositoryImpl implements MachineRepository {
     return doc ? toMachine(doc) : null;
   }
 
+  async findByCardReader(orgId: string, cardReader: CardReader): Promise<Machine | null> {
+    const doc = await MachineModel.findOne({
+      orgId,
+      ...cardReaderFilter(cardReader),
+      deletedAt: null,
+    }).lean<MachineDoc | null>();
+    return doc ? toMachine(doc) : null;
+  }
+
   async countByLocation(orgId: string, locationId: string): Promise<number> {
     return MachineModel.countDocuments({ orgId, locationId, deletedAt: null });
   }
 
-  async create(orgId: string, data: MachineInput): Promise<Machine> {
+  async create(orgId: string, data: MachineWrite): Promise<Machine> {
     const doc = await MachineModel.create({ orgId, ...data });
     return toMachine(doc.toObject() as unknown as MachineDoc);
   }
@@ -75,11 +88,49 @@ export class MachineRepositoryImpl implements MachineRepository {
   async update(
     orgId: string,
     id: string,
-    data: MachineInput,
+    data: MachineWrite,
+    { currentCardReader }: { currentCardReader: CardReader | null },
+  ): Promise<Machine | null> {
+    const doc = await MachineModel.findOneAndUpdate(
+      { _id: id, orgId, deletedAt: null, ...cardReaderFilter(currentCardReader) },
+      data,
+      { returnDocument: "after" },
+    ).lean<MachineDoc | null>();
+    return doc ? toMachine(doc) : null;
+  }
+
+  async linkCardReader(
+    orgId: string,
+    id: string,
+    { cardReader, linkedAt }: { cardReader: CardReader; linkedAt: string },
   ): Promise<Machine | null> {
     const doc = await MachineModel.findOneAndUpdate(
       { _id: id, orgId, deletedAt: null },
-      data,
+      { cardReader, cardReaderLinkedAt: new Date(linkedAt) },
+      { returnDocument: "after" },
+    ).lean<MachineDoc | null>();
+    return doc ? toMachine(doc) : null;
+  }
+
+  async removeCardReader(
+    orgId: string,
+    cardReader: CardReader,
+    { exceptMachineId }: { exceptMachineId: string },
+  ): Promise<void> {
+    await MachineModel.updateMany(
+      { orgId, ...cardReaderFilter(cardReader), _id: { $ne: exceptMachineId }, deletedAt: null },
+      { cardReader: null, cardReaderLinkedAt: null },
+    );
+  }
+
+  async setSlotCodeMappings(
+    orgId: string,
+    id: string,
+    slotCodeMappings: SlotCodeMapping[],
+  ): Promise<Machine | null> {
+    const doc = await MachineModel.findOneAndUpdate(
+      { _id: id, orgId, deletedAt: null },
+      { slotCodeMappings },
       { returnDocument: "after" },
     ).lean<MachineDoc | null>();
     return doc ? toMachine(doc) : null;
@@ -92,6 +143,14 @@ export class MachineRepositoryImpl implements MachineRepository {
     );
   }
 }
+
+const cardReaderFilter = (cardReader: CardReader | null) =>
+  cardReader
+    ? {
+        "cardReader.provider": cardReader.provider,
+        "cardReader.deviceId": cardReader.deviceId,
+      }
+    : { cardReader: null };
 
 function toMachine(doc: MachineDoc): Machine {
   return {
@@ -108,6 +167,11 @@ function toMachine(doc: MachineDoc): Machine {
     cardReader: doc.cardReader
       ? { provider: doc.cardReader.provider, deviceId: doc.cardReader.deviceId }
       : null,
+    cardReaderLinkedAt: doc.cardReaderLinkedAt?.toISOString() ?? null,
+    slotCodeMappings: (doc.slotCodeMappings ?? []).map(({ reportedSlotCode, slotCode }) => ({
+      reportedSlotCode,
+      slotCode,
+    })),
     active: doc.active,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),

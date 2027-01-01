@@ -21,6 +21,7 @@ import {
 import { formatShortDate } from "../../utils/dates.ts";
 import { plural } from "../../utils/text.ts";
 import { buildLocationGroups, machineSummaryFor } from "./machineList.ts";
+import { ReportedSalesNotice } from "./ReportedSalesNotice.tsx";
 
 /** Machine · Last visit · Actions. */
 const MACHINE_COLUMNS = "minmax(0,1fr) 120px 260px";
@@ -75,6 +76,10 @@ export function MachinesScreen() {
             : null
         }
       />
+
+      {machinesQuery.isSuccess ? (
+        <ReportedSalesNotice machines={machines} locationNameById={locationNameById} />
+      ) : null}
 
       {machinesQuery.isLoading ? (
         <p className="text-body text-muted-strong">Loading…</p>

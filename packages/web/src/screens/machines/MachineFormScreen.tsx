@@ -1,7 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
-import { queryClient, trpc } from "../../trpc.ts";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+import type { ApiMachine } from "../../apiTypes.ts";
+import { queryClient, trpc, trpcClient } from "../../trpc.ts";
+import { isSameDraft } from "../../forms/draftEquality.ts";
 import { useRecordForm } from "../../forms/index.ts";
 import {
   Alert,
@@ -24,7 +26,15 @@ import {
 } from "../../ui.tsx";
 import { plural } from "../../utils/text.ts";
 import {
+  type CardReader,
+  machineWithReader,
+  READER_PROVIDER_LABELS,
+  type ReaderProvider,
+} from "./cardReader.ts";
+import {
   buildMachineInput,
+  buildSlotCodeMappings,
+  changedReaderLinkFor,
   dependentErrorKeysFor,
   draftFor,
   EMPTY_MACHINE_DRAFT,
@@ -32,12 +42,12 @@ import {
   type MachineDraft,
   type MachineFieldErrors,
   orphanedSlotCodesFor,
-  READER_PROVIDER_LABELS,
-  type ReaderProvider,
+  readerPatchFor,
   templateNamed,
   templatePrefillFor,
 } from "./machineForm.ts";
 import { MACHINE_KIND_LABELS, type MachineKind } from "./machineKind.ts";
+import { ReportedSlotCodes, type SlotOption } from "./ReportedSlotCodes.tsx";
 import { SlotsField } from "./SlotsField.tsx";
 import { slotsValueToShelves } from "./slotGrid.ts";
 import { buildTemplateInput } from "./templateForm.ts";
@@ -45,7 +55,14 @@ import { buildTemplateInput } from "./templateForm.ts";
 const FORM_ID = "machine-form";
 
 /** Create + edit form: `machineId` present means edit. */
-export function MachineFormScreen({ machineId }: { machineId?: string }) {
+export function MachineFormScreen({
+  machineId,
+  pickedReader = null,
+}: {
+  machineId?: string;
+  /** A card reader to fill in, when the machine was picked for it. */
+  pickedReader?: CardReader | null;
+}) {
   // Bumped when a template replaces the layout, so the grid controls reopen to fit it.
   const [layoutVersion, setLayoutVersion] = useState(0);
 
@@ -55,6 +72,8 @@ export function MachineFormScreen({ machineId }: { machineId?: string }) {
     ...trpc.machines.get.queryOptions({ id: machineId ?? "" }),
     enabled: Boolean(machineId),
   });
+  // To say which machine a card reader would move from.
+  const machinesQuery = useQuery(trpc.machines.list.queryOptions());
   // Which slots the live planogram fills. A new layout can drop some of them,
   // which the warning in Layout calls out.
   const currentPlanogramQuery = useQuery({
@@ -70,9 +89,48 @@ export function MachineFormScreen({ machineId }: { machineId?: string }) {
     listPath: "/machines",
     savedQueryKey: trpc.machines.pathKey(),
   });
-  const { draft, errors, isEditing } = form;
-  const create = useMutation(trpc.machines.create.mutationOptions(form.saveCallbacks));
-  const update = useMutation(trpc.machines.update.mutationOptions(form.saveCallbacks));
+  // Edits are told from what the form loaded, not the live machine: a reader
+  // moved elsewhere meanwhile would look like an edit here, and be taken back.
+  const { draft, saved: savedDraft, errors, isEditing } = form;
+  const savedMachine = machineQuery.data;
+  // Kept so a retry finishes a new machine whose reader didn't link, instead of adding it twice.
+  const createdMachineIdRef = useRef<string | null>(null);
+  const hasSentLinkRef = useRef(false);
+
+  const saveMachine = async (input: ReturnType<typeof buildMachineInput>): Promise<void> => {
+    const existingId = machineId ?? createdMachineIdRef.current;
+    let id = existingId;
+    if (!id) {
+      const created = await trpcClient.machines.create.mutate({ ...input, cardReader: null });
+      id = created.id;
+      createdMachineIdRef.current = id;
+    }
+    // Before the update, which would otherwise date a changed reader from now.
+    const link = changedReaderLinkFor({ draft, savedDraft, hasSentLink: hasSentLinkRef.current });
+    if (link) {
+      hasSentLinkRef.current = true;
+      await trpcClient.machines.linkCardReader.mutate({ id, ...link });
+    }
+    if (existingId) {
+      await trpcClient.machines.update.mutate({ id, ...input });
+    }
+    // Last, because a slot picked here may be new in this layout.
+    if (!isSameDraft(draft.slotCodeByReportedCode, savedDraft.slotCodeByReportedCode)) {
+      await trpcClient.machines.setSlotCodeMappings.mutate({
+        id,
+        slotCodeMappings: buildSlotCodeMappings(draft),
+      });
+    }
+  };
+  const save = useMutation({
+    mutationFn: saveMachine,
+    ...form.saveCallbacks,
+    // Even a save that stopped partway may have moved sales.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: trpc.machines.pathKey() });
+      queryClient.invalidateQueries({ queryKey: trpc.sales.pathKey() });
+    },
+  });
   const createTemplate = useMutation(trpc.machineTemplates.create.mutationOptions());
 
   // An edit also clears any error that depended on it.
@@ -80,6 +138,20 @@ export function MachineFormScreen({ machineId }: { machineId?: string }) {
     form.editDraft(patch);
     form.clearErrors(dependentErrorKeysFor(patch));
   };
+
+  const editReader = (patch: Parameters<typeof readerPatchFor>[0]["patch"]) =>
+    editDraft(readerPatchFor({ draft, savedDraft, patch }));
+
+  // Once, when the machine has loaded, so it can't undo an edit.
+  const { hasLoaded } = form;
+  const hasFilledReaderRef = useRef(false);
+  useEffect(() => {
+    if (!hasLoaded || !pickedReader || hasFilledReaderRef.current) {
+      return;
+    }
+    hasFilledReaderRef.current = true;
+    editReader({ readerProvider: pickedReader.provider, readerDeviceId: pickedReader.deviceId });
+  });
 
   // Prefill on pick, never in an effect, which would clobber edits in progress.
   const applyTemplate = (templateId: string) => {
@@ -127,21 +199,23 @@ export function MachineFormScreen({ machineId }: { machineId?: string }) {
       form.setFormError(`Couldn't save the template: ${(templateError as Error).message}`);
       return;
     }
-    const input = buildMachineInput({ draft, templateId });
-    if (machineId) {
-      update.mutate({ id: machineId, ...input });
-      return;
-    }
-    create.mutate(input);
+    save.mutate(buildMachineInput({ draft, templateId }));
   };
 
-  const savedMachine = machineQuery.data;
   const savedLocationName = locationsQuery.data?.find(
     (location) => location.id === savedMachine?.locationId,
   )?.name;
+  const otherMachines = (machinesQuery.data ?? []).filter(({ id }) => id !== machineId);
+  const plannedSlots = currentPlanogramQuery.data?.slots ?? [];
+  const slotOptions: SlotOption[] = slotsValueToShelves(draft.slots)
+    .flat()
+    .map((slotCode) => ({
+      slotCode,
+      priceCents: plannedSlots.find((slot) => slot.slotCode === slotCode)?.priceCents ?? null,
+    }));
   const orphanedSlotCodes = orphanedSlotCodesFor({
     shelves: slotsValueToShelves(draft.slots),
-    plannedSlotCodes: (currentPlanogramQuery.data?.slots ?? []).map((slot) => slot.slotCode),
+    plannedSlotCodes: plannedSlots.map((slot) => slot.slotCode),
   });
   const templates = templatesQuery.data ?? [];
   const hasNoLocations = locationsQuery.isSuccess && locationsQuery.data.length === 0;
@@ -244,7 +318,7 @@ export function MachineFormScreen({ machineId }: { machineId?: string }) {
               />
             </FormSection>
 
-            <FormSection title="Hardware" description="What's printed on the machine and its reader.">
+            <FormSection title="Hardware" description="What's printed on the machine.">
               <div className="grid gap-5 sm:grid-cols-3">
                 <Field label="Make" isOptional>
                   <TextInput
@@ -273,8 +347,32 @@ export function MachineFormScreen({ machineId }: { machineId?: string }) {
                   onChange={(event) => editDraft({ tagCode: event.target.value })}
                 />
               </Field>
-              <SectionDivider />
-              <CardReaderFields draft={draft} errors={errors} onChange={editDraft} />
+            </FormSection>
+
+            <FormSection
+              title="Card reader"
+              description="Sales it reports from the date on belong to this machine."
+            >
+              <CardReaderFields
+                draft={draft}
+                errors={errors}
+                otherMachines={otherMachines}
+                isSavedWithoutDate={Boolean(savedMachine?.cardReader && !savedMachine.cardReaderLinkedAt)}
+                onReaderChange={editReader}
+                onLinkedAtChange={(readerLinkedAt) => editDraft({ readerLinkedAt })}
+              />
+              {machineId && savedMachine?.cardReader && savedMachine.cardReaderLinkedAt ? (
+                <>
+                  <SectionDivider />
+                  <ReportedSlotCodes
+                    machineId={machineId}
+                    slotOptions={slotOptions}
+                    slotCodeByReportedCode={draft.slotCodeByReportedCode}
+                    savedSlotCodeByReportedCode={draftFor(savedMachine).slotCodeByReportedCode}
+                    onChange={(slotCodeByReportedCode) => editDraft({ slotCodeByReportedCode })}
+                  />
+                </>
+              ) : null}
             </FormSection>
 
             <FormSection
@@ -360,28 +458,34 @@ export function MachineFormScreen({ machineId }: { machineId?: string }) {
         dismissal={isEditing ? "discard" : "cancel"}
         onDismiss={form.handleDismiss}
         formId={FORM_ID}
-        isSaving={create.isPending || update.isPending || createTemplate.isPending}
+        isSaving={save.isPending || createTemplate.isPending}
       />
     </>
   );
 }
 
-/** The reader's provider, then its device ID once there is one. */
+/** The reader's provider, then its device ID and date once there is one. */
 function CardReaderFields({
   draft,
   errors,
-  onChange,
+  otherMachines,
+  isSavedWithoutDate,
+  onReaderChange,
+  onLinkedAtChange,
 }: {
   draft: MachineDraft;
   errors: MachineFieldErrors;
-  onChange: (patch: Partial<MachineDraft>) => void;
+  otherMachines: ApiMachine[];
+  isSavedWithoutDate: boolean;
+  onReaderChange: (patch: Parameters<typeof readerPatchFor>[0]["patch"]) => void;
+  onLinkedAtChange: (readerLinkedAt: string) => void;
 }) {
   const providerField = (
     <Field label="Card reader">
       <Select
         value={draft.readerProvider}
         onChange={(event) =>
-          onChange({ readerProvider: event.target.value as ReaderProvider | "" })
+          onReaderChange({ readerProvider: event.target.value as ReaderProvider | "" })
         }
       >
         <option value="">None</option>
@@ -396,17 +500,45 @@ function CardReaderFields({
   if (!draft.readerProvider) {
     return providerField;
   }
+  const currentHolder = machineWithReader(otherMachines, {
+    provider: draft.readerProvider,
+    deviceId: draft.readerDeviceId.trim(),
+  });
   return (
-    <FieldRow>
-      {providerField}
-      <Field label="Device ID" error={errors.readerDeviceId}>
+    <>
+      <FieldRow>
+        {providerField}
+        <Field label="Device ID" error={errors.readerDeviceId}>
+          <TextInput
+            className="font-mono"
+            value={draft.readerDeviceId}
+            onChange={(event) => onReaderChange({ readerDeviceId: event.target.value })}
+          />
+        </Field>
+      </FieldRow>
+      {isSavedWithoutDate && !draft.readerLinkedAt ? (
+        <Alert tone="warning" title="This reader needs a date">
+          Until you say when it went on this machine, its sales don't count for any machine.
+        </Alert>
+      ) : null}
+      {currentHolder ? (
+        <Alert tone="warning" title={`This reader is on ${currentHolder.name}`}>
+          Saving moves it here, with its sales from the date below on. {currentHolder.name} keeps the
+          earlier ones.
+        </Alert>
+      ) : null}
+      <Field
+        label="On this machine since"
+        error={errors.readerLinkedAt}
+        hint="When you put the reader on. If you get it wrong, change it and save again."
+      >
         <TextInput
-          className="font-mono"
-          value={draft.readerDeviceId}
-          onChange={(event) => onChange({ readerDeviceId: event.target.value })}
+          type="datetime-local"
+          value={draft.readerLinkedAt}
+          onChange={(event) => onLinkedAtChange(event.target.value)}
         />
       </Field>
-    </FieldRow>
+    </>
   );
 }
 

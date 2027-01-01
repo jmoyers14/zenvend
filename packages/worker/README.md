@@ -48,6 +48,9 @@ all that, because the queue only promises at-least-once.
 or a job, because the raw body has card data that must not be stored. A row it
 can't read goes to `failedsales` with the card data removed.
 
+A sale goes to the machine its card reader was linked to when it sold. With no such
+link it is saved unattached, and linking the reader in the web app picks it up.
+
 | Reply | When |
 |---|---|
 | 200 | the query has `reason=TEST`, which is Seed Live's transport test: nothing is saved, whatever the body |

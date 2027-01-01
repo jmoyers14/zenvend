@@ -5,23 +5,43 @@ import {
   MACHINE_REPOSITORY_TOKEN,
   MACHINE_TEMPLATE_REPOSITORY_TOKEN,
   PLANOGRAM_REPOSITORY_TOKEN,
+  SALE_REPOSITORY_TOKEN,
 } from "@zenvend/platform";
 import type {
+  CardReader,
   LocationRepository,
   Machine,
   MachineInput,
   MachineRepository,
   MachineTemplateRepository,
+  MachineWrite,
   PlanogramRepository,
+  SaleRepository,
+  SlotCodeMapping,
 } from "@zenvend/platform";
-import { ServiceError } from "../errors.ts";
+import { isDuplicateKey, ServiceError } from "../errors.ts";
 import type { MachineService } from "./MachineService.ts";
+
+/** Where a card reader is, and since when. */
+interface CardReaderLink {
+  machineId: string;
+  linkedAt: string;
+}
+
+const isSameReader = (a: CardReader | null, b: CardReader | null): boolean =>
+  a?.provider === b?.provider && a?.deviceId === b?.deviceId;
+
+const linkOf = (machine: Machine | null, cardReader: CardReader): CardReaderLink | null =>
+  machine?.cardReaderLinkedAt && isSameReader(machine.cardReader, cardReader)
+    ? { machineId: machine.id, linkedAt: machine.cardReaderLinkedAt }
+    : null;
 
 /**
  * Machine business rules: the referenced location must exist, slot codes are
  * normalized (uppercased, trimmed) and must be unique within the machine, the
- * QR tagCode must be unique within the org, and a machine with planogram
- * history can't be removed — it would orphan the versions visits point at.
+ * QR tagCode must be unique within the org, a card reader is on one machine at
+ * a time, and a machine with planogram history can't be removed — it would
+ * orphan the versions visits point at.
  *
  * `templateId` is layout lineage, checked only on create: templates are
  * soft-deletable with no dependency check, so re-checking on every update would
@@ -38,6 +58,8 @@ export class MachineServiceImpl implements MachineService {
     private readonly planograms: PlanogramRepository,
     @inject(MACHINE_TEMPLATE_REPOSITORY_TOKEN)
     private readonly templates: MachineTemplateRepository,
+    @inject(SALE_REPOSITORY_TOKEN)
+    private readonly sales: SaleRepository,
   ) {}
 
   list(orgId: string): Promise<Machine[]> {
@@ -54,7 +76,15 @@ export class MachineServiceImpl implements MachineService {
 
   async create(orgId: string, input: MachineInput): Promise<Machine> {
     const data = await this.validate(orgId, input, null);
-    return this.machines.create(orgId, data);
+    if (!data.cardReader) {
+      return this.machines.create(orgId, data);
+    }
+    await this.ensureReaderIsFree(orgId, data.cardReader);
+    const created = await this.saveWithReader(() =>
+      this.machines.create(orgId, { ...data, cardReaderLinkedAt: new Date().toISOString() }),
+    );
+    await this.claimSales(orgId, created, { previousLink: null });
+    return created;
   }
 
   async update(
@@ -63,7 +93,77 @@ export class MachineServiceImpl implements MachineService {
     input: MachineInput,
   ): Promise<Machine> {
     const data = await this.validate(orgId, input, id);
-    const updated = await this.machines.update(orgId, id, data);
+    const current = await this.load(orgId, id);
+    const currentCardReader = current.cardReader;
+    if (isSameReader(currentCardReader, data.cardReader)) {
+      return this.write(orgId, id, data, { currentCardReader });
+    }
+
+    if (data.cardReader) {
+      await this.ensureReaderIsFree(orgId, data.cardReader);
+    }
+    const cardReaderLinkedAt = data.cardReader ? new Date().toISOString() : null;
+    const updated = await this.write(orgId, id, { ...data, cardReaderLinkedAt }, { currentCardReader });
+    await this.claimSales(orgId, updated, { previousLink: null });
+    return updated;
+  }
+
+  async linkCardReader(
+    orgId: string,
+    id: string,
+    link: { cardReader: CardReader; linkedAt: string },
+  ): Promise<Machine> {
+    if (Date.parse(link.linkedAt) > Date.now()) {
+      throw new ServiceError("BAD_REQUEST", "A card reader can't be linked from a time that hasn't happened yet");
+    }
+    const current = await this.load(orgId, id);
+    const cardReader = { ...link.cardReader, deviceId: link.cardReader.deviceId.trim() };
+    const previousLink = linkOf(current, cardReader);
+
+    // Before the new date is saved, so a retry after a failure still sees the
+    // old one. claimSales repeats it, for a sale that arrives in between.
+    await this.detachSalesBetween(orgId, cardReader, {
+      previousLink,
+      link: { machineId: id, linkedAt: link.linkedAt },
+    });
+    await this.machines.removeCardReader(orgId, cardReader, { exceptMachineId: id });
+    const linked = await this.saveWithReader(() =>
+      this.machines.linkCardReader(orgId, id, { cardReader, linkedAt: link.linkedAt }),
+    );
+    if (!linked) {
+      throw new ServiceError("NOT_FOUND", "Machine not found");
+    }
+    await this.claimSales(orgId, linked, { previousLink });
+    return linked;
+  }
+
+  async setSlotCodeMappings(
+    orgId: string,
+    id: string,
+    slotCodeMappings: SlotCodeMapping[],
+  ): Promise<Machine> {
+    const machine = await this.load(orgId, id);
+    const mappings = slotCodeMappings.map(({ reportedSlotCode, slotCode }) => ({
+      reportedSlotCode,
+      slotCode: slotCode.trim().toUpperCase(),
+    }));
+
+    const reportedSlotCodes = mappings.map(({ reportedSlotCode }) => reportedSlotCode);
+    const repeated = reportedSlotCodes.find((code, index) => reportedSlotCodes.indexOf(code) !== index);
+    if (repeated) {
+      throw new ServiceError("BAD_REQUEST", `Code ${repeated} is mapped twice`);
+    }
+    // A mapping already saved may point at a slot the layout has since dropped.
+    const allowedSlotCodes = new Set([
+      ...machine.slots.flat(),
+      ...machine.slotCodeMappings.map(({ slotCode }) => slotCode),
+    ]);
+    const unknown = mappings.find(({ slotCode }) => !allowedSlotCodes.has(slotCode));
+    if (unknown) {
+      throw new ServiceError("BAD_REQUEST", `Machine has no slot ${unknown.slotCode}`);
+    }
+
+    const updated = await this.machines.setSlotCodeMappings(orgId, id, mappings);
     if (!updated) {
       throw new ServiceError("NOT_FOUND", "Machine not found");
     }
@@ -79,6 +179,94 @@ export class MachineServiceImpl implements MachineService {
       );
     }
     await this.machines.softDelete(orgId, id);
+    // Kept on a deleted machine, its sales would be on no screen at all.
+    await this.sales.detachAllFromMachine(orgId, id);
+  }
+
+  private async load(orgId: string, id: string): Promise<Machine> {
+    const machine = await this.machines.findById(orgId, id);
+    if (!machine) {
+      throw new ServiceError("NOT_FOUND", "Machine not found");
+    }
+    return machine;
+  }
+
+  private async write(
+    orgId: string,
+    id: string,
+    data: MachineWrite,
+    options: { currentCardReader: CardReader | null },
+  ): Promise<Machine> {
+    const updated = await this.saveWithReader(() => this.machines.update(orgId, id, data, options));
+    if (!updated) {
+      throw new ServiceError("CONFLICT", "This machine changed while you were saving. Reload it and try again.");
+    }
+    return updated;
+  }
+
+  /** Two saves can both find the reader free; the unique index picks a winner. */
+  private async saveWithReader<Saved>(save: () => Promise<Saved>): Promise<Saved> {
+    try {
+      return await save();
+    } catch (error) {
+      if (isDuplicateKey(error)) {
+        throw new ServiceError("CONFLICT", "This card reader was just put on another machine. Reload and try again.");
+      }
+      throw error;
+    }
+  }
+
+  private async ensureReaderIsFree(orgId: string, cardReader: CardReader): Promise<void> {
+    const holder = await this.machines.findByCardReader(orgId, cardReader);
+    if (holder) {
+      throw new ServiceError(
+        "CONFLICT",
+        `Card reader ${cardReader.deviceId} is already on machine "${holder.name}"`,
+      );
+    }
+  }
+
+  /**
+   * Gives a newly linked machine its reader's sales. If the reader was linked
+   * again meanwhile, moves them on to that link, so the last one always decides
+   * whichever finishes first.
+   */
+  private async claimSales(
+    orgId: string,
+    machine: Machine,
+    { previousLink }: { previousLink: CardReaderLink | null },
+  ): Promise<void> {
+    const { cardReader } = machine;
+    const link = cardReader && linkOf(machine, cardReader);
+    if (!cardReader || !link) {
+      return;
+    }
+    const { machineId, linkedAt } = link;
+    await this.detachSalesBetween(orgId, cardReader, { previousLink, link });
+    await this.sales.attachAllFromReader(orgId, { cardReader, machineId, soldFrom: linkedAt });
+
+    const holder = await this.machines.findByCardReader(orgId, cardReader);
+    const latestLink = linkOf(holder, cardReader);
+    if (holder && latestLink && (latestLink.machineId !== machineId || latestLink.linkedAt !== linkedAt)) {
+      await this.claimSales(orgId, holder, { previousLink: link });
+    }
+  }
+
+  /** When a link's date moves later on the same machine, lets go of the sales in between. */
+  private async detachSalesBetween(
+    orgId: string,
+    cardReader: CardReader,
+    { previousLink, link }: { previousLink: CardReaderLink | null; link: CardReaderLink },
+  ): Promise<void> {
+    if (previousLink?.machineId !== link.machineId || previousLink.linkedAt >= link.linkedAt) {
+      return;
+    }
+    await this.sales.detachAllFromReader(orgId, {
+      cardReader,
+      machineId: link.machineId,
+      soldFrom: previousLink.linkedAt,
+      soldBefore: link.linkedAt,
+    });
   }
 
   private async validate(
@@ -131,7 +319,10 @@ export class MachineServiceImpl implements MachineService {
       tagCode,
       templateId: input.templateId,
       slots,
-      cardReader: input.cardReader,
+      cardReader: input.cardReader && {
+        provider: input.cardReader.provider,
+        deviceId: input.cardReader.deviceId.trim(),
+      },
       active: input.active,
     };
   }

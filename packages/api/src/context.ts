@@ -17,6 +17,7 @@ import type { BarcodeResolverService } from "./services/BarcodeResolverService/B
 import type { PlanogramService } from "./services/PlanogramService/PlanogramService.ts";
 import type { PurchaseService } from "./services/PurchaseService/PurchaseService.ts";
 import type { VisitService } from "./services/VisitService/VisitService.ts";
+import type { SaleService } from "./services/SaleService/SaleService.ts";
 import type { PnlService } from "./services/PnlService/PnlService.ts";
 import type { ProductPerformanceService } from "./services/ProductPerformanceService/ProductPerformanceService.ts";
 import type { InventoryService } from "./services/InventoryService/InventoryService.ts";
@@ -69,6 +70,7 @@ export interface Context {
     planogramService: PlanogramService;
     purchaseService: PurchaseService;
     visitService: VisitService;
+    saleService: SaleService;
     pnlService: PnlService;
     productPerformanceService: ProductPerformanceService;
     inventoryService: InventoryService;

@@ -1,4 +1,5 @@
 import type {
+  CardReader,
   FailedSaleInput,
   FailedSaleRepository,
   Job,
@@ -7,6 +8,8 @@ import type {
   JobStatus,
   LogFn,
   Logger,
+  Machine,
+  MachineRepository,
   Organization,
   OrganizationInput,
   OrganizationMembership,
@@ -16,11 +19,13 @@ import type {
   RecordedWebhookEvent,
   SaleInput,
   SaleRepository,
+  SaleSource,
   SalesConnection,
   SalesConnectionInput,
   SalesConnectionRepository,
   TaskQueue,
   TaskRequest,
+  UnattachedSales,
   User,
   UserInput,
   UserRepository,
@@ -301,6 +306,81 @@ export class FakeSaleRepository implements SaleRepository {
     }
     return { alreadySaved };
   }
+
+  async attachOne(
+    orgId: string,
+    { source, transactionId, machineId }: { source: SaleSource; transactionId: string; machineId: string },
+  ): Promise<void> {
+    const sale = this.saved.find(
+      (saved) => saved.orgId === orgId && saved.source === source && saved.transactionId === transactionId,
+    );
+    if (sale) {
+      sale.machineId ??= machineId;
+    }
+  }
+
+  async attachAllFromReader(): Promise<void> {
+    throw new Error("the worker never attaches past sales");
+  }
+
+  async detachAllFromReader(): Promise<void> {
+    throw new Error("the worker never detaches sales");
+  }
+
+  async detachAllFromMachine(): Promise<void> {
+    throw new Error("the worker never detaches sales");
+  }
+
+  async findSoldItems(): Promise<never[]> {
+    return [];
+  }
+
+  async countUnattached(): Promise<UnattachedSales[]> {
+    return [];
+  }
+}
+
+export class FakeMachineRepository implements Pick<MachineRepository, "findByCardReader"> {
+  private readonly rows: Array<{ orgId: string; machine: Machine }> = [];
+
+  /** Puts a card reader on a machine, taking it off any other. */
+  link(
+    orgId: string,
+    { machineId, cardReader, linkedAt }: { machineId: string; cardReader: CardReader; linkedAt: string | null },
+  ): void {
+    const others = this.rows.filter((row) => row.orgId !== orgId || row.machine.cardReader?.deviceId !== cardReader.deviceId);
+    this.rows.splice(0, this.rows.length, ...others, {
+      orgId,
+      machine: {
+        id: machineId,
+        locationId: "location_1",
+        name: "Break Room",
+        kind: "combo",
+        make: null,
+        model: null,
+        serial: null,
+        tagCode: null,
+        templateId: null,
+        slots: [],
+        cardReader,
+        cardReaderLinkedAt: linkedAt,
+        slotCodeMappings: [],
+        active: true,
+        createdAt: TIMESTAMP,
+        updatedAt: TIMESTAMP,
+      },
+    });
+  }
+
+  async findByCardReader(orgId: string, { provider, deviceId }: CardReader): Promise<Machine | null> {
+    const row = this.rows.find(
+      ({ machine, ...saved }) =>
+        saved.orgId === orgId &&
+        machine.cardReader?.provider === provider &&
+        machine.cardReader.deviceId === deviceId,
+    );
+    return row?.machine ?? null;
+  }
 }
 
 export class FakeFailedSaleRepository implements FailedSaleRepository {
@@ -311,6 +391,10 @@ export class FakeFailedSaleRepository implements FailedSaleRepository {
     if (!this.saved.some((row) => row.orgId === orgId && JSON.stringify(row.cells) === cells)) {
       this.saved.push({ orgId, ...input });
     }
+  }
+
+  async countUnresolved(orgId: string): Promise<number> {
+    return this.saved.filter((row) => row.orgId === orgId).length;
   }
 }
 

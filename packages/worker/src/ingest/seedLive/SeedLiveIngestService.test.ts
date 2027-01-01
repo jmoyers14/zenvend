@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import {
   FakeFailedSaleRepository,
+  FakeMachineRepository,
   FakeSaleRepository,
   FakeSalesConnectionRepository,
   RecordingLogger,
@@ -8,14 +9,14 @@ import {
 import { SeedLiveIngestService } from "./SeedLiveIngestService.ts";
 import { hashPassword } from "./login.ts";
 
-const SAMPLE_ROW = `"VJ300320551",23466047620,"C","",1.50,"0140($1.50)",1.0,"12/30/2026","19:33:49",`;
+const SAMPLE_ROW = `"VJ000000001",23466047620,"C","",1.50,"0140($1.50)",1.0,"12/30/2026","19:33:49",`;
 
 // Invented card details.
 const MASKED_CARD = "411111******9876";
 const CARD_ID = "7730018842";
-const CARD_ROW = `"VK100226336",23466047999,"R","${MASKED_CARD}",3.60,"0005($3.50), Two-Tier Pricing($0.10)",1.0,"12/30/2026","20:00:00",${CARD_ID}`;
+const CARD_ROW = `"VK000000001",23466047999,"R","${MASKED_CARD}",3.60,"0005($3.50), Two-Tier Pricing($0.10)",1.0,"12/30/2026","20:00:00",${CARD_ID}`;
 const BAD_ROW = CARD_ROW.replace("3.60", "free");
-const SHIFTED_ROW = CARD_ROW.replace(`"VK100226336",`, "");
+const SHIFTED_ROW = CARD_ROW.replace(`"VK000000001",`, "");
 
 const LOGIN_1 = { username: "seedlive-1", password: "password-one" };
 const LOGIN_2 = { username: "seedlive-2", password: "password-two" };
@@ -28,6 +29,7 @@ const MEBIBYTE = 1024 * 1024;
 
 let sales: FakeSaleRepository;
 let failedSales: FakeFailedSaleRepository;
+let machines: FakeMachineRepository;
 let connections: FakeSalesConnectionRepository;
 let logger: RecordingLogger;
 
@@ -40,7 +42,7 @@ const post = async (
   }: { login?: typeof LOGIN_1 | null; headers?: Record<string, string>; path?: string } = {},
 ) => {
   const authorization = login && `Basic ${btoa(`${login.username}:${login.password}`)}`;
-  const service = new SeedLiveIngestService(connections, sales, failedSales, logger);
+  const service = new SeedLiveIngestService(connections, sales, failedSales, machines, logger);
   return service.receive(
     new Request(`https://worker.local${path}`, {
       method: "POST",
@@ -60,6 +62,7 @@ const expectNoCardDataStored = (): void => {
 beforeEach(async () => {
   sales = new FakeSaleRepository();
   failedSales = new FakeFailedSaleRepository();
+  machines = new FakeMachineRepository();
   connections = new FakeSalesConnectionRepository();
   logger = new RecordingLogger();
   for (const [orgId, login] of [["org_1", LOGIN_1], ["org_2", LOGIN_2]] as const) {
@@ -68,8 +71,77 @@ beforeEach(async () => {
   }
 });
 
+describe("SeedLiveIngestService: the reader's machine", () => {
+  // SAMPLE_ROW's reader, and when it sold.
+  const cardReader = { provider: "cantaloupe", deviceId: "VJ000000001" } as const;
+  const SOLD_AT = "2026-12-30T19:33:49.000Z";
+
+  it.each([
+    ["at the moment the reader was linked", SOLD_AT, "residents"],
+    ["after the reader was linked", "2026-12-29T00:00:00.000Z", "residents"],
+    ["before the reader was linked, like an old imported one", "2026-12-30T19:33:50.000Z", null],
+    ["by a reader with no link date", null, null],
+  ])("handles a sale made %s", async (_when, linkedAt, machineId) => {
+    machines.link("org_1", { machineId: "residents", cardReader, linkedAt });
+
+    expect((await post(SAMPLE_ROW)).status).toBe(200);
+
+    expect(sales.saved).toMatchObject([{ machineId }]);
+  });
+
+  it("ignores another org's link to the same reader", async () => {
+    machines.link("org_2", { machineId: "theirs", cardReader, linkedAt: SOLD_AT });
+
+    await post(SAMPLE_ROW);
+
+    expect(sales.saved).toMatchObject([{ orgId: "org_1", machineId: null }]);
+  });
+
+  it("finds a link made while the sale was being saved", async () => {
+    const record = sales.record.bind(sales);
+    sales.record = async (...args) => {
+      const result = await record(...args);
+      // Its own sweep for this reader's sales ran just before this one was saved.
+      machines.link("org_1", { machineId: "residents", cardReader, linkedAt: SOLD_AT });
+      return result;
+    };
+
+    await post(SAMPLE_ROW);
+
+    expect(sales.saved).toMatchObject([{ machineId: "residents" }]);
+  });
+
+  it("leaves a sale where a newer link put it", async () => {
+    machines.link("org_1", { machineId: "old", cardReader, linkedAt: SOLD_AT });
+    const find = machines.findByCardReader.bind(machines);
+    machines.findByCardReader = async (...args) => {
+      const stale = await find(...args);
+      sales.saved[0]!.machineId = "new";
+      return stale;
+    };
+
+    await post(SAMPLE_ROW);
+
+    expect(sales.saved).toMatchObject([{ machineId: "new" }]);
+  });
+
+  it("attaches on redelivery a sale whose first delivery stopped before its machine was found", async () => {
+    machines.link("org_1", { machineId: "residents", cardReader, linkedAt: SOLD_AT });
+    const find = machines.findByCardReader.bind(machines);
+    machines.findByCardReader = async () => {
+      throw new Error("database down");
+    };
+    expect((await post(SAMPLE_ROW)).status).toBe(500);
+    machines.findByCardReader = find;
+
+    expect((await post(SAMPLE_ROW)).status).toBe(200);
+
+    expect(sales.saved).toMatchObject([{ machineId: "residents" }]);
+  });
+});
+
 describe("SeedLiveIngestService: saving", () => {
-  it("saves a sale to the login's org, attached to no machine", async () => {
+  it("saves a sale to the login's org, attached to no machine when its reader isn't linked", async () => {
     expect((await post(SAMPLE_ROW)).status).toBe(200);
 
     expect(sales.saved).toEqual([
@@ -77,7 +149,7 @@ describe("SeedLiveIngestService: saving", () => {
         orgId: "org_1",
         source: "cantaloupe",
         transactionId: "23466047620",
-        deviceId: "VJ300320551",
+        deviceId: "VJ000000001",
         machineId: null,
         soldAt: "2026-12-30T19:33:49.000Z",
         kind: "sale",
@@ -136,7 +208,7 @@ describe("SeedLiveIngestService: saving", () => {
   });
 
   it("answers 422 to a row cut down to its device and card id", async () => {
-    expect((await post(`"VJ300320551",${CARD_ID}`)).status).toBe(422);
+    expect((await post(`"VJ000000001",${CARD_ID}`)).status).toBe(422);
 
     expect(failedSales.saved).toHaveLength(1);
     expectNoCardDataStored();
@@ -156,7 +228,7 @@ describe("SeedLiveIngestService: saving", () => {
 
   it("answers 422 to several rows when none says which sale it is, after keeping them", async () => {
     const noTransaction = CARD_ROW.replace("23466047999", "n/a");
-    const noDevice = CARD_ROW.replace("VK100226336", "kiosk");
+    const noDevice = CARD_ROW.replace("VK000000001", "kiosk");
 
     expect((await post([noTransaction, noDevice, SHIFTED_ROW].join("\n"))).status).toBe(422);
 
@@ -335,7 +407,7 @@ describe("SeedLiveIngestService: logs", () => {
     await post(CARD_ROW);
 
     const secrets = [LOGIN_1.password, hashPassword(LOGIN_1.password), "typed-secret", "wrong-secret", btoa(`${LOGIN_1.username}:${LOGIN_1.password}`)];
-    const rowContents = ["9876", "411111", CARD_ID, "23466047", "VK100226336", "0005", "free"];
+    const rowContents = ["9876", "411111", CARD_ID, "23466047", "VK000000001", "0005", "free"];
     for (const text of [...secrets, ...rowContents]) {
       expect(logger.text).not.toContain(text);
     }

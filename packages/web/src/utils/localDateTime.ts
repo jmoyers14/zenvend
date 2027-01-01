@@ -1,13 +1,11 @@
 /**
- * The visit's `countedAt` and the `<input type="datetime-local">` that edits
- * it.
+ * An instant and the `<input type="datetime-local">` that edits it.
  *
  * The input speaks LOCAL wall-clock with no zone; the API takes an ISO instant
  * with an offset. Both conversions live here so no screen does zone arithmetic
  * inline — the same reason `purchases/dateRange.ts` exists.
  *
- * Minute precision throughout. `countedAt` orders every interval the engine
- * computes, and nobody standing at a machine knows the second.
+ * Minute precision throughout: nobody standing at a machine knows the second.
  */
 
 const pad = (value: number): string => String(value).padStart(2, "0");

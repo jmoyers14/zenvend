@@ -40,6 +40,22 @@ const machineSchema = new Schema(
       ),
       default: null,
     },
+    // When the reader went on this machine; null until someone says. Beside
+    // cardReader, not in it, so a client that rewrites cardReader can't erase it.
+    cardReaderLinkedAt: { type: Date, default: null },
+    // Card reader codes that don't match their slot by number.
+    slotCodeMappings: {
+      type: [
+        new Schema(
+          {
+            reportedSlotCode: { type: String, required: true },
+            slotCode: { type: String, required: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     active: { type: Boolean, default: true },
     deletedAt: { type: Date, default: null },
   },
@@ -50,5 +66,16 @@ machineSchema.index({ orgId: 1, createdAt: -1 });
 machineSchema.index({ orgId: 1, updatedAt: -1 });
 // Supports the tagCode-uniqueness check and the QR-scan lookup.
 machineSchema.index({ orgId: 1, tagCode: 1 });
+// A card reader is on one machine at a time.
+machineSchema.index(
+  { orgId: 1, "cardReader.provider": 1, "cardReader.deviceId": 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      deletedAt: { $type: "null" },
+      "cardReader.deviceId": { $type: "string" },
+    },
+  },
+);
 
 export const MachineModel = model("Machine", machineSchema);

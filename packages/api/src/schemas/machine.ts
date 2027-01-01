@@ -27,6 +27,14 @@ export const machineDto = z
         deviceId: z.string(),
       })
       .nullable(),
+    cardReaderLinkedAt: z
+      .string()
+      .meta({ format: "date-time" })
+      .nullable()
+      .describe("When the card reader went on this machine. Null until someone says."),
+    slotCodeMappings: z
+      .array(z.object({ reportedSlotCode: z.string(), slotCode: z.string() }))
+      .describe("Card reader codes that don't match their slot by number."),
     active: z.boolean(),
     createdAt: z.string().meta({ format: "date-time" }),
     updatedAt: z.string().meta({ format: "date-time" }),

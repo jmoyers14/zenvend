@@ -2,16 +2,18 @@ import { inject, injectable } from "tsyringe";
 import {
   FAILED_SALE_REPOSITORY_TOKEN,
   LOGGER_TOKEN,
+  MACHINE_REPOSITORY_TOKEN,
   SALES_CONNECTION_REPOSITORY_TOKEN,
   SALE_REPOSITORY_TOKEN,
   type FailedSaleRepository,
   type Logger,
+  type MachineRepository,
   type SaleRepository,
   type SalesConnection,
   type SalesConnectionRepository,
 } from "@zenvend/platform";
 import type { IngestResult } from "../IngestResult.ts";
-import { translateReport, type TranslatedRow } from "./cantaloupeTranslator.ts";
+import { type ReportedSale, translateReport, type TranslatedRow } from "./cantaloupeTranslator.ts";
 import { basicLoginFrom, hashPassword, isPasswordCorrect } from "./login.ts";
 
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -41,6 +43,8 @@ export class SeedLiveIngestService {
     private readonly sales: SaleRepository,
     @inject(FAILED_SALE_REPOSITORY_TOKEN)
     private readonly failedSales: FailedSaleRepository,
+    @inject(MACHINE_REPOSITORY_TOKEN)
+    private readonly machines: Pick<MachineRepository, "findByCardReader">,
     @inject(LOGGER_TOKEN)
     private readonly logger: Logger,
   ) {}
@@ -119,12 +123,28 @@ export class SeedLiveIngestService {
 
   private async saveRow(orgId: string, row: TranslatedRow): Promise<{ alreadySaved: boolean }> {
     if (row.isReadable) {
-      return this.sales.record(orgId, { ...row.sale, machineId: null });
+      return this.saveSale(orgId, row.sale);
     }
     const { reason } = row.failedSale;
     this.logger.warn({ orgId, reason, columnCount: row.columnCount }, "kept an unreadable Seed Live row");
     await this.failedSales.record(orgId, row.failedSale);
     return { alreadySaved: false };
+  }
+
+  /**
+   * Saves the sale, then looks up its machine. In that order, a link made at the
+   * same moment either finds the sale or is found here. A repeat delivery looks
+   * again, in case the first stopped in between.
+   */
+  private async saveSale(orgId: string, sale: ReportedSale): Promise<{ alreadySaved: boolean }> {
+    const result = await this.sales.record(orgId, { ...sale, machineId: null });
+
+    const { source, transactionId, deviceId, soldAt } = sale;
+    const machine = await this.machines.findByCardReader(orgId, { provider: source, deviceId });
+    if (machine?.cardReaderLinkedAt && soldAt >= machine.cardReaderLinkedAt) {
+      await this.sales.attachOne(orgId, { source, transactionId, machineId: machine.id });
+    }
+    return result;
   }
 }
 

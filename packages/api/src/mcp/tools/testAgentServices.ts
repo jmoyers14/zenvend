@@ -74,6 +74,8 @@ export const buildTestAgentServices = (
       create: unused("machineService.create"),
       update: unused("machineService.update"),
       remove: unused("machineService.remove"),
+      linkCardReader: unused("machineService.linkCardReader"),
+      setSlotCodeMappings: unused("machineService.setSlotCodeMappings"),
     },
     locationService: {
       list: async () => world.locations ?? [],
@@ -187,6 +189,8 @@ export const testMachine = (over: Partial<Machine> = {}): Machine => ({
   templateId: null,
   slots: [["A1", "A2"]],
   cardReader: null,
+  cardReaderLinkedAt: null,
+  slotCodeMappings: [],
   active: true,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",

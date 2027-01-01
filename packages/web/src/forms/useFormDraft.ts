@@ -27,6 +27,7 @@ export const useFormDraft = <T extends object>(initial: T) => {
 
   return {
     draft,
+    saved,
     set,
     load,
     discard,

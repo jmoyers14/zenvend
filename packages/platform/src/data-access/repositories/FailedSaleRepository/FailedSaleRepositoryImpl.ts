@@ -21,4 +21,8 @@ export class FailedSaleRepositoryImpl implements FailedSaleRepository {
       }
     }
   }
+
+  async countUnresolved(orgId: string): Promise<number> {
+    return FailedSaleModel.countDocuments({ orgId, resolvedAt: null });
+  }
 }

@@ -25,6 +25,7 @@ import {
   PLANOGRAM_SERVICE_TOKEN,
   PURCHASE_SERVICE_TOKEN,
   VISIT_SERVICE_TOKEN,
+  SALE_SERVICE_TOKEN,
   PNL_SERVICE_TOKEN,
   PRODUCT_PERFORMANCE_SERVICE_TOKEN,
   INVENTORY_SERVICE_TOKEN,
@@ -47,6 +48,7 @@ import { BarcodeResolverServiceImpl } from "./BarcodeResolverService/BarcodeReso
 import { PlanogramServiceImpl } from "./PlanogramService/PlanogramServiceImpl.ts";
 import { PurchaseServiceImpl } from "./PurchaseService/PurchaseServiceImpl.ts";
 import { VisitServiceImpl } from "./VisitService/VisitServiceImpl.ts";
+import { SaleServiceImpl } from "./SaleService/SaleServiceImpl.ts";
 import { PnlServiceImpl } from "./PnlService/PnlServiceImpl.ts";
 import { ProductPerformanceServiceImpl } from "./ProductPerformanceService/ProductPerformanceServiceImpl.ts";
 import { InventoryServiceImpl } from "./InventoryService/InventoryServiceImpl.ts";
@@ -105,6 +107,7 @@ container.registerSingleton(
 container.registerSingleton(PLANOGRAM_SERVICE_TOKEN, PlanogramServiceImpl);
 container.registerSingleton(PURCHASE_SERVICE_TOKEN, PurchaseServiceImpl);
 container.registerSingleton(VISIT_SERVICE_TOKEN, VisitServiceImpl);
+container.registerSingleton(SALE_SERVICE_TOKEN, SaleServiceImpl);
 container.registerSingleton(PNL_SERVICE_TOKEN, PnlServiceImpl);
 container.registerSingleton(PRODUCT_PERFORMANCE_SERVICE_TOKEN, ProductPerformanceServiceImpl);
 container.registerSingleton(INVENTORY_SERVICE_TOKEN, InventoryServiceImpl);
