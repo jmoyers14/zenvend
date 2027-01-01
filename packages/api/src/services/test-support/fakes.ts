@@ -1188,6 +1188,13 @@ export class FakeSaleRepository implements SaleRepository {
       }
     }
   }
+  async detachAllFromMachine(orgId: string, machineId: string): Promise<void> {
+    for (const row of this.rows) {
+      if (row.orgId === orgId && row.machineId === machineId) {
+        row.machineId = null;
+      }
+    }
+  }
   async findSoldItems(
     orgId: string,
     { cardReader, machineId }: { cardReader: CardReader; machineId: string },

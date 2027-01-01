@@ -130,6 +130,19 @@ describe.skipIf(!ENABLED)("SaleRepositoryImpl against MongoDB", () => {
       expect(await machineOf("1", "org_2")).toBe(MACHINE_1);
     });
 
+    it("detaches every sale from a machine, in that org only", async () => {
+      for (const orgId of [ORG, "org_2"]) {
+        await repo.assignToMachine(orgId, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_1 });
+      }
+
+      await repo.detachAllFromMachine(ORG, MACHINE_2);
+      expect(await machineOf("1")).toBe(MACHINE_1);
+
+      await repo.detachAllFromMachine(ORG, MACHINE_1);
+      expect([await machineOf("1"), await machineOf("2")]).toEqual([null, null]);
+      expect(await machineOf("1", "org_2")).toBe(MACHINE_1);
+    });
+
     it("attaches one unattached sale, and never moves one that has a machine", async () => {
       await repo.attachToMachine(ORG, { source: "cantaloupe", transactionId: "1", machineId: MACHINE_1 });
       await repo.attachToMachine(ORG, { source: "cantaloupe", transactionId: "1", machineId: MACHINE_2 });

@@ -25,6 +25,8 @@ export interface SaleRepository {
     orgId: string,
     detachment: { cardReader: CardReader; machineId: string; soldFrom: string; soldBefore: string },
   ): Promise<void>;
+  /** Takes every sale off the machine, whichever card reader reported it, leaving them unattached. */
+  detachAllFromMachine(orgId: string, machineId: string): Promise<void>;
   /** Every unit the card reader sold on the machine, newest first. Only `"sale"` counts. */
   findSoldItems(
     orgId: string,

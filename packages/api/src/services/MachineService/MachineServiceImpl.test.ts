@@ -130,7 +130,7 @@ describe("MachineService", () => {
   };
 
   /** Makes the next call fail as if the database went away, then work again. */
-  const failOnce = (method: "detachFromMachine" | "assignToMachine") => {
+  const failOnce = (method: "detachFromMachine" | "assignToMachine" | "detachAllFromMachine") => {
     const original = sales[method];
     sales[method] = async () => {
       sales[method] = original as never;
@@ -139,6 +139,45 @@ describe("MachineService", () => {
   };
 
   const createMachine = (name: string) => service.create(ORG, machineInput({ locationId, name }));
+
+  describe("removing a machine with reported sales", () => {
+    it("leaves its sales unattached, from every reader it had, and touches no others", async () => {
+      const [machine, other] = [await createMachine("Mistake"), await createMachine("Break Room")];
+      const current = await seedSale(DEC_10, { machineId: machine.id });
+      const earlierReader = await seedSale(DEC_1, { deviceId: "READER-2", machineId: machine.id });
+      const elsewhere = await seedSale(DEC_10, { machineId: other.id });
+      const theirs = saleInput({ machineId: machine.id });
+      await sales.record("org_2", theirs);
+
+      await service.remove(ORG, machine.id);
+
+      expect([current(), earlierReader(), elsewhere()]).toEqual([null, null, other.id]);
+      expect(sales.rows.find(({ orgId }) => orgId === "org_2")?.machineId).toBe(machine.id);
+      expect(await sales.countUnattached(ORG)).toHaveLength(2);
+    });
+
+    it("finishes on a retry when letting go of its sales failed", async () => {
+      const machine = await createMachine("Mistake");
+      const sale = await seedSale(DEC_10, { machineId: machine.id });
+      failOnce("detachAllFromMachine");
+      await expect(service.remove(ORG, machine.id)).rejects.toThrow("The database went away");
+
+      await service.remove(ORG, machine.id);
+
+      expect(sale()).toBeNull();
+      expect(await service.get(ORG, machine.id)).toBeNull();
+    });
+
+    it("keeps the sales of a machine it refuses to remove", async () => {
+      const machine = await createMachine("Break Room");
+      const sale = await seedSale(DEC_10, { machineId: machine.id });
+      planograms.seed(ORG, { machineId: machine.id, effectiveFrom: DEC_1, slots: [] });
+
+      await expect(service.remove(ORG, machine.id)).rejects.toMatchObject({ code: "CONFLICT" });
+
+      expect(sale()).toBe(machine.id);
+    });
+  });
 
   describe("linking a card reader", () => {
     it("gives the machine the reader's sales from that time on, and leaves earlier ones", async () => {

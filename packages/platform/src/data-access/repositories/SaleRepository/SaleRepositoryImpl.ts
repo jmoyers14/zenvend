@@ -67,6 +67,10 @@ export class SaleRepositoryImpl implements SaleRepository {
     );
   }
 
+  async detachAllFromMachine(orgId: string, machineId: string): Promise<void> {
+    await SaleModel.updateMany({ orgId, machineId }, { machineId: null });
+  }
+
   async findSoldItems(
     orgId: string,
     { cardReader, machineId }: { cardReader: CardReader; machineId: string },

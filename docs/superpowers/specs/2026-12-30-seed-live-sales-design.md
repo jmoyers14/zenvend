@@ -269,6 +269,7 @@ know about it can't erase it. If the device id changes any other way,
 - **Moving the date later on the same machine** leaves that reader's sales between the
   old date and the new one unattached: the old date was wrong, so they were never this
   machine's. Jeremy agreed on 2027-01-01.
+- **Deleting a machine** leaves all its sales unattached, so they stay visible.
 - **A new sale** goes to the reader's machine if `soldAt` is at or after
   `cardReaderLinkedAt`. Otherwise it is saved unattached.
 

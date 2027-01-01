@@ -179,6 +179,8 @@ export class MachineServiceImpl implements MachineService {
       );
     }
     await this.machines.softDelete(orgId, id);
+    // Kept on a deleted machine, its sales would be on no screen at all.
+    await this.sales.detachAllFromMachine(orgId, id);
   }
 
   private async load(orgId: string, id: string): Promise<Machine> {
