@@ -1,4 +1,4 @@
-import type { UnattachedSales } from "@zenvend/platform";
+import type { CardReader, UnattachedSales } from "@zenvend/platform";
 
 export type { UnattachedSales };
 
@@ -32,12 +32,52 @@ export interface SalesNeedingAttention {
   failedSaleCount: number;
 }
 
+/** What one slot should hold now: what its last count left, less what has sold since. */
+export interface ExpectedSlot {
+  slotCode: string;
+  /** What the last count left in it, or the planogram's products when that was nothing. */
+  productIds: string[];
+  /** The latest visit that counted this slot, which may be older than the machine's. Null when none has. */
+  lastCount: { countedAt: string; unitsLeft: number } | null;
+  /** Since the last count, or ever when there is none. */
+  unitsSold: number;
+  /** Below zero when more sold than was left: a count, a mapping or a restock is wrong. */
+  expectedUnits: number | null;
+  /** Set when the card reader's first sale is after this slot's count, so `unitsSold` may be short. */
+  salesMissingBefore: string | null;
+  /** The sales in `unitsSold` at another price than the slot charged. */
+  differentPrices: ReportedPrice[];
+}
+
+/** Everything but the slots covers the time since the machine's latest visit. */
+export interface ExpectedStock {
+  cardReader: CardReader;
+  /** Null when the machine was never visited. */
+  latestVisitAt: string | null;
+  /** Null when this card reader has reported no sales here yet; `slots` is then empty. */
+  lastSoldAt: string | null;
+  /** Surcharges included, as the card reader's provider totals them. */
+  cashCents: number;
+  cardCents: number;
+  /** When the card reader's first sale came, if that is after the latest visit. */
+  salesMissingBefore: string | null;
+  /** Units sold under codes that mean none of the machine's slots. */
+  unmatchedCodes: { reportedSlotCode: string; unitsSold: number }[];
+  /** Transactions of a type we don't recognize, which count as neither units nor money. */
+  unrecognizedCount: number;
+  /** Every slot, in the machine's order. */
+  slots: ExpectedSlot[];
+}
+
 /**
- * Sales as card readers reported them, and nothing else: the P&L's units sold
- * come from counting machines at each visit, never from here.
+ * Sales as card readers reported them, and nothing else. The P&L's units sold
+ * come from counting machines at each visit. Both describe the same units, so
+ * they may be compared but never added together.
  */
 export interface SaleService {
   /** The codes sold through the machine's current card reader, in code order. */
   listReportedSlotCodes(orgId: string, machineId: string): Promise<ReportedSlotCode[]>;
+  /** Null when no card reader is linked to the machine. */
+  getExpectedStock(orgId: string, machineId: string): Promise<ExpectedStock | null>;
   getNeedingAttention(orgId: string): Promise<SalesNeedingAttention>;
 }

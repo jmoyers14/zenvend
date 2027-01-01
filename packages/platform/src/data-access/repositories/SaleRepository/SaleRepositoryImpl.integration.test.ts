@@ -172,6 +172,20 @@ describe.skipIf(!ENABLED)("SaleRepositoryImpl against MongoDB", () => {
       expect(await repo.findSoldItems("org_2", query)).toEqual([]);
     });
 
+    it("finds every transaction on a machine, whichever reader reported it, newest first", async () => {
+      await repo.record(ORG, input({ transactionId: "4", machineId: MACHINE_1, soldAt: JAN_2, deviceId: "VJ000000002" }));
+      await repo.record(ORG, input({ transactionId: "5", machineId: MACHINE_1, soldAt: JAN_1, kind: "other" }));
+      await repo.attachAllFromReader(ORG, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_3 });
+
+      const found = await repo.findByMachine(ORG, MACHINE_1);
+
+      expect(found.map(({ transactionId }) => transactionId)).toEqual(["3", "4", "5"]);
+      expect(found[1]).toEqual(
+        input({ transactionId: "4", machineId: MACHINE_1, soldAt: JAN_2, deviceId: "VJ000000002" }),
+      );
+      expect(await repo.findByMachine("org_2", MACHINE_1)).toEqual([]);
+    });
+
     it("counts one org's unattached sales per reader, leaving out unrecognized transactions", async () => {
       await repo.record(ORG, input({ transactionId: "4", deviceId: "VJ000000002" }));
       await repo.record(ORG, input({ transactionId: "5", deviceId: "VJ000000002", kind: "other" }));

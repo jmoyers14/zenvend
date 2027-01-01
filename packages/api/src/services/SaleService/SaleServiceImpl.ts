@@ -1,21 +1,28 @@
 import { inject, injectable } from "tsyringe";
-import { automaticSlotCodeFor, slotCodeFor, slotWhenSold } from "@zenvend/domain";
+import { automaticSlotCodeFor, levelAfter, slotCodeFor, slotWhenSold } from "@zenvend/domain";
 import {
   FAILED_SALE_REPOSITORY_TOKEN,
   MACHINE_REPOSITORY_TOKEN,
   PLANOGRAM_REPOSITORY_TOKEN,
   SALE_REPOSITORY_TOKEN,
+  VISIT_REPOSITORY_TOKEN,
 } from "@zenvend/platform";
 import type {
   FailedSaleRepository,
+  Machine,
   MachineRepository,
   Planogram,
   PlanogramRepository,
+  Sale,
   SaleRepository,
   SoldItem,
+  Visit,
+  VisitRepository,
 } from "@zenvend/platform";
 import { ServiceError } from "../errors.ts";
 import type {
+  ExpectedSlot,
+  ExpectedStock,
   ReportedPrice,
   ReportedSlotCode,
   SaleService,
@@ -34,6 +41,8 @@ export class SaleServiceImpl implements SaleService {
     private readonly machines: MachineRepository,
     @inject(PLANOGRAM_REPOSITORY_TOKEN)
     private readonly planograms: PlanogramRepository,
+    @inject(VISIT_REPOSITORY_TOKEN)
+    private readonly visits: VisitRepository,
   ) {}
 
   async listReportedSlotCodes(orgId: string, machineId: string): Promise<ReportedSlotCode[]> {
@@ -68,6 +77,56 @@ export class SaleServiceImpl implements SaleService {
       .sort((a, b) => a.reportedSlotCode.localeCompare(b.reportedSlotCode));
   }
 
+  async getExpectedStock(orgId: string, machineId: string): Promise<ExpectedStock | null> {
+    const machine = await this.machines.findById(orgId, machineId);
+    if (!machine) {
+      throw new ServiceError("NOT_FOUND", "Machine not found");
+    }
+    const { cardReader, cardReaderLinkedAt } = machine;
+    if (!cardReader || !cardReaderLinkedAt) {
+      return null;
+    }
+    const [transactions, visits, planograms] = await Promise.all([
+      this.sales.findByMachine(orgId, machineId),
+      this.visits.findByMachineAscending(orgId, machineId),
+      this.planograms.findByMachine(orgId, machineId),
+    ]);
+
+    const sales = transactions.filter(({ kind }) => kind === "sale");
+    // An earlier reader's sales still left this machine, but say nothing about what this one has reported.
+    const fromThisReader = sales.filter(
+      ({ source, deviceId }) => source === cardReader.provider && deviceId === cardReader.deviceId,
+    );
+    const firstSoldAt = fromThisReader.at(-1)?.soldAt ?? null;
+    const latestVisitAt = visits.at(-1)?.countedAt ?? null;
+    const isSinceLatestVisit = ({ soldAt }: { soldAt: string }) => isAfter(soldAt, latestVisitAt);
+    const salesSinceVisit = sales.filter(isSinceLatestVisit);
+    const { itemsBySlot, unmatchedItems } = matchToSlots(sales.flatMap(soldItemsOf), machine);
+
+    return {
+      cardReader,
+      latestVisitAt,
+      lastSoldAt: fromThisReader[0]?.soldAt ?? null,
+      cashCents: totalCentsPaidBy("cash", salesSinceVisit),
+      cardCents: totalCentsPaidBy("card", salesSinceVisit),
+      salesMissingBefore: missingBefore({ firstSoldAt, countedAt: latestVisitAt }),
+      unmatchedCodes: buildUnmatchedCodes(unmatchedItems.filter(isSinceLatestVisit)),
+      unrecognizedCount: transactions.filter(({ kind }) => kind !== "sale").filter(isSinceLatestVisit).length,
+      slots:
+        firstSoldAt === null
+          ? []
+          : machine.slots.flat().map((slotCode) =>
+              buildExpectedSlot({
+                slotCode,
+                items: itemsBySlot.get(slotCode) ?? [],
+                visits,
+                planograms,
+                firstSoldAt,
+              }),
+            ),
+    };
+  }
+
   async getNeedingAttention(orgId: string): Promise<SalesNeedingAttention> {
     const [unattached, failedSaleCount] = await Promise.all([
       this.sales.countUnattached(orgId),
@@ -76,6 +135,82 @@ export class SaleServiceImpl implements SaleService {
     return { unattached, failedSaleCount };
   }
 }
+
+/** Everything is after a visit that never happened. */
+const isAfter = (soldAt: string, countedAt: string | null): boolean => countedAt === null || soldAt > countedAt;
+
+const missingBefore = ({
+  firstSoldAt,
+  countedAt,
+}: {
+  firstSoldAt: string | null;
+  countedAt: string | null;
+}): string | null => (firstSoldAt !== null && countedAt !== null && firstSoldAt > countedAt ? firstSoldAt : null);
+
+const soldItemsOf = ({ soldAt, items }: Sale): SoldItem[] => items.map((item) => ({ ...item, soldAt }));
+
+const totalCentsPaidBy = (paymentMethod: "cash" | "card", sales: Sale[]): number =>
+  sales
+    .filter((sale) => sale.paymentMethod === paymentMethod)
+    .reduce((total, { totalCents }) => total + totalCents, 0);
+
+const matchToSlots = (
+  items: SoldItem[],
+  machine: Machine,
+): { itemsBySlot: Map<string, SoldItem[]>; unmatchedItems: SoldItem[] } => {
+  const itemsBySlot = new Map<string, SoldItem[]>(machine.slots.flat().map((slotCode) => [slotCode, []]));
+  const unmatchedItems: SoldItem[] = [];
+  for (const item of items) {
+    const slotCode = slotCodeFor(item.reportedSlotCode, machine);
+    // A mapping can outlive its slot, so a mapped code may still have nowhere to go.
+    const slotItems = slotCode === null ? undefined : itemsBySlot.get(slotCode);
+    (slotItems ?? unmatchedItems).push(item);
+  }
+  return { itemsBySlot, unmatchedItems };
+};
+
+const buildUnmatchedCodes = (items: SoldItem[]): ExpectedStock["unmatchedCodes"] => {
+  const unitsByCode = new Map<string, number>();
+  for (const { reportedSlotCode } of items) {
+    unitsByCode.set(reportedSlotCode, (unitsByCode.get(reportedSlotCode) ?? 0) + 1);
+  }
+  return [...unitsByCode]
+    .map(([reportedSlotCode, unitsSold]) => ({ reportedSlotCode, unitsSold }))
+    .sort((a, b) => a.reportedSlotCode.localeCompare(b.reportedSlotCode));
+};
+
+/** `items` and `planograms` are newest first, `visits` oldest first. */
+const buildExpectedSlot = ({
+  slotCode,
+  items,
+  visits,
+  planograms,
+  firstSoldAt,
+}: {
+  slotCode: string;
+  items: SoldItem[];
+  visits: Visit[];
+  planograms: Planogram[];
+  firstSoldAt: string;
+}): ExpectedSlot => {
+  const visit = visits.filter(({ lines }) => lines.some((line) => line.slotCode === slotCode)).at(-1);
+  const lines = visit?.lines.filter((line) => line.slotCode === slotCode) ?? [];
+  const countedAt = visit?.countedAt ?? null;
+  const unitsLeft = lines.reduce((total, line) => total + levelAfter(line), 0);
+  const itemsSince = items.filter(({ soldAt }) => isAfter(soldAt, countedAt));
+
+  const stockedLines = lines.filter((line) => levelAfter(line) > 0);
+  const plannedSlots = planograms[0]?.slots.filter((slot) => slot.slotCode === slotCode) ?? [];
+  return {
+    slotCode,
+    productIds: (stockedLines.length > 0 ? stockedLines : plannedSlots).map(({ productId }) => productId),
+    lastCount: countedAt === null ? null : { countedAt, unitsLeft },
+    unitsSold: itemsSince.length,
+    expectedUnits: countedAt === null ? null : unitsLeft - itemsSince.length,
+    salesMissingBefore: missingBefore({ firstSoldAt, countedAt }),
+    differentPrices: buildPrices({ items: itemsSince, slotCode, planograms }).filter(({ isDifferent }) => isDifferent),
+  };
+};
 
 /** `items` and `planograms` are newest first. */
 const buildPrices = ({

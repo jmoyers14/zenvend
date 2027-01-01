@@ -1268,6 +1268,11 @@ export class FakeSaleRepository implements SaleRepository {
       }
     }
   }
+  async findByMachine(orgId: string, machineId: string): Promise<Sale[]> {
+    return this.rows
+      .filter((row) => row.orgId === orgId && row.machineId === machineId)
+      .sort((a, b) => b.soldAt.localeCompare(a.soldAt));
+  }
   async findSoldItems(
     orgId: string,
     { cardReader, machineId }: { cardReader: CardReader; machineId: string },

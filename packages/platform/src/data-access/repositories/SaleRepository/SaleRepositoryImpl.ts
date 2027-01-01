@@ -87,6 +87,11 @@ export class SaleRepositoryImpl implements SaleRepository {
     await SaleModel.updateMany({ orgId, machineId }, { machineId: null });
   }
 
+  async findByMachine(orgId: string, machineId: string): Promise<Sale[]> {
+    const docs = await SaleModel.find({ orgId, machineId }).sort({ soldAt: -1 }).lean<SaleDoc[]>();
+    return docs.map(toSale);
+  }
+
   async findSoldItems(
     orgId: string,
     { cardReader, machineId }: { cardReader: CardReader; machineId: string },
