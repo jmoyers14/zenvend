@@ -141,7 +141,7 @@ describe("MachineFormScreen", () => {
   };
 
   const open = async (path: "/edit" | "/machines") => {
-    const { React, createRoot, query, router, MachineFormScreen, MachinesScreen, queryClient } = modules;
+    const { React, createRoot, query, router, MachineFormScreen, MachinesScreen, queryClient, trpc } = modules;
     const rootRoute = router.createRootRoute();
     const routes = [
       router.createRoute({
@@ -165,7 +165,10 @@ describe("MachineFormScreen", () => {
         React.createElement(router.RouterProvider, { router: testRouter as never }),
       ),
     );
-    await waitUntil(() => isOnScreen("Machine A") && queryClient.isFetching() === 0);
+    // That query starts only once the machine is on screen, so nothing fetching isn't enough.
+    const linksKey = trpc.machines.unfinishedCardReaderLinks.queryKey();
+    await waitUntil(() => queryClient.getQueryData(linksKey) !== undefined && queryClient.isFetching() === 0);
+    await waitUntil(() => isOnScreen(UNFINISHED) === isLinkUnfinished);
   };
   const openForm = () => open("/edit");
 
