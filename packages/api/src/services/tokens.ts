@@ -17,6 +17,7 @@ export const BARCODE_RESOLVER_SERVICE_TOKEN = "BarcodeResolverService";
 export const PLANOGRAM_SERVICE_TOKEN = "PlanogramService";
 export const PURCHASE_SERVICE_TOKEN = "PurchaseService";
 export const VISIT_SERVICE_TOKEN = "VisitService";
+export const SALE_SERVICE_TOKEN = "SaleService";
 export const PNL_SERVICE_TOKEN = "PnlService";
 export const PRODUCT_PERFORMANCE_SERVICE_TOKEN = "ProductPerformanceService";
 export const INVENTORY_SERVICE_TOKEN = "InventoryService";

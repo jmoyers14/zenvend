@@ -6,18 +6,26 @@ import {
   FakeMachineRepository,
   FakeMachineTemplateRepository,
   FakePlanogramRepository,
+  FakeSaleRepository,
   locationInput,
   machineInput,
   machineTemplateInput,
+  saleInput,
 } from "../test-support/fakes.ts";
 
 const ORG = "org_1";
+const READER = { provider: "cantaloupe", deviceId: "VJ300320461" } as const;
+const DEC_1 = "2026-12-01T18:00:00.000Z";
+const DEC_10 = "2026-12-10T18:00:00.000Z";
+const DEC_20 = "2026-12-20T18:00:00.000Z";
+const DEC_30 = "2026-12-30T18:00:00.000Z";
 
 describe("MachineService", () => {
   let locations: FakeLocationRepository;
   let machines: FakeMachineRepository;
   let planograms: FakePlanogramRepository;
   let templates: FakeMachineTemplateRepository;
+  let sales: FakeSaleRepository;
   let service: MachineServiceImpl;
   let locationId: string;
 
@@ -26,12 +34,8 @@ describe("MachineService", () => {
     machines = new FakeMachineRepository();
     planograms = new FakePlanogramRepository();
     templates = new FakeMachineTemplateRepository();
-    service = new MachineServiceImpl(
-      machines,
-      locations,
-      planograms,
-      templates,
-    );
+    sales = new FakeSaleRepository();
+    service = new MachineServiceImpl(machines, locations, planograms, templates, sales);
     locationId = locations.seed(ORG, locationInput()).id;
   });
 
@@ -116,5 +120,265 @@ describe("MachineService", () => {
       slots: [],
     });
     await expect(service.remove(ORG, machine.id)).rejects.toThrow(ServiceError);
+  });
+
+  /** Saves one of the reader's sales and returns how to ask whose it is now. */
+  const seedSale = async (soldAt: string, over: Parameters<typeof saleInput>[0] = {}) => {
+    const sale = saleInput({ deviceId: READER.deviceId, soldAt, ...over });
+    await sales.record(ORG, sale);
+    return () => sales.rows.find((row) => row.transactionId === sale.transactionId)?.machineId ?? null;
+  };
+
+  const createMachine = (name: string) => service.create(ORG, machineInput({ locationId, name }));
+
+  describe("linking a card reader", () => {
+    it("gives the machine the reader's sales from that time on, and leaves earlier ones", async () => {
+      const machine = await createMachine("Break Room");
+      const [before, at, after] = [await seedSale(DEC_1), await seedSale(DEC_10), await seedSale(DEC_20)];
+
+      const linked = await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_10 });
+
+      expect(linked).toMatchObject({ cardReader: READER, cardReaderLinkedAt: DEC_10 });
+      expect([before(), at(), after()]).toEqual([null, machine.id, machine.id]);
+    });
+
+    it("moves a reader, keeping its old sales on the old machine", async () => {
+      const [old, next] = [await createMachine("Old"), await createMachine("Next")];
+      const [before, after] = [await seedSale(DEC_10), await seedSale(DEC_30)];
+      await service.linkCardReader(ORG, old.id, { cardReader: READER, linkedAt: DEC_1 });
+
+      await service.linkCardReader(ORG, next.id, { cardReader: READER, linkedAt: DEC_20 });
+
+      expect([before(), after()]).toEqual([old.id, next.id]);
+      expect(await service.get(ORG, old.id)).toMatchObject({ cardReader: null, cardReaderLinkedAt: null });
+    });
+
+    it("corrects a wrong machine", async () => {
+      const [wrong, right] = [await createMachine("Wrong"), await createMachine("Right")];
+      const sale = await seedSale(DEC_10);
+      await service.linkCardReader(ORG, wrong.id, { cardReader: READER, linkedAt: DEC_1 });
+
+      await service.linkCardReader(ORG, right.id, { cardReader: READER, linkedAt: DEC_1 });
+
+      expect(sale()).toBe(right.id);
+    });
+
+    it("corrects a date that was too late", async () => {
+      const machine = await createMachine("Break Room");
+      const sale = await seedSale(DEC_10);
+      await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_20 });
+      expect(sale()).toBeNull();
+
+      await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_1 });
+
+      expect(sale()).toBe(machine.id);
+    });
+
+    it("corrects a date that was too early by letting go of the sales in between", async () => {
+      const machine = await createMachine("Break Room");
+      const [between, after] = [await seedSale(DEC_10), await seedSale(DEC_20)];
+      await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_1 });
+
+      await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_20 });
+
+      expect([between(), after()]).toEqual([null, machine.id]);
+    });
+
+    it("keeps a machine's first stint when its reader comes back later", async () => {
+      const [machine, other] = [await createMachine("Break Room"), await createMachine("Residents")];
+      const [first, away, back] = [await seedSale(DEC_1), await seedSale(DEC_10), await seedSale(DEC_30)];
+      await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_1 });
+      await service.linkCardReader(ORG, other.id, { cardReader: READER, linkedAt: DEC_10 });
+
+      await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_20 });
+
+      expect([first(), away(), back()]).toEqual([machine.id, other.id, machine.id]);
+    });
+
+    it("ends where the last link says when another lands before the first has moved its sales", async () => {
+      const [first, last] = [await createMachine("First"), await createMachine("Last")];
+      const sale = await seedSale(DEC_30);
+      const assign = sales.assignToMachine.bind(sales);
+      sales.assignToMachine = async (orgId, assignment) => {
+        sales.assignToMachine = assign;
+        await service.linkCardReader(ORG, last.id, { cardReader: READER, linkedAt: DEC_20 });
+        await assign(orgId, assignment);
+      };
+
+      await service.linkCardReader(ORG, first.id, { cardReader: READER, linkedAt: DEC_10 });
+
+      expect(sale()).toBe(last.id);
+    });
+
+    it("lets go of the sales in between when a later date lands mid-link on the same machine", async () => {
+      const machine = await createMachine("Break Room");
+      const sale = await seedSale(DEC_10);
+      const assign = sales.assignToMachine.bind(sales);
+      sales.assignToMachine = async (orgId, assignment) => {
+        sales.assignToMachine = assign;
+        await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_20 });
+        await assign(orgId, assignment);
+      };
+
+      await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_1 });
+
+      expect(sale()).toBeNull();
+    });
+
+    it("says so when another link takes the reader at the same moment", async () => {
+      const [machine, other] = [await createMachine("Break Room"), await createMachine("Residents")];
+      const remove = machines.removeCardReader.bind(machines);
+      machines.removeCardReader = async (...args) => {
+        await remove(...args);
+        await machines.linkCardReader(ORG, other.id, { cardReader: READER, linkedAt: DEC_1 });
+      };
+
+      await expect(
+        service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_1 }),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+    });
+
+    it("refuses a time that hasn't happened yet", async () => {
+      const machine = await createMachine("Break Room");
+      const linkedAt = new Date(Date.now() + 60_000).toISOString();
+
+      await expect(service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt })).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+      });
+    });
+
+    it("never touches another org's machines, readers or sales", async () => {
+      const mine = await createMachine("Break Room");
+      const theirs = machines.seed("org_2", {
+        ...machineInput({ cardReader: READER }),
+        cardReaderLinkedAt: DEC_1,
+      });
+      const theirSale = saleInput({ deviceId: READER.deviceId, soldAt: DEC_10, machineId: theirs.id });
+      await sales.record("org_2", theirSale);
+
+      await service.linkCardReader(ORG, mine.id, { cardReader: READER, linkedAt: DEC_1 });
+
+      expect(sales.rows).toEqual([{ orgId: "org_2", ...theirSale }]);
+      expect(await service.get("org_2", theirs.id)).toMatchObject({ cardReader: READER, cardReaderLinkedAt: DEC_1 });
+      await expect(
+        service.linkCardReader(ORG, theirs.id, { cardReader: READER, linkedAt: DEC_1 }),
+      ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    });
+  });
+
+  describe("saving a machine without knowing about links or mappings", () => {
+    const expectJustNow = (instant: string | null) =>
+      expect(Math.abs(Date.now() - Date.parse(instant ?? ""))).toBeLessThan(5_000);
+
+    it("keeps the link date and mappings", async () => {
+      const { id } = await createMachine("Break Room");
+      await service.linkCardReader(ORG, id, { cardReader: READER, linkedAt: DEC_1 });
+      const mappings = [{ reportedSlotCode: "0005", slotCode: "A2" }];
+      await service.setSlotCodeMappings(ORG, id, mappings);
+
+      const saved = await service.update(ORG, id, machineInput({ locationId, name: "Renamed", cardReader: READER }));
+
+      expect(saved).toMatchObject({ name: "Renamed", cardReaderLinkedAt: DEC_1, slotCodeMappings: mappings });
+    });
+
+    it("leaves a reader typed in before links existed unlinked", async () => {
+      const { id } = machines.seed(ORG, machineInput({ locationId, cardReader: READER }));
+      const sale = await seedSale(DEC_10);
+
+      const saved = await service.update(ORG, id, machineInput({ locationId, cardReader: READER }));
+
+      expect(saved.cardReaderLinkedAt).toBeNull();
+      expect(sale()).toBeNull();
+    });
+
+    it("links a changed device id from that moment, leaving past sales alone", async () => {
+      const { id } = await createMachine("Break Room");
+      await service.linkCardReader(ORG, id, { cardReader: READER, linkedAt: DEC_1 });
+      const changed = { ...READER, deviceId: "VJ300320551" };
+      const sale = await seedSale(DEC_10, { deviceId: changed.deviceId });
+
+      const saved = await service.update(ORG, id, machineInput({ locationId, cardReader: changed }));
+
+      expectJustNow(saved.cardReaderLinkedAt);
+      expect(sale()).toBeNull();
+    });
+
+    it("links a reader given to a new machine from that moment", async () => {
+      const machine = await service.create(ORG, machineInput({ locationId, cardReader: READER }));
+
+      expectJustNow(machine.cardReaderLinkedAt);
+    });
+
+    it("clears the link date with the reader", async () => {
+      const { id } = await createMachine("Break Room");
+      await service.linkCardReader(ORG, id, { cardReader: READER, linkedAt: DEC_1 });
+
+      expect((await service.update(ORG, id, machineInput({ locationId }))).cardReaderLinkedAt).toBeNull();
+    });
+
+    it("refuses a reader that's on another machine, naming it", async () => {
+      await service.create(ORG, machineInput({ locationId, name: "Residents", cardReader: READER }));
+      const { id } = await createMachine("Break Room");
+      const input = machineInput({ locationId, cardReader: READER });
+
+      await expect(service.create(ORG, input)).rejects.toThrow(/Residents/);
+      await expect(service.update(ORG, id, input)).rejects.toThrow(/Residents/);
+    });
+
+    it("refuses a save when the reader changes underneath it", async () => {
+      const { id } = await createMachine("Break Room");
+      const find = machines.findById.bind(machines);
+      machines.findById = async (orgId, machineId) => {
+        machines.findById = find;
+        const found = await find(orgId, machineId);
+        const stale = found && { ...found };
+        await machines.linkCardReader(ORG, id, { cardReader: READER, linkedAt: DEC_1 });
+        return stale;
+      };
+
+      await expect(service.update(ORG, id, machineInput({ locationId }))).rejects.toMatchObject({ code: "CONFLICT" });
+      expect(await service.get(ORG, id)).toMatchObject({ cardReader: READER, cardReaderLinkedAt: DEC_1 });
+    });
+  });
+
+  describe("mapping codes to slots", () => {
+    it("replaces the mappings, keeping each code as sent", async () => {
+      const { id } = await createMachine("Break Room");
+      await service.setSlotCodeMappings(ORG, id, [{ reportedSlotCode: "0001", slotCode: "A1" }]);
+
+      const saved = await service.setSlotCodeMappings(ORG, id, [{ reportedSlotCode: "0005", slotCode: " a2 " }]);
+
+      expect(saved.slotCodeMappings).toEqual([{ reportedSlotCode: "0005", slotCode: "A2" }]);
+    });
+
+    it("refuses a slot the machine doesn't have, and a code mapped twice", async () => {
+      const { id } = await createMachine("Break Room");
+
+      await expect(
+        service.setSlotCodeMappings(ORG, id, [{ reportedSlotCode: "0005", slotCode: "Z9" }]),
+      ).rejects.toThrow(/no slot Z9/);
+      await expect(
+        service.setSlotCodeMappings(ORG, id, [
+          { reportedSlotCode: "0005", slotCode: "A1" },
+          { reportedSlotCode: "0005", slotCode: "A2" },
+        ]),
+      ).rejects.toThrow(/twice/);
+    });
+
+    it("still saves a mapping whose slot the layout has dropped", async () => {
+      const { id } = await createMachine("Break Room");
+      const dropped = { reportedSlotCode: "0002", slotCode: "A2" };
+      await service.setSlotCodeMappings(ORG, id, [dropped]);
+      await service.update(ORG, id, machineInput({ locationId, slots: [["A1"]] }));
+
+      const mappings = [dropped, { reportedSlotCode: "0001", slotCode: "A1" }];
+      expect((await service.setSlotCodeMappings(ORG, id, mappings)).slotCodeMappings).toEqual(mappings);
+    });
+
+    it("never maps another org's machine", async () => {
+      const { id } = await createMachine("Break Room");
+
+      await expect(service.setSlotCodeMappings("org_2", id, [])).rejects.toMatchObject({ code: "NOT_FOUND" });
+    });
   });
 });

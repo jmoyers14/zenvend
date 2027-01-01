@@ -2562,6 +2562,25 @@ components:
           required:
             - provider
             - deviceId
+        cardReaderLinkedAt:
+          description: When the card reader went on this machine. Null until someone says.
+          type:
+            - string
+            - "null"
+          format: date-time
+        slotCodeMappings:
+          type: array
+          items:
+            type: object
+            properties:
+              reportedSlotCode:
+                type: string
+              slotCode:
+                type: string
+            required:
+              - reportedSlotCode
+              - slotCode
+          description: Card reader codes that don't match their slot by number.
         active:
           type: boolean
         createdAt:
@@ -2582,6 +2601,8 @@ components:
         - templateId
         - slots
         - cardReader
+        - cardReaderLinkedAt
+        - slotCodeMappings
         - active
         - createdAt
         - updatedAt

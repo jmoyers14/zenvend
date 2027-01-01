@@ -1,5 +1,6 @@
 import type { CostBasisLine, ReplacementCostLine } from "@zenvend/domain";
 import type {
+  CardReader,
   Category,
   CategoryInput,
   CategoryRepository,
@@ -9,6 +10,7 @@ import type {
   Machine,
   MachineInput,
   MachineRepository,
+  MachineWrite,
   MachineTemplate,
   MachineTemplateInput,
   MachineTemplateRepository,
@@ -36,6 +38,14 @@ import type {
   StorageCountRepository,
   StorageCountStatus,
   StorageCountUpdate,
+  FailedSaleInput,
+  FailedSaleRepository,
+  SaleInput,
+  SaleRepository,
+  SaleSource,
+  SlotCodeMapping,
+  SoldItem,
+  UnattachedSales,
   Visit,
   VisitInput,
   VisitListFilter,
@@ -137,11 +147,19 @@ export class FakeLocationRepository implements LocationRepository {
   }
 }
 
+const isSameReader = (a: CardReader | null, b: CardReader | null): boolean =>
+  a?.provider === b?.provider && a?.deviceId === b?.deviceId;
+
 export class FakeMachineRepository implements MachineRepository {
   rows: Stored<Machine>[] = [];
 
-  seed(orgId: string, input: MachineInput): Machine {
+  seed(
+    orgId: string,
+    input: MachineWrite & Partial<Pick<Machine, "slotCodeMappings">>,
+  ): Machine {
     const row: Stored<Machine> = {
+      cardReaderLinkedAt: null,
+      slotCodeMappings: [],
       ...input,
       id: newId(),
       createdAt: now(),
@@ -180,22 +198,73 @@ export class FakeMachineRepository implements MachineRepository {
       (r) => r.orgId === orgId && r.locationId === locationId && !r.deleted,
     ).length;
   }
-  async create(orgId: string, data: MachineInput): Promise<Machine> {
+  async findByCardReader(orgId: string, cardReader: CardReader): Promise<Machine | null> {
+    return (
+      this.rows.find((r) => r.orgId === orgId && !r.deleted && isSameReader(r.cardReader, cardReader)) ??
+      null
+    );
+  }
+  async create(orgId: string, data: MachineWrite): Promise<Machine> {
+    await this.rejectSharedReader(orgId, data.cardReader);
     return this.seed(orgId, data);
   }
   async update(
     orgId: string,
     id: string,
-    data: MachineInput,
+    data: MachineWrite,
+    { currentCardReader }: { currentCardReader: CardReader | null },
   ): Promise<Machine | null> {
+    const row = await this.findById(orgId, id);
+    if (!row || !isSameReader(row.cardReader, currentCardReader)) {
+      return null;
+    }
+    return this.write(orgId, id, data);
+  }
+  async linkCardReader(
+    orgId: string,
+    id: string,
+    { cardReader, linkedAt }: { cardReader: CardReader; linkedAt: string },
+  ): Promise<Machine | null> {
+    return this.write(orgId, id, { cardReader, cardReaderLinkedAt: new Date(linkedAt).toISOString() });
+  }
+  async removeCardReader(
+    orgId: string,
+    cardReader: CardReader,
+    { exceptMachineId }: { exceptMachineId: string },
+  ): Promise<void> {
+    const holder = await this.findByCardReader(orgId, cardReader);
+    if (holder && holder.id !== exceptMachineId) {
+      await this.write(orgId, holder.id, { cardReader: null, cardReaderLinkedAt: null });
+    }
+  }
+  async setSlotCodeMappings(
+    orgId: string,
+    id: string,
+    slotCodeMappings: SlotCodeMapping[],
+  ): Promise<Machine | null> {
+    return this.write(orgId, id, { slotCodeMappings });
+  }
+  private async write(orgId: string, id: string, data: Partial<Machine>): Promise<Machine | null> {
     const row = this.rows.find(
       (r) => r.orgId === orgId && r.id === id && !r.deleted,
     );
     if (!row) {
       return null;
     }
+    await this.rejectSharedReader(orgId, data.cardReader ?? null, { exceptMachineId: id });
     Object.assign(row, data, { updatedAt: now() });
     return row;
+  }
+  /** The unique index on the card reader. */
+  private async rejectSharedReader(
+    orgId: string,
+    cardReader: CardReader | null,
+    { exceptMachineId }: { exceptMachineId?: string } = {},
+  ): Promise<void> {
+    const holder = cardReader && (await this.findByCardReader(orgId, cardReader));
+    if (holder && holder.id !== exceptMachineId) {
+      throw Object.assign(new Error("E11000 duplicate key error"), { code: 11000 });
+    }
   }
   async softDelete(orgId: string, id: string): Promise<void> {
     const row = this.rows.find((r) => r.orgId === orgId && r.id === id);
@@ -1069,3 +1138,111 @@ export class FakeInventoryReportRepository implements InventoryReportRepository 
     return true;
   }
 }
+
+export class FakeSaleRepository implements SaleRepository {
+  rows: Array<SaleInput & { orgId: string }> = [];
+
+  async record(orgId: string, input: SaleInput): Promise<{ alreadySaved: boolean }> {
+    const alreadySaved = this.rows.some(
+      (row) =>
+        row.orgId === orgId && row.source === input.source && row.transactionId === input.transactionId,
+    );
+    if (!alreadySaved) {
+      this.rows.push({ orgId, ...input });
+    }
+    return { alreadySaved };
+  }
+  async attachToMachine(
+    orgId: string,
+    { source, transactionId, machineId }: { source: SaleSource; transactionId: string; machineId: string },
+  ): Promise<void> {
+    const row = this.rows.find(
+      (r) => r.orgId === orgId && r.source === source && r.transactionId === transactionId,
+    );
+    if (row) {
+      row.machineId ??= machineId;
+    }
+  }
+  async assignToMachine(
+    orgId: string,
+    { cardReader, machineId, soldFrom }: { cardReader: CardReader; machineId: string; soldFrom: string },
+  ): Promise<void> {
+    for (const row of this.reportedBy(orgId, cardReader)) {
+      if (row.soldAt >= soldFrom) {
+        row.machineId = machineId;
+      }
+    }
+  }
+  async detachFromMachine(
+    orgId: string,
+    {
+      cardReader,
+      machineId,
+      soldFrom,
+      soldBefore,
+    }: { cardReader: CardReader; machineId: string; soldFrom: string; soldBefore: string },
+  ): Promise<void> {
+    for (const row of this.reportedBy(orgId, cardReader)) {
+      if (row.machineId === machineId && row.soldAt >= soldFrom && row.soldAt < soldBefore) {
+        row.machineId = null;
+      }
+    }
+  }
+  async findSoldItems(
+    orgId: string,
+    { cardReader, machineId }: { cardReader: CardReader; machineId: string },
+  ): Promise<SoldItem[]> {
+    return this.reportedBy(orgId, cardReader)
+      .filter((row) => row.machineId === machineId && row.kind === "sale")
+      .sort((a, b) => b.soldAt.localeCompare(a.soldAt))
+      .flatMap(({ soldAt, items }) => items.map((item) => ({ ...item, soldAt })));
+  }
+  async countUnattached(orgId: string): Promise<UnattachedSales[]> {
+    const byReader = new Map<string, UnattachedSales>();
+    for (const { source, deviceId, ...row } of this.rows) {
+      if (row.orgId !== orgId || row.machineId || row.kind !== "sale") {
+        continue;
+      }
+      const key = `${source}/${deviceId}`;
+      const counted = byReader.get(key) ?? { cardReader: { provider: source, deviceId }, saleCount: 0 };
+      byReader.set(key, { ...counted, saleCount: counted.saleCount + 1 });
+    }
+    return [...byReader.values()].sort((a, b) => b.saleCount - a.saleCount);
+  }
+
+  private reportedBy(orgId: string, { provider, deviceId }: CardReader) {
+    return this.rows.filter(
+      (row) => row.orgId === orgId && row.source === provider && row.deviceId === deviceId,
+    );
+  }
+}
+
+export class FakeFailedSaleRepository implements FailedSaleRepository {
+  rows: Array<FailedSaleInput & { orgId: string }> = [];
+
+  async record(orgId: string, input: FailedSaleInput): Promise<void> {
+    this.rows.push({ orgId, ...input });
+  }
+  async countUnresolved(orgId: string): Promise<number> {
+    return this.rows.filter((row) => row.orgId === orgId).length;
+  }
+}
+
+let nextTransactionId = 23466000001;
+
+/** FBM's `0005`, sold for $3.50. */
+export const saleInput = (over: Partial<SaleInput> = {}): SaleInput => ({
+  source: "cantaloupe",
+  transactionId: String(nextTransactionId++),
+  deviceId: "VK100226336",
+  machineId: null,
+  soldAt: "2026-12-30T19:33:49.000Z",
+  kind: "sale",
+  sourceTypeCode: "R",
+  paymentMethod: "card",
+  items: [{ reportedSlotCode: "0005", priceCents: 350 }],
+  surchargeCents: 10,
+  totalCents: 360,
+  issues: [],
+  ...over,
+});

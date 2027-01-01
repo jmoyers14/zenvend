@@ -37,6 +37,8 @@ describe("output schemas", () => {
       templateId: null,
       slots: [["A1", "A2"], ["B1"]],
       cardReader: null,
+      cardReaderLinkedAt: null,
+      slotCodeMappings: [],
       active: true,
       createdAt: "2026-10-21T00:00:00.000Z",
       updatedAt: "2026-10-21T00:00:00.000Z",
