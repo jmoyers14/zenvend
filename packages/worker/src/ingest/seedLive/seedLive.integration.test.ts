@@ -3,18 +3,20 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { container as rootContainer, type DependencyContainer } from "tsyringe";
 import {
+  EMAIL_SENDER_TOKEN,
   LOGGER_TOKEN,
   MACHINE_REPOSITORY_TOKEN,
   type MachineRepository,
   SALE_REPOSITORY_TOKEN,
   type SaleRepository,
+  TASK_QUEUE_TOKEN,
   type TaskAuthenticator,
 } from "@zenvend/platform";
 import { registerServerCore } from "@zenvend/platform/server";
 import { oidHex } from "@zenvend/platform/test-support";
-import type { JobRunner } from "../../jobs/runJob.ts";
+import { JobRunner } from "../../jobs/runJob.ts";
 import { createRequestHandler } from "../../routes.ts";
-import { RecordingLogger } from "../../test-support/fakes.ts";
+import { FakeEmailSender, FakeTaskQueue, RecordingLogger } from "../../test-support/fakes.ts";
 import type { ClerkIngestService } from "../clerk/ClerkIngestService.ts";
 import { SeedLiveIngestService } from "./SeedLiveIngestService.ts";
 import type { Login } from "./login.ts";
@@ -40,6 +42,8 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
   let handleRequest: (request: Request) => Promise<Response>;
   let logger: RecordingLogger;
   let container: DependencyContainer;
+  let queue: FakeTaskQueue;
+  let emails: FakeEmailSender;
 
   const collection = (name: string) => mongoose.connection.db!.collection(name);
 
@@ -81,11 +85,15 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
     registerServerCore(container);
     logger = new RecordingLogger();
     container.register(LOGGER_TOKEN, { useValue: logger });
+    queue = new FakeTaskQueue();
+    emails = new FakeEmailSender();
+    container.register(TASK_QUEUE_TOKEN, { useValue: queue });
+    container.register(EMAIL_SENDER_TOKEN, { useValue: emails });
     handleRequest = createRequestHandler({
       seedLive: container.resolve(SeedLiveIngestService),
       clerk: {} as ClerkIngestService,
-      runner: {} as JobRunner,
-      taskAuth: {} as TaskAuthenticator,
+      runner: container.resolve(JobRunner),
+      taskAuth: { authenticate: async () => true } as TaskAuthenticator,
     });
     await Promise.all(Object.values(mongoose.models).map((registered) => registered.init()));
   });
@@ -96,8 +104,10 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
   });
 
   beforeEach(async () => {
-    const names = ["sales", "failedsales", "salesconnections", "organizations", "machines"];
+    const names = ["sales", "failedsales", "salesconnections", "organizations", "machines", "organizationmemberships", "users", "jobs"];
     await Promise.all(names.map((name) => collection(name).deleteMany({})));
+    queue.enqueued = [];
+    emails.sent = [];
     const now = new Date();
     await collection("organizations").insertMany([
       { orgId: "org_1", name: "First Vending", createdAt: now, updatedAt: now },
@@ -185,6 +195,48 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
 
     expect(await collection("sales").countDocuments()).toBe(40);
     expect(await collection("sales").countDocuments({ machineId: null })).toBe(0);
+  });
+
+  it("emails a new sale once to each member who wants it, however often it's delivered", async () => {
+    const now = new Date();
+    const timestamps = { createdAt: now, updatedAt: now };
+    const member = { role: "org:member", deletedAt: null, ...timestamps };
+    await collection("organizationmemberships").insertMany([
+      { orgId: "org_1", authUserId: "user_1", wantsSaleEmails: true, ...member },
+      { orgId: "org_1", authUserId: "user_2", wantsSaleEmails: false, ...member },
+      { orgId: "org_2", authUserId: "user_3", wantsSaleEmails: true, ...member },
+    ]);
+    await collection("users").insertMany(
+      ["user_1", "user_2", "user_3"].map((authUserId) => ({
+        authUserId,
+        email: `${authUserId}@example.com`,
+        ...timestamps,
+      })),
+    );
+    const [date = "", time = ""] = now.toISOString().slice(0, 19).split("T");
+    const [year, month, day] = date.split("-");
+    const row = SAMPLE_ROW.replace("12/30/2026", `${month}/${day}/${year}`).replace("19:33:49", time);
+    const login = createLogin("org_1");
+
+    await Promise.all(Array.from({ length: 5 }, () => post(row, login)));
+    const [task] = queue.enqueued;
+    const runTask = () =>
+      handleRequest(
+        new Request(`https://worker.local/tasks/${task?.jobType}`, {
+          method: "POST",
+          body: JSON.stringify(task?.payload),
+        }),
+      );
+    const statuses = [(await runTask()).status, (await runTask()).status];
+
+    expect(queue.enqueued).toHaveLength(1);
+    expect(statuses).toEqual([200, 200]);
+    expect(emails.sent.map(({ to, subject }) => [to, subject])).toEqual([
+      ["user_1@example.com", "$1.50 · Unlinked reader VJ000000001"],
+    ]);
+    const jobs = await collection("jobs").find().toArray();
+    expect(jobs).toMatchObject([{ jobType: "sendSaleEmail", status: "succeeded" }]);
+    expect(JSON.stringify(jobs)).not.toContain("@example.com");
   });
 
   it("keeps two orgs' sales apart", async () => {

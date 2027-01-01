@@ -1,5 +1,5 @@
 import type { CardReader } from "../MachineRepository/types.ts";
-import type { SaleInput, SaleSource, SoldItem, UnattachedSales } from "./types.ts";
+import type { Sale, SaleInput, SaleSource, SoldItem, UnattachedSales } from "./types.ts";
 
 export * from "./types.ts";
 
@@ -10,6 +10,10 @@ export interface SaleRepository {
    * arriving at the same time: the first copy wins.
    */
   record(orgId: string, input: SaleInput): Promise<{ alreadySaved: boolean }>;
+  findByTransaction(
+    orgId: string,
+    transaction: { source: SaleSource; transactionId: string },
+  ): Promise<Sale | null>;
   /** Gives one sale a machine, unless it already has one. */
   attachOne(
     orgId: string,

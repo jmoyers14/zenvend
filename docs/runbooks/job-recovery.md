@@ -252,6 +252,14 @@ gcloud tasks queues pause  user-sync-queue --location us-central1
 gcloud tasks queues resume user-sync-queue --location us-central1
 ```
 
+### Sale emails
+
+`sendSaleEmail` jobs ride `send-sale-email-queue`, which gives up after an hour.
+Usually leave a failed one alone, since the news is old. Don't replay one more than
+24 hours after its first try: Resend has forgotten its idempotency key by then, so a
+member could get the email twice. A failed queue leaves the job `pending` on
+purpose, as a record of an email that wasn't sent.
+
 ## Never do these
 
 - **Don't edit `webhookevents.payload`.** It's the immutable record of what the
@@ -276,8 +284,8 @@ These are real and deliberate — the system recovers transient failure well, bu
    `jsonPayload.message="job is poison; acking"` plus a count of `failed` rows
    is most of it.
 2. **Retry policy isn't pinned.** `deploy.sh` creates the queues with no flags,
-   so they inherit gcloud's defaults (~100 attempts, unlimited duration,
-   0.1s→1h backoff). Generous, but implicit — a default change would silently
+   except `send-sale-email-queue`, so they inherit gcloud's defaults (~100
+   attempts, unlimited duration, 0.1s→1h backoff). Generous, but implicit — a default change would silently
    alter behaviour. Pin it with `gcloud tasks queues update --max-attempts …
    --max-backoff …`.
 3. **There is no dead-letter queue, and there cannot be one.** Cloud Tasks has

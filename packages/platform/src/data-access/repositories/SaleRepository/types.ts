@@ -37,6 +37,9 @@ export interface SaleInput {
   issues: SaleIssue[];
 }
 
+/** A sale as saved. Its `machineId` can change after it's recorded, as card readers are linked. */
+export type Sale = SaleInput;
+
 /** One unit of a `"sale"`, with when it sold. */
 export interface SoldItem extends SaleItem {
   soldAt: string;

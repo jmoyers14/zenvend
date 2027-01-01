@@ -14,6 +14,8 @@ import type {
   MachineTemplate,
   MachineTemplateInput,
   MachineTemplateRepository,
+  OrganizationMembership,
+  OrganizationMembershipRepository,
   Planogram,
   PlanogramInput,
   PlanogramRepository,
@@ -40,6 +42,7 @@ import type {
   StorageCountUpdate,
   FailedSaleInput,
   FailedSaleRepository,
+  Sale,
   SaleInput,
   SaleRepository,
   SaleSource,
@@ -1152,6 +1155,16 @@ export class FakeSaleRepository implements SaleRepository {
     }
     return { alreadySaved };
   }
+  async findByTransaction(
+    orgId: string,
+    { source, transactionId }: { source: SaleSource; transactionId: string },
+  ): Promise<Sale | null> {
+    return (
+      this.rows.find(
+        (row) => row.orgId === orgId && row.source === source && row.transactionId === transactionId,
+      ) ?? null
+    );
+  }
   async attachOne(
     orgId: string,
     { source, transactionId, machineId }: { source: SaleSource; transactionId: string; machineId: string },
@@ -1232,6 +1245,37 @@ export class FakeFailedSaleRepository implements FailedSaleRepository {
   }
   async countUnresolved(orgId: string): Promise<number> {
     return this.rows.filter((row) => row.orgId === orgId).length;
+  }
+}
+
+export class FakeOrganizationMembershipRepository
+  implements Pick<OrganizationMembershipRepository, "findByOrgAndUser" | "setWantsSaleEmails">
+{
+  private readonly rows: OrganizationMembership[] = [];
+
+  /** Adds a current member, with sale emails off. */
+  seed(orgId: string, authUserId: string): void {
+    const joinedAt = "2026-12-01T00:00:00.000Z";
+    this.rows.push({
+      id: `membership_${this.rows.length + 1}`,
+      orgId,
+      authUserId,
+      role: "org:member",
+      wantsSaleEmails: false,
+      createdAt: joinedAt,
+      updatedAt: joinedAt,
+    });
+  }
+  async findByOrgAndUser(orgId: string, authUserId: string): Promise<OrganizationMembership | null> {
+    return this.rows.find((row) => row.orgId === orgId && row.authUserId === authUserId) ?? null;
+  }
+  async setWantsSaleEmails(
+    orgId: string,
+    authUserId: string,
+    { wantsSaleEmails }: { wantsSaleEmails: boolean },
+  ): Promise<OrganizationMembership | null> {
+    const row = await this.findByOrgAndUser(orgId, authUserId);
+    return row && Object.assign(row, { wantsSaleEmails });
   }
 }
 

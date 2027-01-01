@@ -1,9 +1,10 @@
 import { injectable } from "tsyringe";
 import { JOB_TYPES } from "@zenvend/platform";
 import type { JobHandler } from "./JobHandler.ts";
-import { SyncUserHandler } from "./handlers/syncUser/syncUser.ts";
-import { SyncOrgHandler } from "./handlers/syncOrg/syncOrg.ts";
-import { SyncOrgMembershipHandler } from "./handlers/syncOrgMembership/syncOrgMembership.ts";
+import { SendSaleEmailHandler } from "./sendSaleEmail/sendSaleEmail.ts";
+import { SyncUserHandler } from "./syncUser/syncUser.ts";
+import { SyncOrgHandler } from "./syncOrg/syncOrg.ts";
+import { SyncOrgMembershipHandler } from "./syncOrgMembership/syncOrgMembership.ts";
 
 /**
  * Looks up the handler for a job type. The one place job types bind to
@@ -23,11 +24,13 @@ export class JobHandlerRegistry {
     syncUser: SyncUserHandler,
     syncOrg: SyncOrgHandler,
     syncOrgMembership: SyncOrgMembershipHandler,
+    sendSaleEmail: SendSaleEmailHandler,
   ) {
     this.handlers = new Map<string, JobHandler>([
       [JOB_TYPES.SYNC_USER, syncUser],
       [JOB_TYPES.SYNC_ORG, syncOrg],
       [JOB_TYPES.SYNC_ORG_MEMBERSHIP, syncOrgMembership],
+      [JOB_TYPES.SEND_SALE_EMAIL, sendSaleEmail],
     ]);
   }
 

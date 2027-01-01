@@ -28,7 +28,7 @@ REGION="us-central1"
 - Project `vendpire-128694` created, billing linked
 - APIs enabled: Cloud Run, Artifact Registry, Secret Manager
 - Cloud Tasks + IAM Credentials are enabled by `deploy.sh` itself, along with
-  the three queues and the `cloud-tasks-invoker` service account the worker's
+  the four queues and the `cloud-tasks-invoker` service account the worker's
   `/tasks/*` callbacks authenticate as. All idempotent.
 - Database backups: `ops/db-backup/setup.sh` (see Database backups below).
 
@@ -239,6 +239,7 @@ you rolled back to. A mismatch between services means the rollback is half-done.
 | `zenvend-mongodb-backup-uri` | Atlas connection string for the read-only `db-backup` user (backup job only) |
 | `zenvend-google-maps-api-key` | Places key (optional — address autocomplete) |
 | `zenvend-clerk-webhook-signing-secret` | Clerk `whsec_...` for the production instance's endpoint |
+| `zenvend-resend-api-key` | Resend key that can only send email (optional — sale emails; worker only) |
 
 The unprefixed names (`clerk-secret-key`, `mongodb-uri`, …) belong to the old
 `vendpire-*` stack. Never reuse them: an instance resolves `:latest` when it
@@ -261,8 +262,80 @@ picked up by the next cold start with no redeploy at all. Redeploy to make the
 cutover deterministic rather than whenever an instance happens to recycle.
 
 Google recommends pinning a version rather than `:latest` for environment-variable
-secrets, for exactly this reason. All four here use `:latest` — a known gap, not
+secrets, for exactly this reason. All of them here use `:latest` — a known gap, not
 an oversight.
+
+## Sale emails
+
+The worker emails members through Resend when a card reader reports a sale.
+
+| Env var | On | Value |
+|---|---|---|
+| `RESEND_API_KEY` | `zenvend-worker` | From the secret `zenvend-resend-api-key`. Without it the worker starts, logs a warning and only logs emails |
+
+Set this up once, before the release that ships it:
+
+1. Create a Resend account and add `zenvend.app` as a sending domain. Emails come
+   from `sales@zenvend.app`.
+2. Add the DNS records Resend gives, beside the existing ones, and wait for Resend
+   to show the domain as verified.
+3. Create an API key with **Sending access** only, limited to `zenvend.app`, and
+   save it. Run this, paste the key, press Return, then Ctrl-D, so the key stays
+   out of your shell history:
+
+   ```sh
+   gcloud secrets create zenvend-resend-api-key \
+     --project vendpire-128694 --replication-policy automatic --data-file=-
+   ```
+
+   `deploy.sh` lets the worker read it and wires it in as `RESEND_API_KEY`.
+4. Create the queue. `deploy.sh` creates it the same way if it's missing, and never
+   changes one that exists:
+
+   ```sh
+   gcloud tasks queues create send-sale-email-queue \
+     --project vendpire-128694 --location us-central1 \
+     --max-retry-duration=3600s --max-attempts=5 \
+     --min-backoff=10s --max-backoff=300s --max-doublings=5
+   ```
+
+   Retries stop an hour after the first try. Cloud Tasks stops only when both limits
+   are reached, so keep `--max-attempts` low: the default of 100 would keep retrying
+   past the hour. `gcloud tasks queues update` takes the same flags.
+5. After the deploy, its log says `Resend key wired into the worker`. Turn on sale
+   emails in Settings and wait for a sale.
+
+### Stopping emails or changing the key
+
+> **Never disable or destroy the key's only version while the worker still uses
+> it.** Cloud Run won't start an instance whose secret can't be read, so the worker
+> would stop receiving sales, and the next deploy would fail at the worker with the
+> api and web already live. `deploy.sh` checks only that the secret exists.
+
+**Pause:** `gcloud tasks queues pause send-sale-email-queue --location us-central1`.
+Emails wait in the queue and go out on `resume`; `purge` drops them instead.
+
+**Turn off, or retire a leaked key at once:** take the key off the worker first,
+then delete the whole secret, so the next deploy doesn't wire it in again. Delete
+the key in Resend too.
+
+```sh
+gcloud run services update zenvend-worker --project vendpire-128694 \
+  --region us-central1 --remove-secrets RESEND_API_KEY
+gcloud secrets delete zenvend-resend-api-key --project vendpire-128694
+```
+
+After this, don't roll the worker back to a revision that used the key; recreate the
+secret first.
+
+**Rotate:** add the new version, redeploy, and only then disable the old version and
+delete the old key in Resend.
+
+### Existing memberships
+
+Optionally run `MONGODB_URI=... bun scripts/migrateMembershipSaleEmails.ts` in
+`packages/api` to store the switch as off on existing memberships. They already
+read as off without it.
 
 ## The iOS support floor
 

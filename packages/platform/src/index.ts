@@ -45,6 +45,7 @@ export * from "./integrations/analytics/AnalyticsClient.ts";
 export * from "./integrations/maps/MapsClient.ts";
 export * from "./integrations/productdata/ProductDataClient.ts";
 export * from "./integrations/tasks/TaskQueue.ts";
+export * from "./integrations/email/EmailSender.ts";
 // Webhook verification + the /tasks/* guard: ports and pure helpers only. The
 // adapters pull SDKs and are registered from ./webhook, never exported here.
 export * from "./integrations/webhooks/WebhookVerifier.ts";

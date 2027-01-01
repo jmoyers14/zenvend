@@ -1,4 +1,5 @@
 import { inject, injectable } from "tsyringe";
+import { automaticSlotCodeFor, slotCodeFor, slotWhenSold } from "@zenvend/domain";
 import {
   FAILED_SALE_REPOSITORY_TOKEN,
   MACHINE_REPOSITORY_TOKEN,
@@ -7,7 +8,6 @@ import {
 } from "@zenvend/platform";
 import type {
   FailedSaleRepository,
-  Machine,
   MachineRepository,
   Planogram,
   PlanogramRepository,
@@ -22,11 +22,7 @@ import type {
   SalesNeedingAttention,
 } from "./SaleService.ts";
 
-/**
- * A code means the slot it is mapped to, or else the slot with the same number
- * once leading zeros are gone. Worked out on read, so fixing a mapping also
- * fixes past sales.
- */
+/** Slots are worked out on read, so fixing a mapping also fixes past sales. */
 @injectable()
 export class SaleServiceImpl implements SaleService {
   constructor(
@@ -65,7 +61,7 @@ export class SaleServiceImpl implements SaleService {
     return [...itemsByCode]
       .map(([reportedSlotCode, items]) => {
         const automaticSlotCode = automaticSlotCodeFor(reportedSlotCode, machine);
-        const slotCode = mappedSlotCodeFor(reportedSlotCode, machine) ?? automaticSlotCode;
+        const slotCode = slotCodeFor(reportedSlotCode, machine);
         const prices = buildPrices({ items, slotCode, planograms });
         return { reportedSlotCode, slotCode, automaticSlotCode, prices };
       })
@@ -81,14 +77,6 @@ export class SaleServiceImpl implements SaleService {
   }
 }
 
-const mappedSlotCodeFor = (reportedSlotCode: string, machine: Machine): string | null =>
-  machine.slotCodeMappings.find((mapping) => mapping.reportedSlotCode === reportedSlotCode)?.slotCode ?? null;
-
-const automaticSlotCodeFor = (reportedSlotCode: string, machine: Machine): string | null => {
-  const withoutZeros = reportedSlotCode.replace(/^0+/, "");
-  return machine.slots.flat().find((slotCode) => slotCode === withoutZeros) ?? null;
-};
-
 /** `items` and `planograms` are newest first. */
 const buildPrices = ({
   items,
@@ -101,9 +89,8 @@ const buildPrices = ({
 }): ReportedPrice[] => {
   const byPrices = new Map<string, ReportedPrice>();
   for (const { priceCents, soldAt } of items) {
-    const planogram = planograms.find(({ effectiveFrom }) => effectiveFrom <= soldAt);
-    // Every product in a mixed slot shares the slot's price.
-    const slotPriceCents = planogram?.slots.find((slot) => slot.slotCode === slotCode)?.priceCents ?? null;
+    const slot = slotCode === null ? null : slotWhenSold({ slotCode, soldAt, planograms });
+    const slotPriceCents = slot?.priceCents ?? null;
     const key = `${priceCents}/${slotPriceCents}`;
     const seen = byPrices.get(key);
     if (seen) {

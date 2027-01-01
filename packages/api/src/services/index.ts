@@ -32,6 +32,7 @@ import {
   STORAGE_COUNT_SERVICE_TOKEN,
   INVENTORY_REPORT_SERVICE_TOKEN,
   PACK_SERVICE_TOKEN,
+  NOTIFICATION_SETTINGS_SERVICE_TOKEN,
   MOBILE_CLIENT_SUPPORT_SERVICE_TOKEN,
 } from "./tokens.ts";
 import { AuthServiceImpl } from "./AuthService/AuthServiceImpl.ts";
@@ -55,6 +56,7 @@ import { InventoryServiceImpl } from "./InventoryService/InventoryServiceImpl.ts
 import { StorageCountServiceImpl } from "./StorageCountService/StorageCountServiceImpl.ts";
 import { InventoryReportServiceImpl } from "./InventoryReportService/InventoryReportServiceImpl.ts";
 import { PackServiceImpl } from "./PackService/PackServiceImpl.ts";
+import { NotificationSettingsServiceImpl } from "./NotificationSettingsService/NotificationSettingsServiceImpl.ts";
 import { MobileClientSupportServiceImpl } from "./MobileClientSupportService/MobileClientSupportServiceImpl.ts";
 
 // This entrypoint's composition root. Registrations go on a *child* container
@@ -114,6 +116,7 @@ container.registerSingleton(INVENTORY_SERVICE_TOKEN, InventoryServiceImpl);
 container.registerSingleton(STORAGE_COUNT_SERVICE_TOKEN, StorageCountServiceImpl);
 container.registerSingleton(INVENTORY_REPORT_SERVICE_TOKEN, InventoryReportServiceImpl);
 container.registerSingleton(PACK_SERVICE_TOKEN, PackServiceImpl);
+container.registerSingleton(NOTIFICATION_SETTINGS_SERVICE_TOKEN, NotificationSettingsServiceImpl);
 
 export { container };
 export * from "./tokens.ts";

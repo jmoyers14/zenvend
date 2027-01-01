@@ -12,6 +12,7 @@ import {
   type SalesConnection,
   type SalesConnectionRepository,
 } from "@zenvend/platform";
+import { SaleEmailScheduler } from "../../jobs/sendSaleEmail/SaleEmailScheduler.ts";
 import type { IngestResult } from "../IngestResult.ts";
 import { type ReportedSale, translateReport, type TranslatedRow } from "./cantaloupeTranslator.ts";
 import { basicLoginFrom, hashPassword, isPasswordCorrect } from "./login.ts";
@@ -45,6 +46,7 @@ export class SeedLiveIngestService {
     private readonly failedSales: FailedSaleRepository,
     @inject(MACHINE_REPOSITORY_TOKEN)
     private readonly machines: Pick<MachineRepository, "findByCardReader">,
+    private readonly saleEmails: SaleEmailScheduler,
     @inject(LOGGER_TOKEN)
     private readonly logger: Logger,
   ) {}
@@ -91,9 +93,24 @@ export class SeedLiveIngestService {
     );
 
     let alreadySavedCount = 0;
-    for (const row of rows) {
-      const { alreadySaved } = await this.saveRow(orgId, row);
-      alreadySavedCount += alreadySaved ? 1 : 0;
+    const newSales: ReportedSale[] = [];
+    try {
+      for (const row of rows) {
+        if (!row.isReadable) {
+          await this.saveFailedSale(orgId, row);
+          continue;
+        }
+        const { alreadySaved } = await this.sales.record(orgId, { ...row.sale, machineId: null });
+        if (alreadySaved) {
+          alreadySavedCount += 1;
+        } else {
+          newSales.push(row.sale);
+        }
+        await this.attachToMachine(orgId, row.sale);
+      }
+    } finally {
+      // Even after an error: a redelivery no longer counts these as new.
+      await this.saleEmails.scheduleAll(orgId, newSales);
     }
     this.logger.info({ orgId, alreadySavedCount }, "processed a Seed Live delivery");
 
@@ -121,30 +138,27 @@ export class SeedLiveIngestService {
     return connection;
   }
 
-  private async saveRow(orgId: string, row: TranslatedRow): Promise<{ alreadySaved: boolean }> {
-    if (row.isReadable) {
-      return this.saveSale(orgId, row.sale);
-    }
-    const { reason } = row.failedSale;
-    this.logger.warn({ orgId, reason, columnCount: row.columnCount }, "kept an unreadable Seed Live row");
-    await this.failedSales.record(orgId, row.failedSale);
-    return { alreadySaved: false };
+  private async saveFailedSale(
+    orgId: string,
+    { failedSale, columnCount }: Extract<TranslatedRow, { isReadable: false }>,
+  ): Promise<void> {
+    this.logger.warn({ orgId, reason: failedSale.reason, columnCount }, "kept an unreadable Seed Live row");
+    await this.failedSales.record(orgId, failedSale);
   }
 
   /**
-   * Saves the sale, then looks up its machine. In that order, a link made at the
-   * same moment either finds the sale or is found here. A repeat delivery looks
-   * again, in case the first stopped in between.
+   * Runs after the sale is saved. In that order, a link made at the same moment
+   * either finds the sale or is found here. A repeat delivery looks again, in
+   * case the first stopped in between.
    */
-  private async saveSale(orgId: string, sale: ReportedSale): Promise<{ alreadySaved: boolean }> {
-    const result = await this.sales.record(orgId, { ...sale, machineId: null });
-
-    const { source, transactionId, deviceId, soldAt } = sale;
+  private async attachToMachine(
+    orgId: string,
+    { source, transactionId, deviceId, soldAt }: ReportedSale,
+  ): Promise<void> {
     const machine = await this.machines.findByCardReader(orgId, { provider: source, deviceId });
     if (machine?.cardReaderLinkedAt && soldAt >= machine.cardReaderLinkedAt) {
       await this.sales.attachOne(orgId, { source, transactionId, machineId: machine.id });
     }
-    return result;
   }
 }
 

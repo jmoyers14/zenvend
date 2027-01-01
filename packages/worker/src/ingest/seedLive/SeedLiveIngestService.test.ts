@@ -1,11 +1,15 @@
-import { beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import {
   FakeFailedSaleRepository,
+  FakeJobRepository,
   FakeMachineRepository,
+  FakeOrganizationMembershipRepository,
   FakeSaleRepository,
   FakeSalesConnectionRepository,
+  FakeTaskQueue,
   RecordingLogger,
 } from "../../test-support/fakes.ts";
+import { SaleEmailScheduler } from "../../jobs/sendSaleEmail/SaleEmailScheduler.ts";
 import { SeedLiveIngestService } from "./SeedLiveIngestService.ts";
 import { hashPassword } from "./login.ts";
 
@@ -31,6 +35,9 @@ let sales: FakeSaleRepository;
 let failedSales: FakeFailedSaleRepository;
 let machines: FakeMachineRepository;
 let connections: FakeSalesConnectionRepository;
+let memberships: FakeOrganizationMembershipRepository;
+let jobs: FakeJobRepository;
+let queue: FakeTaskQueue;
 let logger: RecordingLogger;
 
 const post = async (
@@ -42,7 +49,14 @@ const post = async (
   }: { login?: typeof LOGIN_1 | null; headers?: Record<string, string>; path?: string } = {},
 ) => {
   const authorization = login && `Basic ${btoa(`${login.username}:${login.password}`)}`;
-  const service = new SeedLiveIngestService(connections, sales, failedSales, machines, logger);
+  const service = new SeedLiveIngestService(
+    connections,
+    sales,
+    failedSales,
+    machines,
+    new SaleEmailScheduler(memberships, jobs, queue, logger),
+    logger,
+  );
   return service.receive(
     new Request(`https://worker.local${path}`, {
       method: "POST",
@@ -64,6 +78,9 @@ beforeEach(async () => {
   failedSales = new FakeFailedSaleRepository();
   machines = new FakeMachineRepository();
   connections = new FakeSalesConnectionRepository();
+  memberships = new FakeOrganizationMembershipRepository();
+  jobs = new FakeJobRepository();
+  queue = new FakeTaskQueue();
   logger = new RecordingLogger();
   for (const [orgId, login] of [["org_1", LOGIN_1], ["org_2", LOGIN_2]] as const) {
     const passwordHash = hashPassword(login.password);
@@ -251,6 +268,86 @@ describe("SeedLiveIngestService: saving", () => {
     expect(failedSales.saved).toHaveLength(0);
   });
 });
+
+describe("SeedLiveIngestService: sale emails", () => {
+  const queuedKeys = () => queue.enqueued.map(({ payload }) => (payload as { dedupKey: string }).dedupKey);
+
+  beforeEach(() => {
+    setSystemTime(new Date("2026-12-30T20:01:00.000Z"));
+    memberships.seed("org_1", "user_1", { wantsSaleEmails: true });
+    memberships.seed("org_2", "user_2", { wantsSaleEmails: true });
+  });
+  afterEach(() => {
+    setSystemTime();
+  });
+
+  it("queues one email per new sale for the org's own members", async () => {
+    await post([SAMPLE_ROW, CARD_ROW].join("\n"));
+
+    expect(queuedKeys()).toEqual([
+      "org_1:cantaloupe:23466047620:user_1",
+      "org_1:cantaloupe:23466047999:user_1",
+    ]);
+  });
+
+  it("queues nothing more when a sale is delivered again", async () => {
+    await post(SAMPLE_ROW);
+    await post([SAMPLE_ROW, CARD_ROW].join("\n"));
+
+    expect(queuedKeys()).toEqual([
+      "org_1:cantaloupe:23466047620:user_1",
+      "org_1:cantaloupe:23466047999:user_1",
+    ]);
+  });
+
+  it("queues nothing for an unreadable row, a VOID or a transport test", async () => {
+    await post([BAD_ROW, CARD_ROW.replace(`"R"`, `"VOID"`)].join("\n"));
+    await post(SAMPLE_ROW, { path: TEST_PATH });
+
+    expect(queue.enqueued).toHaveLength(0);
+  });
+
+  it("still queues the sales it saved when a later row can't be saved", async () => {
+    const record = sales.record.bind(sales);
+    sales.record = async (orgId, sale) => {
+      if (sale.transactionId === "23466047999") {
+        throw new Error("database down");
+      }
+      return record(orgId, sale);
+    };
+
+    expect((await post([SAMPLE_ROW, CARD_ROW].join("\n"))).status).toBe(500);
+
+    expect(queuedKeys()).toEqual(["org_1:cantaloupe:23466047620:user_1"]);
+  });
+
+  it("queues a new sale's email once when finding its machine fails and it's delivered again", async () => {
+    const find = machines.findByCardReader.bind(machines);
+    machines.findByCardReader = fail;
+    expect((await post(SAMPLE_ROW)).status).toBe(500);
+    machines.findByCardReader = find;
+    expect((await post(SAMPLE_ROW)).status).toBe(200);
+
+    expect(queuedKeys()).toEqual(["org_1:cantaloupe:23466047620:user_1"]);
+  });
+
+  it.each([
+    ["finding members", () => (memberships.findWantingSaleEmails = fail)],
+    ["saving the job", () => (jobs.enqueuePending = fail)],
+    ["the queue", () => (queue.enqueue = fail)],
+  ])("saves the sale and answers as usual when %s fails", async (_what, breakIt) => {
+    breakIt();
+
+    expect(await post(SAMPLE_ROW)).toEqual({ status: 200, body: { status: "saved" } });
+
+    expect(sales.saved).toHaveLength(1);
+    expect(logger.text).toContain("emails are down");
+  });
+});
+
+const fail = async (): Promise<never> => {
+  throw new Error("emails are down");
+};
 
 describe("SeedLiveIngestService: transport test", () => {
   it.each([TEST_BODY, SAMPLE_ROW, SHIFTED_ROW, ""])("answers 200 to the body %p and saves nothing", async (body) => {

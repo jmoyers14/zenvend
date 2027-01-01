@@ -1,5 +1,7 @@
 import type {
   CardReader,
+  Email,
+  EmailSender,
   FailedSaleInput,
   FailedSaleRepository,
   Job,
@@ -16,7 +18,12 @@ import type {
   OrganizationMembershipInput,
   OrganizationMembershipRepository,
   OrganizationRepository,
+  Planogram,
+  PlanogramRepository,
+  Product,
+  ProductRepository,
   RecordedWebhookEvent,
+  Sale,
   SaleInput,
   SaleRepository,
   SaleSource,
@@ -216,6 +223,8 @@ export class FakeTaskQueue implements TaskQueue {
 export class FakeUserRepository implements UserRepository {
   public upserts: UserInput[] = [];
   public deleted: string[] = [];
+  /** By auth user id. */
+  public emails: Record<string, string | null> = {};
 
   async upsertByAuthId(input: UserInput): Promise<User> {
     this.upserts.push(input);
@@ -227,8 +236,21 @@ export class FakeUserRepository implements UserRepository {
     };
   }
 
-  async findByAuthId(): Promise<User | null> {
-    return null;
+  async findByAuthId(authUserId: string): Promise<User | null> {
+    const email = this.emails[authUserId];
+    if (email === undefined) {
+      return null;
+    }
+    return {
+      id: "user_1",
+      authUserId,
+      email,
+      firstName: null,
+      lastName: null,
+      imageUrl: null,
+      createdAt: TIMESTAMP,
+      updatedAt: TIMESTAMP,
+    };
   }
 
   async deleteByAuthId(authUserId: string): Promise<void> {
@@ -264,6 +286,32 @@ export class FakeOrganizationMembershipRepository
 {
   public upserts: OrganizationMembershipInput[] = [];
   public softDeleted: Array<{ orgId: string; authUserId: string }> = [];
+  private readonly rows: OrganizationMembership[] = [];
+
+  /** Adds a current member. */
+  seed(orgId: string, authUserId: string, { wantsSaleEmails }: { wantsSaleEmails: boolean }): void {
+    this.rows.push({
+      id: `membership_${this.rows.length + 1}`,
+      orgId,
+      authUserId,
+      role: "org:member",
+      wantsSaleEmails,
+      createdAt: TIMESTAMP,
+      updatedAt: TIMESTAMP,
+    });
+  }
+
+  async findByOrgAndUser(orgId: string, authUserId: string): Promise<OrganizationMembership | null> {
+    return this.rows.find((row) => row.orgId === orgId && row.authUserId === authUserId) ?? null;
+  }
+
+  async findWantingSaleEmails(orgId: string): Promise<OrganizationMembership[]> {
+    return this.rows.filter((row) => row.orgId === orgId && row.wantsSaleEmails);
+  }
+
+  async setWantsSaleEmails(): Promise<never> {
+    throw new Error("the worker never changes a member's choice");
+  }
 
   async upsertByOrgAndUser(
     input: OrganizationMembershipInput,
@@ -271,6 +319,7 @@ export class FakeOrganizationMembershipRepository
     this.upserts.push(input);
     return {
       id: "membership_1",
+      wantsSaleEmails: false,
       createdAt: TIMESTAMP,
       updatedAt: TIMESTAMP,
       ...input,
@@ -307,6 +356,17 @@ export class FakeSaleRepository implements SaleRepository {
     return { alreadySaved };
   }
 
+  async findByTransaction(
+    orgId: string,
+    { source, transactionId }: { source: SaleSource; transactionId: string },
+  ): Promise<Sale | null> {
+    return (
+      this.saved.find(
+        (sale) => sale.orgId === orgId && sale.source === source && sale.transactionId === transactionId,
+      ) ?? null
+    );
+  }
+
   async attachOne(
     orgId: string,
     { source, transactionId, machineId }: { source: SaleSource; transactionId: string; machineId: string },
@@ -340,7 +400,29 @@ export class FakeSaleRepository implements SaleRepository {
   }
 }
 
-export class FakeMachineRepository implements Pick<MachineRepository, "findByCardReader"> {
+export const buildMachine = (over: Partial<Machine> = {}): Machine => ({
+  id: "machine_1",
+  locationId: "location_1",
+  name: "Break Room",
+  kind: "combo",
+  make: null,
+  model: null,
+  serial: null,
+  tagCode: null,
+  templateId: null,
+  slots: [],
+  cardReader: null,
+  cardReaderLinkedAt: null,
+  slotCodeMappings: [],
+  active: true,
+  createdAt: TIMESTAMP,
+  updatedAt: TIMESTAMP,
+  ...over,
+});
+
+export class FakeMachineRepository
+  implements Pick<MachineRepository, "findByCardReader" | "findByIdIncludingDeleted">
+{
   private readonly rows: Array<{ orgId: string; machine: Machine }> = [];
 
   /** Puts a card reader on a machine, taking it off any other. */
@@ -351,24 +433,7 @@ export class FakeMachineRepository implements Pick<MachineRepository, "findByCar
     const others = this.rows.filter((row) => row.orgId !== orgId || row.machine.cardReader?.deviceId !== cardReader.deviceId);
     this.rows.splice(0, this.rows.length, ...others, {
       orgId,
-      machine: {
-        id: machineId,
-        locationId: "location_1",
-        name: "Break Room",
-        kind: "combo",
-        make: null,
-        model: null,
-        serial: null,
-        tagCode: null,
-        templateId: null,
-        slots: [],
-        cardReader,
-        cardReaderLinkedAt: linkedAt,
-        slotCodeMappings: [],
-        active: true,
-        createdAt: TIMESTAMP,
-        updatedAt: TIMESTAMP,
-      },
+      machine: buildMachine({ id: machineId, cardReader, cardReaderLinkedAt: linkedAt }),
     });
   }
 
@@ -380,6 +445,40 @@ export class FakeMachineRepository implements Pick<MachineRepository, "findByCar
         machine.cardReader.deviceId === deviceId,
     );
     return row?.machine ?? null;
+  }
+
+  async findByIdIncludingDeleted(orgId: string, id: string): Promise<Machine | null> {
+    return this.rows.find((row) => row.orgId === orgId && row.machine.id === id)?.machine ?? null;
+  }
+
+  /** Adds a machine as it is, card reader or not. */
+  seed(orgId: string, machine: Machine): void {
+    this.rows.push({ orgId, machine });
+  }
+}
+
+export class FakePlanogramRepository implements Pick<PlanogramRepository, "findByMachine"> {
+  /** Newest first. */
+  public rows: Array<Planogram & { orgId: string }> = [];
+
+  async findByMachine(orgId: string, machineId: string): Promise<Planogram[]> {
+    return this.rows.filter((row) => row.orgId === orgId && row.machineId === machineId);
+  }
+}
+
+export class FakeProductRepository implements Pick<ProductRepository, "findByIdsIncludingDeleted"> {
+  public rows: Array<Product & { orgId: string }> = [];
+
+  async findByIdsIncludingDeleted(orgId: string, ids: string[]): Promise<Product[]> {
+    return this.rows.filter((row) => row.orgId === orgId && ids.includes(row.id));
+  }
+}
+
+export class FakeEmailSender implements EmailSender {
+  public sent: Email[] = [];
+
+  async send(email: Email): Promise<void> {
+    this.sent.push(email);
   }
 }
 

@@ -12,6 +12,9 @@ export const PRODUCT_DATA_CLIENT_TOKEN = "ProductDataClient";
 // enqueues nothing today.
 export const TASK_QUEUE_TOKEN = "TaskQueue";
 
+// Registered by registerEmailSender, which only the worker calls.
+export const EMAIL_SENDER_TOKEN = "EmailSender";
+
 // One verifier per webhook source, so the token is per-source too — a second
 // source gets its own token and adapter rather than overloading this one.
 export const CLERK_WEBHOOK_VERIFIER_TOKEN = "ClerkWebhookVerifier";
