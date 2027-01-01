@@ -24,7 +24,7 @@ import { formatMissingSince, slotsInReadingOrder } from "./expectedStock.ts";
 /** Slot · Product · Left · Sold · Expected. */
 const SLOT_COLUMNS = "48px minmax(0,1fr) 64px 64px 80px";
 /** On a phone the product takes the first line and the numbers the second. */
-const STACKED_ROW = "max-sm:grid-cols-[48px_repeat(3,minmax(0,1fr))] max-sm:gap-y-1.5";
+const STACKED_ROW = "max-sm:grid-cols-[40px_minmax(0,1fr)_minmax(0,1fr)_96px] max-sm:gap-x-2 max-sm:gap-y-1.5";
 
 const numberCell = "text-right font-mono text-mono text-ink tabular-nums max-sm:text-left";
 const stackedLabel = "max-sm:not-sr-only max-sm:font-sans max-sm:text-body-sm max-sm:text-muted-strong";
@@ -154,7 +154,7 @@ function ExpectedSlotRow({
   const wasSkipped = lastCount !== null && lastCount.countedAt !== latestVisitAt;
   return (
     <RowTableRow className={STACKED_ROW}>
-      <span className="font-mono text-mono text-ink">
+      <span className="font-mono text-mono text-ink max-sm:self-start">
         <RowTableCellLabel>Slot</RowTableCellLabel>
         {slotCode}
       </span>
