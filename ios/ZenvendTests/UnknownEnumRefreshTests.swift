@@ -121,7 +121,7 @@ final class UnknownEnumRefreshTests: XCTestCase {
         """
         {"id":"\(id)","locationId":"location-known","name":"\(id)","kind":"\(kind)","make":null,"model":null,\
         "serial":null,"tagCode":null,"templateId":null,"slots":[["A0"]],\
-        "cardReader":{"provider":"\(provider)","deviceId":"device-1"},"active":true,\(stamp)}
+        "cardReader":{"provider":"\(provider)","deviceId":"device-1"},"cardReaderLinkedAt":null,"slotCodeMappings":[],"active":true,\(stamp)}
         """
     }
 }
