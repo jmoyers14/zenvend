@@ -67,4 +67,13 @@ describe.skipIf(!ENABLED)("FailedSaleRepositoryImpl against MongoDB", () => {
 
     expect(await FailedSaleModel.countDocuments({})).toBe(3);
   });
+
+  it("counts one org's rows that are still waiting", async () => {
+    await repo.record(ORG, input());
+    await repo.record(ORG, input({ cells: ["VJ300320551"] }));
+    await repo.record("org_2", input());
+    await FailedSaleModel.updateOne({ orgId: ORG }, { resolvedAt: new Date() });
+
+    expect(await repo.countUnresolved(ORG)).toBe(1);
+  });
 });

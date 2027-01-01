@@ -1,3 +1,17 @@
+/** A card reader's identity: a device id means nothing without its provider. */
+export interface CardReader {
+  provider: "nayax" | "cantaloupe";
+  deviceId: string;
+}
+
+/** Sends a card reader's code to a slot it doesn't match by number. */
+export interface SlotCodeMapping {
+  /** The code exactly as the card reader sends it. */
+  reportedSlotCode: string;
+  /** The planogram's slot. */
+  slotCode: string;
+}
+
 /**
  * Machine entity — plain data, free of Mongoose types.
  */
@@ -21,10 +35,22 @@ export interface Machine {
   templateId: string | null;
   /** The machine face: one array per shelf, slot codes in walking order. */
   slots: string[][];
-  cardReader: { provider: "nayax" | "cantaloupe"; deviceId: string } | null;
+  cardReader: CardReader | null;
+  /** When the card reader went on this machine. Null with a reader means it
+   * isn't linked yet, so no reported sale belongs to the machine. */
+  cardReaderLinkedAt: string | null;
+  slotCodeMappings: SlotCodeMapping[];
   active: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
-export type MachineInput = Omit<Machine, "id" | "createdAt" | "updatedAt">;
+/** What a client saves. The link date and mappings have their own writes, so
+ * a client that doesn't know about them can't erase them. */
+export type MachineInput = Omit<
+  Machine,
+  "id" | "cardReaderLinkedAt" | "slotCodeMappings" | "createdAt" | "updatedAt"
+>;
+
+/** `cardReaderLinkedAt` is given only when the card reader changes. */
+export type MachineWrite = MachineInput & Partial<Pick<Machine, "cardReaderLinkedAt">>;

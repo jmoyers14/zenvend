@@ -1,4 +1,5 @@
-import type { SaleInput } from "./types.ts";
+import type { CardReader } from "../MachineRepository/types.ts";
+import type { SaleInput, SaleSource, SoldItem, UnattachedSales } from "./types.ts";
 
 export * from "./types.ts";
 
@@ -9,4 +10,26 @@ export interface SaleRepository {
    * arriving at the same time: the first copy wins.
    */
   record(orgId: string, input: SaleInput): Promise<{ alreadySaved: boolean }>;
+  /** Gives one sale a machine, unless it already has one. */
+  attachToMachine(
+    orgId: string,
+    sale: { source: SaleSource; transactionId: string; machineId: string },
+  ): Promise<void>;
+  /** Moves every sale the card reader made at or after `soldFrom` to the machine, whichever machine had it. */
+  assignToMachine(
+    orgId: string,
+    assignment: { cardReader: CardReader; machineId: string; soldFrom: string },
+  ): Promise<void>;
+  /** Takes the card reader's sales in [soldFrom, soldBefore) off the machine, leaving them unattached. */
+  detachFromMachine(
+    orgId: string,
+    detachment: { cardReader: CardReader; machineId: string; soldFrom: string; soldBefore: string },
+  ): Promise<void>;
+  /** Every unit the card reader sold on the machine, newest first. Only `"sale"` counts. */
+  findSoldItems(
+    orgId: string,
+    query: { cardReader: CardReader; machineId: string },
+  ): Promise<SoldItem[]>;
+  /** Card readers with sales that belong to no machine, most sales first. Only `"sale"` counts. */
+  countUnattached(orgId: string): Promise<UnattachedSales[]>;
 }

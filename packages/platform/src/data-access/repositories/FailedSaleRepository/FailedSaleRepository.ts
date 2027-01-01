@@ -6,4 +6,5 @@ export * from "./types.ts";
 export interface FailedSaleRepository {
   /** Keeps a row once: the same cells failing again, for any reason, change nothing. */
   record(orgId: string, input: FailedSaleInput): Promise<void>;
+  countUnresolved(orgId: string): Promise<number>;
 }

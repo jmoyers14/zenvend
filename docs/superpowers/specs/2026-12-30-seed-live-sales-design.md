@@ -266,6 +266,9 @@ know about it can't erase it. If the device id changes any other way,
 
 - **Linking** assigns all of that reader's sales from that time on to the machine,
   even if they were on another machine. Earlier sales stay where they are.
+- **Moving the date later on the same machine** leaves that reader's sales between the
+  old date and the new one unattached: the old date was wrong, so they were never this
+  machine's. Jeremy agreed on 2027-01-01.
 - **A new sale** goes to the reader's machine if `soldAt` is at or after
   `cardReaderLinkedAt`. Otherwise it is saved unattached.
 

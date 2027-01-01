@@ -87,6 +87,81 @@ describe.skipIf(!ENABLED)("SaleRepositoryImpl against MongoDB", () => {
     expect(await repo.record("org_2", input())).toEqual({ alreadySaved: false });
   });
 
+  describe("machines", () => {
+    const READER = { provider: "cantaloupe", deviceId: "VJ300320551" } as const;
+    const MACHINE_1 = oidHex("m_1");
+    const MACHINE_2 = oidHex("m_2");
+    const JAN_1 = "2027-01-01T00:00:00.000Z";
+    const JAN_2 = "2027-01-02T00:00:00.000Z";
+    const JAN_3 = "2027-01-03T00:00:00.000Z";
+
+    const machineOf = async (transactionId: string, orgId = ORG): Promise<string | null> => {
+      const sale = await SaleModel.findOne({ orgId, transactionId }).lean();
+      return sale?.machineId?.toHexString() ?? null;
+    };
+
+    beforeEach(async () => {
+      for (const [transactionId, soldAt] of [["1", JAN_1], ["2", JAN_2], ["3", JAN_3]] as const) {
+        await repo.record(ORG, input({ transactionId, soldAt }));
+        await repo.record("org_2", input({ transactionId, soldAt }));
+      }
+    });
+
+    it("assigns a reader's sales from an instant on, that instant included", async () => {
+      await repo.record(ORG, input({ transactionId: "4", soldAt: JAN_3, deviceId: "VJ300320461" }));
+      await repo.record(ORG, input({ transactionId: "5", soldAt: JAN_3, source: "nayax" }));
+      await repo.assignToMachine(ORG, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_2 });
+
+      const machineIds = await Promise.all(["1", "2", "3", "4", "5"].map((id) => machineOf(id)));
+      expect(machineIds).toEqual([null, MACHINE_1, MACHINE_1, null, null]);
+      expect(await machineOf("3", "org_2")).toBeNull();
+    });
+
+    it("detaches the sales before the end instant, from that machine only", async () => {
+      await repo.assignToMachine(ORG, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_1 });
+      await repo.assignToMachine("org_2", { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_1 });
+      const range = { cardReader: READER, soldFrom: JAN_1, soldBefore: JAN_2 };
+
+      await repo.detachFromMachine(ORG, { ...range, machineId: MACHINE_2 });
+      expect(await machineOf("1")).toBe(MACHINE_1);
+
+      await repo.detachFromMachine(ORG, { ...range, machineId: MACHINE_1 });
+      expect([await machineOf("1"), await machineOf("2")]).toEqual([null, MACHINE_1]);
+      expect(await machineOf("1", "org_2")).toBe(MACHINE_1);
+    });
+
+    it("attaches one unattached sale, and never moves one that has a machine", async () => {
+      await repo.attachToMachine(ORG, { source: "cantaloupe", transactionId: "1", machineId: MACHINE_1 });
+      await repo.attachToMachine(ORG, { source: "cantaloupe", transactionId: "1", machineId: MACHINE_2 });
+
+      expect([await machineOf("1"), await machineOf("2")]).toEqual([MACHINE_1, null]);
+      expect(await machineOf("1", "org_2")).toBeNull();
+    });
+
+    it("finds the units sold on a machine, newest first, leaving out unrecognized transactions", async () => {
+      await repo.record(ORG, input({ transactionId: "4", soldAt: JAN_3, kind: "other" }));
+      await repo.assignToMachine(ORG, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_2 });
+
+      const query = { cardReader: READER, machineId: MACHINE_1 };
+      expect(await repo.findSoldItems(ORG, query)).toEqual([
+        { reportedSlotCode: "0005", priceCents: 350, soldAt: JAN_3 },
+        { reportedSlotCode: "0005", priceCents: 350, soldAt: JAN_2 },
+      ]);
+      expect(await repo.findSoldItems("org_2", query)).toEqual([]);
+    });
+
+    it("counts one org's unattached sales per reader, leaving out unrecognized transactions", async () => {
+      await repo.record(ORG, input({ transactionId: "4", deviceId: "VJ300320461" }));
+      await repo.record(ORG, input({ transactionId: "5", deviceId: "VJ300320461", kind: "other" }));
+      await repo.assignToMachine(ORG, { cardReader: READER, machineId: MACHINE_1, soldFrom: JAN_3 });
+
+      expect(await repo.countUnattached(ORG)).toEqual([
+        { cardReader: READER, saleCount: 2 },
+        { cardReader: { provider: "cantaloupe", deviceId: "VJ300320461" }, saleCount: 1 },
+      ]);
+    });
+  });
+
   it("has the indexes the machine and reader queries need", async () => {
     const keys = (await SaleModel.collection.indexes()).map((index) => index.key);
 

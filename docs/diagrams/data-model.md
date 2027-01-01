@@ -144,12 +144,17 @@ erDiagram
         string serial
         string tagCode "QR/NFC, unique per org, service-enforced"
         string_grid slots "string[][] own copy of the face"
+        date cardReaderLinkedAt "nullable, when the reader went on"
         boolean active
         date deletedAt "soft delete"
     }
     CardReader {
         string provider "nayax | cantaloupe"
         string deviceId
+    }
+    SlotCodeMapping {
+        string reportedSlotCode "as the reader sends it"
+        string slotCode
     }
     Planogram {
         ObjectId _id PK
@@ -174,6 +179,7 @@ erDiagram
     Location ||--o{ Machine : "locationId"
     MachineTemplate |o--o{ Machine : "templateId"
     Machine ||--o| CardReader : "embeds cardReader"
+    Machine ||--o{ SlotCodeMapping : "embeds slotCodeMappings[]"
     Machine ||--o{ Planogram : "machineId"
     Planogram ||--|{ PlanogramSlot : "embeds slots[]"
     PlanogramSlot }o--|| Product : "productId"
@@ -347,6 +353,10 @@ A `Sale` is what a card reader reported. Visits count what is in the machine,
 and the two are never added together. A row that can't be read becomes a
 `FailedSale`. Card numbers and card ids are never stored in either.
 
+`Sale.machineId` is the machine its card reader was linked to at `soldAt`
+(`Machine.cardReaderLinkedAt`). Which slot a `reportedSlotCode` means is worked
+out on read, from `Machine.slotCodeMappings` and then the number itself.
+
 A `SalesConnection` is the login a provider posts with. Its `orgId` decides
 whose sales they are; nothing in the posted data does.
 
@@ -363,6 +373,7 @@ whose sales they are; nothing in the posted data does.
 | One `Purchase` per `(orgId, clientRequestId)` | Unique index |
 | One `Sale` per `(orgId, source, transactionId)` | Unique index |
 | One `FailedSale` per `(orgId, source, cellsHash)` | Unique index |
+| A card reader (provider plus device id) is on one live `Machine` per org | Unique partial index |
 | `SalesConnection.username` is unique across all orgs | Unique index |
 | `Machine.tagCode` unique per org | `MachineService` only; `{orgId, tagCode}` index is not unique |
 | `MachineTemplate.name` unique per org, case-insensitive | `MachineTemplateService` only; `{orgId, name}` index is not unique |
