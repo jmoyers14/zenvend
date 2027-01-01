@@ -392,9 +392,11 @@ how many, with a link to choose its machine.
 
 A script in `packages/worker/scripts` imports a file exported from Seed Live and
 saves it the same way. Transaction numbers match across reports, so overlap is
-harmless. The on-screen Activity Detail report had all 12 sales, cash included,
-but its times are Pacific and its CSV layout hasn't been seen. The script starts
-from a real file. It also loads the sales from before the push was turned on.
+harmless. It also loads the sales from before the push was turned on.
+
+It reads the "Transaction Line Item Export" as CSV: a header row, Pacific times, and one
+row per item, so a card sale's surcharge is a second row with the same transaction
+number. The steps are in `packages/worker/README.md`.
 
 ## Testing
 
