@@ -168,7 +168,7 @@ function pushedCellsFrom(rows: Row[]): string[] {
 
 /**
  * The first copy of a sale is kept for good, so one with a row missing mustn't be
- * saved. We haven't seen whether a price is for one unit or the whole line.
+ * saved. A price may be for one unit or the whole line, so either sum is accepted.
  */
 function addsUp(rows: Row[]): boolean {
   const totalCents = centsFrom(rows[0]!.cells[COLUMN.total]!);
