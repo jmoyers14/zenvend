@@ -14,13 +14,26 @@ export interface NewSale {
   attachment: SaleAttachment;
 }
 
+export interface UnreadableTransaction {
+  lineNumbers: number[];
+  reason: string;
+  /** `"none"` means it is only listed: no failed sale is kept for it. */
+  failedSale: "to-keep" | "already-kept" | "none";
+}
+
 /** What importing a file would do with one reader's transactions. */
 export interface ReaderPreview {
   /** Null for rows that don't reliably say. */
   deviceId: string | null;
   newSales: NewSale[];
   alreadySavedCount: number;
-  unreadable: { lineNumbers: number[]; reason: string }[];
+  unreadable: UnreadableTransaction[];
+}
+
+export interface ImportResult {
+  addedCount: number;
+  /** Unreadable transactions newly kept as failed sales. */
+  keptCount: number;
 }
 
 /** Saves the transactions of an exported file that aren't saved yet. */
@@ -36,6 +49,7 @@ export class SaleImporter {
 
   /** Writes nothing. */
   async preview(orgId: string, transactions: ExportedTransaction[]): Promise<ReaderPreview[]> {
+    const keptTransactionIds = await this.keptTransactionIds(orgId);
     const readers = new Map<string | null, ReaderPreview>();
     for (const transaction of transactions) {
       const deviceId = transaction.isReadable ? transaction.sale.deviceId : transaction.deviceId;
@@ -44,7 +58,7 @@ export class SaleImporter {
 
       if (!transaction.isReadable) {
         const { lineNumbers, reason } = transaction;
-        reader.unreadable.push({ lineNumbers, reason });
+        reader.unreadable.push({ lineNumbers, reason, failedSale: failedSaleStateOf(transaction, keptTransactionIds) });
         continue;
       }
       const { sale } = transaction;
@@ -61,17 +75,19 @@ export class SaleImporter {
    * Leaves saved sales exactly as they are, without looking for their machine
    * again: the file's times are a few seconds off the live ones.
    */
-  async save(orgId: string, transactions: ExportedTransaction[]): Promise<{ addedCount: number }> {
+  async save(orgId: string, transactions: ExportedTransaction[]): Promise<ImportResult> {
     const keptTransactionIds = await this.keptTransactionIds(orgId);
     let addedCount = 0;
+    let keptCount = 0;
     for (const transaction of transactions) {
       const transactionId = transaction.isReadable ? transaction.sale.transactionId : transaction.transactionId;
       if (transactionId && (await this.isSaved(orgId, transactionId))) {
         continue;
       }
       if (!transaction.isReadable) {
-        if (transaction.failedSale && transactionId && !keptTransactionIds.has(transactionId)) {
+        if (transaction.failedSale && failedSaleStateOf(transaction, keptTransactionIds) === "to-keep") {
           await this.failedSales.record(orgId, transaction.failedSale);
+          keptCount += 1;
         }
         continue;
       }
@@ -81,7 +97,7 @@ export class SaleImporter {
         addedCount += 1;
       }
     }
-    return { addedCount };
+    return { addedCount, keptCount };
   }
 
   /**
@@ -97,4 +113,14 @@ export class SaleImporter {
     const saved = await this.sales.findByTransaction(orgId, { source: "cantaloupe", transactionId });
     return saved !== null;
   }
+}
+
+function failedSaleStateOf(
+  { failedSale, transactionId }: Extract<ExportedTransaction, { isReadable: false }>,
+  keptTransactionIds: Set<string>,
+): UnreadableTransaction["failedSale"] {
+  if (!failedSale) {
+    return "none";
+  }
+  return transactionId && keptTransactionIds.has(transactionId) ? "already-kept" : "to-keep";
 }

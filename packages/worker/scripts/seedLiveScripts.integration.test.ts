@@ -102,7 +102,7 @@ describe.skipIf(!ENABLED)("the Seed Live scripts against MongoDB", () => {
     expect(exitCode).toBe(0);
     expect(output).toMatch(/^database +127\.0\.0\.1:\d+\/zenvend-test +\(local\)$/m);
     expect(output).toContain("org_1  (First Vending)");
-    expect(output).toContain("line 4: unreadable-total");
+    expect(output).toMatch(/^ +line 4: unreadable-total$/m);
     expect(output).toContain("23466047621  sold 2026-12-29T19:33:40.000Z: sold before the reader's link date");
     expect(output).toContain("23466047999  sold 2026-12-30T19:33:40.000Z: no machine is linked to this reader");
     expect(output).toContain("Dry run: nothing written");
@@ -112,9 +112,11 @@ describe.skipIf(!ENABLED)("the Seed Live scripts against MongoDB", () => {
   it("imports with --apply, and changes nothing the second time", async () => {
     const csv = exportFile(exportRow(), exportRow({ transaction: "23466047623", total: "-1.5" }), ...cardSaleRows());
 
-    expect((await importFile(csv, { flags: ["--apply"] })).output).toContain("Added 2 sales.");
+    const first = await importFile(csv, { flags: ["--apply"] });
+    expect(first.output).toContain("line 3: unreadable-total (will be kept as a failed sale)");
+    expect(first.output).toContain("Added 2 sales.\nKept 1 unreadable transaction as a failed sale.");
     const afterFirst = await everything();
-    expect((await importFile(csv, { flags: ["--apply"] })).output).toContain("Added 0 sales.");
+    expect((await importFile(csv, { flags: ["--apply"] })).output).toContain("Added 0 sales.\nKept 0 ");
 
     const machine = await collection("machines").findOne();
     expect(await collection("sales").findOne({ transactionId: "23466047620" })).toMatchObject({ machineId: machine!._id });

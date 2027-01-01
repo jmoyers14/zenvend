@@ -22,6 +22,12 @@ const UNATTACHED_REASONS = {
   "sold-before-link": "sold before the reader's link date",
 };
 
+const FAILED_SALE_NOTES = {
+  "to-keep": " (will be kept as a failed sale)",
+  "already-kept": " (already kept as a failed sale)",
+  none: "",
+};
+
 const { values: options, positionals } = parseArgs({
   allowPositionals: true,
   options: {
@@ -49,8 +55,8 @@ const printReader = ({ deviceId, newSales, alreadySavedCount, unreadable }: Read
   console.log(`  sales to add     ${newSales.length}`);
   console.log(`  already saved    ${alreadySavedCount}`);
   console.log(`  unreadable rows  ${unreadableRowCount}`);
-  for (const { lineNumbers, reason } of unreadable) {
-    console.log(`    line ${lineNumbers.join(", ")}: ${reason}`);
+  for (const { lineNumbers, reason, failedSale } of unreadable) {
+    console.log(`    line ${lineNumbers.join(", ")}: ${reason}${FAILED_SALE_NOTES[failedSale]}`);
   }
   if (mismatched.length > 0) {
     console.log(`  to add with a quantity that differs from its items  ${mismatched.length}`);
@@ -89,6 +95,7 @@ if (!options.apply) {
 }
 assertWritable(database, { isRemoteAllowed: options["allow-remote"] });
 
-const { addedCount } = await importer.save(orgId, transactions);
+const { addedCount, keptCount } = await importer.save(orgId, transactions);
 console.log(`\nAdded ${addedCount} ${addedCount === 1 ? "sale" : "sales"}.`);
+console.log(`Kept ${keptCount} unreadable ${keptCount === 1 ? "transaction as a failed sale" : "transactions as failed sales"}.`);
 process.exit(0);

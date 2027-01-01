@@ -48,8 +48,8 @@ describe("SaleImporter.preview", () => {
         newSales: [{ sale: { transactionId: "23466047621" } }],
         alreadySavedCount: 1,
         unreadable: [
-          { lineNumbers: [4], reason: "unreadable-total" },
-          { lineNumbers: [5], reason: "unreadable-total" },
+          { lineNumbers: [4], reason: "unreadable-total", failedSale: "none" },
+          { lineNumbers: [5], reason: "unreadable-total", failedSale: "to-keep" },
         ],
       },
       { deviceId: "VK000000001", newSales: [{ sale: { transactionId: "23466047999" } }], alreadySavedCount: 0, unreadable: [] },
@@ -99,7 +99,7 @@ describe("SaleImporter.save", () => {
     Object.assign(sales.saved[0]!, live);
     machines.link("org_1", { machineId: "residents", cardReader, linkedAt: "2026-12-01T00:00:00.000Z" });
 
-    expect(await importer.save("org_1", transactionsFrom(exportRow()))).toEqual({ addedCount: 0 });
+    expect(await importer.save("org_1", transactionsFrom(exportRow()))).toEqual({ addedCount: 0, keptCount: 0 });
 
     expect(sales.saved).toMatchObject([live]);
   });
@@ -111,10 +111,10 @@ describe("SaleImporter.save", () => {
       exportRow({ transaction: "23466047623", total: "-1.5" }),
       ...cardSaleRows(),
     );
-    expect(await importer.save("org_1", transactions)).toEqual({ addedCount: 2 });
+    expect(await importer.save("org_1", transactions)).toEqual({ addedCount: 2, keptCount: 1 });
     const afterFirst = written();
 
-    expect(await importer.save("org_1", transactions)).toEqual({ addedCount: 0 });
+    expect(await importer.save("org_1", transactions)).toEqual({ addedCount: 0, keptCount: 0 });
 
     expect(written()).toEqual(afterFirst);
   });
@@ -138,7 +138,9 @@ describe("SaleImporter.save", () => {
     } as const;
     await failedSales.record("org_1", { ...liveRefund, cells: [...liveRefund.cells] });
 
-    await importer.save("org_1", transactionsFrom(exportRow({ total: "-1.5" })));
+    const refund = transactionsFrom(exportRow({ total: "-1.5" }));
+    expect(await importer.preview("org_1", refund)).toMatchObject([{ unreadable: [{ failedSale: "already-kept" }] }]);
+    await importer.save("org_1", refund);
     await importer.save("org_2", transactionsFrom(exportRow({ total: "-1.5" })));
 
     expect(await failedSales.countUnresolved("org_1")).toBe(1);
