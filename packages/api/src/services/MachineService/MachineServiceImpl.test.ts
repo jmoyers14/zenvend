@@ -144,7 +144,6 @@ describe("MachineService", () => {
     cardReader: READER,
     linkedAt: DEC_1,
     attemptId: "someone else's",
-    previouslyLinkedAt: null,
   });
 
   const createMachine = (name: string) => service.create(ORG, machineInput({ locationId, name }));
@@ -280,6 +279,23 @@ describe("MachineService", () => {
       await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_1 });
 
       expect(sale()).toBeNull();
+    });
+
+    it("lets go of the sales in between when an earlier date is saved and finished just before this one", async () => {
+      const machine = await createMachine("Break Room");
+      const [between, after] = [await seedSale(DEC_10), await seedSale(DEC_20)];
+      const remove = machines.removeCardReader.bind(machines);
+      machines.removeCardReader = async (...args) => {
+        machines.removeCardReader = remove;
+        await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_10 });
+        expect(between()).toBe(machine.id);
+        return remove(...args);
+      };
+
+      await service.linkCardReader(ORG, machine.id, { cardReader: READER, linkedAt: DEC_20 });
+
+      expect([between(), after()]).toEqual([null, machine.id]);
+      expect(await service.listUnfinishedCardReaderLinks(ORG)).toEqual([]);
     });
 
     it("finishes a later date on a retry when letting go of sales failed", async () => {

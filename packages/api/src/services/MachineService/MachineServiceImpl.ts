@@ -150,23 +150,20 @@ export class MachineServiceImpl implements MachineService {
     if (Date.parse(link.linkedAt) > Date.now()) {
       throw new ServiceError("BAD_REQUEST", "A card reader can't be linked from a time that hasn't happened yet");
     }
-    const current = await this.load(orgId, id);
+    await this.load(orgId, id);
     const cardReader = { ...link.cardReader, deviceId: link.cardReader.deviceId.trim() };
-    const previousLink = linkOf(current, cardReader);
-    const newLink: UnfinishedCardReaderLink = {
-      ...buildLink({ cardReader, linkedAt: new Date(link.linkedAt).toISOString() }),
-      machineId: id,
-      previouslyLinkedAt: previousLink?.linkedAt ?? null,
-    };
+    const linkedAt = new Date(link.linkedAt).toISOString();
 
     await this.finishLinksOf(orgId, { machineId: id, cardReader });
     await this.machines.removeCardReader(orgId, cardReader, { exceptMachineId: id });
-    const linked = await this.saveWithReader(() => this.machines.linkCardReader(orgId, newLink));
+    const linked = await this.saveWithReader(() =>
+      this.machines.linkCardReader(orgId, { machineId: id, cardReader, linkedAt, attemptId: randomUUID() }),
+    );
     if (!linked) {
       throw new ServiceError("NOT_FOUND", "Machine not found");
     }
-    await this.moveSales(orgId, newLink);
-    return linked;
+    await this.moveSales(orgId, linked.link);
+    return linked.machine;
   }
 
   listUnfinishedCardReaderLinks(orgId: string): Promise<UnfinishedCardReaderLink[]> {

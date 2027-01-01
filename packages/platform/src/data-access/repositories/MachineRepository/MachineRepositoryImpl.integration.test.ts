@@ -142,9 +142,8 @@ describe.skipIf(!ENABLED)("MachineRepositoryImpl against MongoDB", () => {
   describe("an unfinished link", () => {
     it("is listed in its own org until the attempt that saved it is finished", async () => {
       const { id } = await repo.create(ORG, input());
-      const link = linkTo(id, { previouslyLinkedAt: "2026-12-01T18:00:00.000Z" });
-      await repo.linkCardReader(ORG, link);
-      const listed = [link];
+      await repo.linkCardReader(ORG, linkTo(id));
+      const listed = [linkTo(id)];
       expect(await repo.findUnfinishedCardReaderLinks(ORG)).toEqual(listed);
       expect(await repo.findUnfinishedCardReaderLinks("org_2")).toEqual([]);
 
@@ -154,6 +153,32 @@ describe.skipIf(!ENABLED)("MachineRepositoryImpl against MongoDB", () => {
 
       expect(await repo.finishCardReaderLink(ORG, { machineId: id, attemptId: "attempt_1" })).toBe(true);
       expect(await repo.findUnfinishedCardReaderLinks(ORG)).toEqual([]);
+    });
+
+    it("keeps the earliest date the same reader was linked from while it's unfinished", async () => {
+      const { id } = await repo.create(ORG, input());
+      const linkFrom = async (linkedAt: string, over: Partial<UnfinishedCardReaderLink> = {}) => {
+        const linked = await repo.linkCardReader(ORG, linkTo(id, { linkedAt, ...over }));
+        expect(await repo.findUnfinishedCardReaderLinks(ORG)).toEqual([linked!.link]);
+        return linked?.link.previouslyLinkedAt;
+      };
+      const [DEC_10, DEC_20, DEC_25] = [10, 20, 25].map((day) => `2026-12-${day}T18:00:00.000Z`) as [string, string, string];
+
+      expect(await linkFrom(DEC_10)).toBeNull();
+      expect(await linkFrom(DEC_20)).toBe(DEC_10);
+      expect(await linkFrom(DEC_25)).toBe(DEC_10);
+      await repo.finishCardReaderLink(ORG, { machineId: id, attemptId: "attempt_1" });
+      expect(await linkFrom(DEC_20)).toBe(DEC_25);
+      expect(await linkFrom(DEC_25, { cardReader: { ...READER, deviceId: "$name" } })).toBeNull();
+    });
+
+    it("updates the machine's own timestamp when it's linked", async () => {
+      const machine = await repo.create(ORG, input());
+      await Bun.sleep(2);
+
+      const linked = await repo.linkCardReader(ORG, linkTo(machine.id));
+
+      expect(linked!.machine.updatedAt > machine.updatedAt).toBe(true);
     });
 
     it("isn't what a machine linked before attempts were saved has", async () => {

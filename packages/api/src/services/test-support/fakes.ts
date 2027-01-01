@@ -233,13 +233,20 @@ export class FakeMachineRepository implements MachineRepository {
   }
   async linkCardReader(
     orgId: string,
-    { machineId, cardReader, linkedAt, attemptId, previouslyLinkedAt }: UnfinishedCardReaderLink,
-  ): Promise<Machine | null> {
-    return this.write(orgId, machineId, {
+    link: Omit<UnfinishedCardReaderLink, "previouslyLinkedAt">,
+  ): Promise<{ machine: Machine; link: UnfinishedCardReaderLink } | null> {
+    const { machineId, cardReader, linkedAt, attemptId } = link;
+    const replaced = this.rows.find((r) => r.orgId === orgId && r.id === machineId && !r.deleted);
+    const replacedDates = isSameReader(replaced?.cardReader ?? null, cardReader)
+      ? [replaced?.cardReaderLinkedAt, replaced?.unfinishedCardReaderLink?.previouslyLinkedAt]
+      : [];
+    const previouslyLinkedAt = replacedDates.filter((date) => typeof date === "string").sort()[0] ?? null;
+    const machine = await this.write(orgId, machineId, {
       cardReader,
       cardReaderLinkedAt: new Date(linkedAt).toISOString(),
       unfinishedCardReaderLink: { attemptId, previouslyLinkedAt },
     });
+    return machine && { machine, link: { ...link, previouslyLinkedAt } };
   }
   async findUnfinishedCardReaderLinks(orgId: string): Promise<UnfinishedCardReaderLink[]> {
     return this.rows.flatMap((row) => {
