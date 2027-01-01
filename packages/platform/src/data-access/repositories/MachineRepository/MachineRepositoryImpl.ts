@@ -109,18 +109,38 @@ export class MachineRepositoryImpl implements MachineRepository {
 
   async linkCardReader(
     orgId: string,
-    { machineId, cardReader, linkedAt, attemptId, previouslyLinkedAt }: UnfinishedCardReaderLink,
-  ): Promise<Machine | null> {
+    { machineId, cardReader, linkedAt, attemptId }: Omit<UnfinishedCardReaderLink, "previouslyLinkedAt">,
+  ): Promise<{ machine: Machine; link: UnfinishedCardReaderLink } | null> {
+    const hasSameReader = {
+      $and: [
+        { $eq: ["$cardReader.provider", { $literal: cardReader.provider }] },
+        { $eq: ["$cardReader.deviceId", { $literal: cardReader.deviceId }] },
+      ],
+    };
     const doc = await MachineModel.findOneAndUpdate(
       { _id: machineId, orgId, deletedAt: null },
-      {
-        cardReader,
-        cardReaderLinkedAt: new Date(linkedAt),
-        unfinishedCardReaderLink: { attemptId, previouslyLinkedAt },
-      },
-      { returnDocument: "after" },
-    ).lean<MachineDoc | null>();
-    return doc ? toMachine(doc) : null;
+      [
+        {
+          $set: {
+            cardReader: { $literal: { provider: cardReader.provider, deviceId: cardReader.deviceId } },
+            cardReaderLinkedAt: new Date(linkedAt),
+            unfinishedCardReaderLink: {
+              attemptId: { $literal: attemptId },
+              previouslyLinkedAt: {
+                $cond: [
+                  hasSameReader,
+                  // $min skips a date that's null or missing.
+                  { $min: ["$cardReaderLinkedAt", "$unfinishedCardReaderLink.previouslyLinkedAt"] },
+                  null,
+                ],
+              },
+            },
+          },
+        },
+      ],
+      { returnDocument: "after", updatePipeline: true },
+    ).lean<(MachineDoc & UnfinishedLinkDoc) | null>();
+    return doc ? { machine: toMachine(doc), link: toUnfinishedLink(doc) } : null;
   }
 
   async findUnfinishedCardReaderLinks(orgId: string): Promise<UnfinishedCardReaderLink[]> {
@@ -148,8 +168,8 @@ export class MachineRepositoryImpl implements MachineRepository {
   async reopenCardReaderLink(
     orgId: string,
     { machineId, cardReader, linkedAt, attemptId, previouslyLinkedAt }: UnfinishedCardReaderLink,
-  ): Promise<boolean> {
-    const result = await MachineModel.updateOne(
+  ): Promise<UnfinishedCardReaderLink | null> {
+    const doc = await MachineModel.findOneAndUpdate(
       {
         _id: machineId,
         orgId,
@@ -157,9 +177,24 @@ export class MachineRepositoryImpl implements MachineRepository {
         ...cardReaderFilter(cardReader),
         cardReaderLinkedAt: new Date(linkedAt),
       },
-      { unfinishedCardReaderLink: { attemptId, previouslyLinkedAt } },
-    );
-    return result.matchedCount > 0;
+      [
+        {
+          $set: {
+            unfinishedCardReaderLink: {
+              attemptId: { $literal: attemptId },
+              previouslyLinkedAt: {
+                $min: [
+                  "$unfinishedCardReaderLink.previouslyLinkedAt",
+                  previouslyLinkedAt && new Date(previouslyLinkedAt),
+                ],
+              },
+            },
+          },
+        },
+      ],
+      { returnDocument: "after", updatePipeline: true },
+    ).lean<UnfinishedLinkDoc | null>();
+    return doc ? toUnfinishedLink(doc) : null;
   }
 
   async removeCardReader(

@@ -51,8 +51,6 @@ const buildLink = ({
   previouslyLinkedAt: null,
 });
 
-const earliestOf = (a: string | null, b: string | null): string | null => (a && b ? (a < b ? a : b) : (a ?? b));
-
 /**
  * Machine business rules: the referenced location must exist, slot codes are
  * normalized (uppercased, trimmed) and must be unique within the machine, the
@@ -150,23 +148,20 @@ export class MachineServiceImpl implements MachineService {
     if (Date.parse(link.linkedAt) > Date.now()) {
       throw new ServiceError("BAD_REQUEST", "A card reader can't be linked from a time that hasn't happened yet");
     }
-    const current = await this.load(orgId, id);
+    await this.load(orgId, id);
     const cardReader = { ...link.cardReader, deviceId: link.cardReader.deviceId.trim() };
-    const previousLink = linkOf(current, cardReader);
-    const newLink: UnfinishedCardReaderLink = {
-      ...buildLink({ cardReader, linkedAt: new Date(link.linkedAt).toISOString() }),
-      machineId: id,
-      previouslyLinkedAt: previousLink?.linkedAt ?? null,
-    };
+    const linkedAt = new Date(link.linkedAt).toISOString();
 
     await this.finishLinksOf(orgId, { machineId: id, cardReader });
     await this.machines.removeCardReader(orgId, cardReader, { exceptMachineId: id });
-    const linked = await this.saveWithReader(() => this.machines.linkCardReader(orgId, newLink));
+    const linked = await this.saveWithReader(() =>
+      this.machines.linkCardReader(orgId, { machineId: id, cardReader, linkedAt, attemptId: randomUUID() }),
+    );
     if (!linked) {
       throw new ServiceError("NOT_FOUND", "Machine not found");
     }
-    await this.moveSales(orgId, newLink);
-    return linked;
+    await this.moveSales(orgId, linked.link);
+    return linked.machine;
   }
 
   listUnfinishedCardReaderLinks(orgId: string): Promise<UnfinishedCardReaderLink[]> {
@@ -318,19 +313,13 @@ export class MachineServiceImpl implements MachineService {
       return;
     }
 
-    const unfinished = await this.machines.findUnfinishedCardReaderLinks(orgId);
-    const latestAttempt = unfinished.find(({ machineId }) => machineId === latest.machineId);
-    const reopened: UnfinishedCardReaderLink = {
+    const reopened = await this.machines.reopenCardReaderLink(orgId, {
       ...latest,
       cardReader,
       attemptId: randomUUID(),
-      previouslyLinkedAt: earliestOf(
-        latestAttempt?.previouslyLinkedAt ?? null,
-        isSameMachine ? olderLink.linkedAt : null,
-      ),
-    };
-    const isReopened = await this.machines.reopenCardReaderLink(orgId, reopened);
-    if (!isReopened) {
+      previouslyLinkedAt: isSameMachine ? olderLink.linkedAt : null,
+    });
+    if (!reopened) {
       return this.restoreLatestLink(orgId, olderLink);
     }
     await this.moveSales(orgId, reopened);

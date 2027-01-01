@@ -191,7 +191,6 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
         cardReader,
         linkedAt,
         attemptId: "attempt_1",
-        previouslyLinkedAt: null,
       });
       await sales.attachAllFromReader("org_1", { cardReader, machineId: machine.id, soldFrom: linkedAt });
     };
@@ -214,7 +213,6 @@ describe.skipIf(!ENABLED)("/ingest/seed-live against MongoDB", () => {
       cardReader: { provider: "cantaloupe", deviceId: "VJ000000001" },
       linkedAt: "2026-12-30T00:00:00.000Z",
       attemptId: "attempt_1",
-      previouslyLinkedAt: null,
     });
 
     await post(SAMPLE_ROW, createLogin("org_1"));

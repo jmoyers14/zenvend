@@ -28,16 +28,28 @@ export interface MachineRepository {
     data: MachineWrite,
     options: { currentCardReader: CardReader | null },
   ): Promise<Machine | null>;
-  /** Saves the link as unfinished. */
-  linkCardReader(orgId: string, link: UnfinishedCardReaderLink): Promise<Machine | null>;
+  /**
+   * Saves the link as unfinished. `previouslyLinkedAt` comes from the link it
+   * replaces, read in the same write so a link saved just before isn't missed.
+   */
+  linkCardReader(
+    orgId: string,
+    link: Omit<UnfinishedCardReaderLink, "previouslyLinkedAt">,
+  ): Promise<{ machine: Machine; link: UnfinishedCardReaderLink } | null>;
   findUnfinishedCardReaderLinks(orgId: string): Promise<UnfinishedCardReaderLink[]>;
   /** Marks the link finished. False when that attempt is no longer the machine's latest. */
   finishCardReaderLink(
     orgId: string,
     attempt: { machineId: string; attemptId: string },
   ): Promise<boolean>;
-  /** Marks a link unfinished again. False when the machine no longer has that reader since that date. */
-  reopenCardReaderLink(orgId: string, link: UnfinishedCardReaderLink): Promise<boolean>;
+  /**
+   * Marks a link unfinished again, keeping the earlier `previouslyLinkedAt` if
+   * it still is. Null when the machine no longer has that reader since that date.
+   */
+  reopenCardReaderLink(
+    orgId: string,
+    link: UnfinishedCardReaderLink,
+  ): Promise<UnfinishedCardReaderLink | null>;
   /** Takes the card reader, and everything about its link, off any other machine. */
   removeCardReader(
     orgId: string,
