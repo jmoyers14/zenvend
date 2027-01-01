@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.9.0](https://github.com/jmoyers14/zenvend/compare/v1.8.1...v1.9.0) (2027-01-01)
+
+
+### Features
+
+* import sales exported from Seed Live, and retry failed ones ([#140](https://github.com/jmoyers14/zenvend/issues/140)) ([57a1e98](https://github.com/jmoyers14/zenvend/commit/57a1e98fd81951b24eec226719a585427ff90835))
+* show what each slot should hold now on the machine page ([#139](https://github.com/jmoyers14/zenvend/issues/139)) ([25e0682](https://github.com/jmoyers14/zenvend/commit/25e06820c0e76b9ec7f57caf8f98bff180f02d98))
+
+
+### Bug Fixes
+
+* make the whole switch respond to clicks in Safari ([#142](https://github.com/jmoyers14/zenvend/issues/142)) ([a31b483](https://github.com/jmoyers14/zenvend/commit/a31b48364dcfb227177015b86885a0b516c70877))
+
 ## [1.8.1](https://github.com/jmoyers14/zenvend/compare/v1.8.0...v1.8.1) (2027-01-01)
 
 
